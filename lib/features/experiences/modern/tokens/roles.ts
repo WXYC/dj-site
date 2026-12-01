@@ -1,4 +1,4 @@
-import type { ColorPaletteProp, VariantProp } from "@mui/joy/styles";
+import type { ColorPaletteProp, Theme, VariantProp } from "@mui/joy/styles";
 import type { Rotation } from "@/lib/features/rotation/types";
 
 /**
@@ -228,3 +228,6 @@ export const ADMIN_TONES: Record<AdminRoleTone, Tone> = {
   newDj: { color: "warning", variant: "soft" },
   pendingReview: { color: "danger", variant: "soft" },
 };
+
+/** The focus rail: the inset bar down a focused record row's leading edge, the same on every record surface. */
+export const focusRailShadow = (theme: Theme) => `inset 2px 0 0 ${theme.vars.palette.primary[500]}`;

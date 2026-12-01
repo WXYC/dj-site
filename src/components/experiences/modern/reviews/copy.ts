@@ -153,6 +153,8 @@ export const REVIEW_COPY = {
     editReview: "Edit review",
     /** Approved. Followed by a date. */
     added: "Added",
+    /** A proposal for the next copy round, for screen readers only: the name of one day's group on the review shelf. Its strip shows the date and the count with no word between them, which would be heard as one date ("Sep 1 2" as Sep 12). */
+    dayGroup: (date: string, count: number) => `Added ${date}, ${count} ${count === 1 ? "record" : "records"}`,
     /** Approved. Followed by a date: a record a DJ is reviewing, on My reviews and as the record page's state chip, a disc and a digital album alike. */
     reviewingSince: "Reviewing since",
     /** Approved. The DJ's request row; the date is the day the review was requested. */

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
-import { screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import type { ComponentProps } from "react";
 import type { AlbumReview, IntakeItem } from "@wxyc/shared";
@@ -59,10 +59,13 @@ describe("ReviewShelfList", () => {
 
     await rowNamed("DOGA", "Juana Molina");
     const groups = within(shelf()).getAllByRole("group");
-    expect(groups.map((g) => g.getAttribute("aria-labelledby") && document.getElementById(g.getAttribute("aria-labelledby")!)?.textContent)).toEqual([
-      `${REVIEW_COPY.screen.added} Sep 1 2`,
-      `${REVIEW_COPY.screen.added} Sep 3 1`,
+    // Spoken with the count as words: the strip alone reads "Added Sep 1 2", which sounds like Sep 12.
+    expect(groups.map((g) => g.getAttribute("aria-labelledby") && document.getElementById(g.getAttribute("aria-labelledby")!)?.getAttribute("aria-label"))).toEqual([
+      REVIEW_COPY.screen.dayGroup("Sep 1", 2),
+      REVIEW_COPY.screen.dayGroup("Sep 3", 1),
     ]);
+    expect(within(groups[0]).getByRole("heading", { level: 4, name: "Added Sep 1, 2 records" })).toBeInTheDocument();
+    expect(within(groups[1]).getByRole("heading", { level: 4, name: "Added Sep 3, 1 record" })).toBeInTheDocument();
     expect(within(groups[0]).getAllByRole("listitem").map((row) => row.getAttribute("aria-label"))).toEqual(["DOGA — Juana Molina", "On Your Own Love Again — Jessica Pratt"]);
     expect(within(groups[1]).getAllByRole("heading", { level: 4 })).toHaveLength(1);
   });
@@ -158,6 +161,56 @@ describe("ReviewShelfList", () => {
       expect(screen.queryByRole("menu")).not.toBeInTheDocument();
     });
 
+    it("is named by the record's artist and album, as the row's other controls are", async () => {
+      fakeReviewsEndpoints();
+      const { user } = renderWithProviders(<WithWrite items={[DOGA]} isMD />);
+
+      (await rowNamed("DOGA", "Juana Molina")).focus();
+      await user.keyboard("{Shift>}{F10}{/Shift}");
+
+      expect(await screen.findByRole("menu", { name: "Juana Molina DOGA" })).toBeInTheDocument();
+    });
+
+    it("gives the focus back to the row when a right-click's menu closes with Escape", async () => {
+      fakeReviewsEndpoints();
+      const { user } = renderWithProviders(<WithWrite items={[DOGA]} isMD />);
+
+      const row = await rowNamed("DOGA", "Juana Molina");
+      await user.pointer({ keys: "[MouseRight]", target: row });
+      const menu = await screen.findByRole("menu");
+      await waitFor(() => expect(menu).toContainElement(document.activeElement as HTMLElement));
+      await user.keyboard("{Escape}");
+
+      await waitFor(() => expect(screen.queryByRole("menu")).not.toBeInTheDocument());
+      expect(document.activeElement).toBe(row);
+    });
+
+    it.each([
+      ["the album link", (row: HTMLElement) => within(row).getByRole("link", { name: "DOGA" })],
+      ["the Review button", (row: HTMLElement) => reviewIn(row)],
+    ])("leaves a right-click on %s to the browser's own menu", async (_name, control) => {
+      fakeReviewsEndpoints();
+      renderWithProviders(<WithWrite items={[DOGA]} isMD />);
+
+      const row = await rowNamed("DOGA", "Juana Molina");
+      // fireEvent returns false when a handler called preventDefault.
+      expect(fireEvent.contextMenu(control(row))).toBe(true);
+      expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+    });
+
+    it("leaves a right-click inside something the row portals out, such as its More menu, alone", async () => {
+      fakeReviewsEndpoints();
+      const { user } = renderWithProviders(<WithWrite items={[DOGA]} isMD />);
+
+      const row = await rowNamed("DOGA", "Juana Molina");
+      await user.click(within(row).getByRole("button", { name: /Juana Molina DOGA$/ }));
+      const more = await screen.findByRole("menu");
+      expect(row).not.toContainElement(more);
+
+      expect(fireEvent.contextMenu(more)).toBe(true);
+      expect(screen.getAllByRole("menu")).toEqual([more]);
+    });
+
     it("goes to the record's page from Open record", async () => {
       fakeReviewsEndpoints();
       const { user } = renderWithProviders(<WithWrite items={[DOGA]} isMD />);
@@ -219,6 +272,19 @@ describe("ReviewShelfList", () => {
     ])("words the form chip for %i review(s) as approved", (count, approved) => {
       expect(REVIEW_COPY.intake.hintFormsChip(count)).toBe(approved);
     });
+  });
+
+  it("draws records whose added date can't be read without a duplicate group key", async () => {
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    const undated = (id: number, album: string) => intakeItem({ id, artist_name: "Stereolab", album_title: album, logged_at: "not a date" });
+    fakeReviewsEndpoints();
+    // An unreadable date sorts by id against any other record, so a dated record between the two ids keeps them apart.
+    renderWithProviders(<WithWrite items={[undated(4, "Dots and Loops"), { ...DOGA, id: 5 }, undated(6, "Emperor Tomato Ketchup")]} isMD={false} />);
+
+    await rowNamed("DOGA", "Juana Molina");
+    expect(screen.getAllByRole("listitem")).toHaveLength(3);
+    expect(errors.mock.calls.flat().join(" ")).not.toMatch(/same key/);
+    errors.mockRestore();
   });
 
   it.each(ROLES)("puts no native title tooltip anywhere in the shelf for %s", async (_who, isMD) => {
