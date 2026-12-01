@@ -388,6 +388,7 @@ async function backend(page: Page) {
   return {
     get: (route: string): Promise<APIResponse> => page.request.get(`${base}${route}`, { headers }),
     delete: (route: string): Promise<APIResponse> => page.request.delete(`${base}${route}`, { headers }),
+    post: (route: string, data: unknown): Promise<APIResponse> => page.request.post(`${base}${route}`, { headers, data }),
   };
 }
 
@@ -755,3 +756,130 @@ async function tabWalk(page: Page, start: Locator, attribute: string): Promise<"
   }
   return "clear";
 }
+
+/**
+ * The review shelf's list. Its rows answer to the list's width through a container query and its day headings stick
+ * to the page's scroll region, neither of which jsdom applies. The shelf is seeded through the API with enough
+ * digital albums, all added today, for one day's list to be taller than the scroll region, and they are deleted after.
+ */
+test.describe("Review shelf layout", () => {
+  test.use({ storageState: path.join(authDir, "musicDirector.json") });
+  test.describe.configure({ timeout: EDITOR_TEST_TIMEOUT_MS });
+
+  const SHELF_SIZE = 8;
+  const HEADING_NOT_PINNED = "from the scroll region's top after scrolling";
+  const ACTIONS_NOT_BESIDE = "not beside the record's text";
+  const ACTIONS_NOT_BELOW = "not below the record's title";
+  let runTag = "";
+  let ids: number[] = [];
+  const album = (i: number) => `Edits ${runTag} ${i}`;
+
+  test.beforeEach(async ({ page }) => {
+    runTag = Date.now().toString(36);
+    const api = await backend(page);
+    ids = [];
+    for (let i = 0; i < SHELF_SIZE; i++) {
+      const response = await api.post("/intake", { artist_name: "Chuquimamani-Condori", album_title: album(i), digital: true });
+      expect(response.ok(), `POST /intake answered ${response.status()}`).toBe(true);
+      ids.push(((await response.json()) as { id: number }).id);
+    }
+    await page.goto("/dashboard/reviews");
+    await expect(shelfRow(page, 0)).toBeVisible({ timeout: 15000 });
+  });
+
+  test.afterEach(async ({ page }) => {
+    const api = await backend(page);
+    for (const id of ids) {
+      const response = await api.delete(`/intake/${id}`);
+      expect([200, 204, 404], `DELETE /intake/${id} answered ${response.status()}`).toContain(response.status());
+    }
+  });
+
+  const shelfRow = (page: Page, i: number) => page.getByRole("region", { name: COPY.screen.shelfTitle }).getByRole("listitem").filter({ hasText: album(i) });
+
+  /** Scrolls the region until the first seeded row's day list starts well above its top, then measures the list's heading against it. */
+  async function headingProblems(page: Page): Promise<string[]> {
+    const group = shelfRow(page, 0).locator("xpath=ancestor::*[@role='group'][1]");
+    const heading = group.getByRole("heading", { level: 4 });
+    const region = page.locator("[data-scroll-region]");
+    await group.evaluate((el) => {
+      const scroller = el.closest<HTMLElement>("[data-scroll-region]")!;
+      scroller.scrollTop += el.getBoundingClientRect().top - scroller.getBoundingClientRect().top + 120;
+    });
+    const [h, r, g] = [await box(heading), await box(region), await box(group)];
+    if (g.top > r.top - 100) {
+      return [`the day's list did not scroll past the region's top (list at ${g.top}px, region at ${r.top}px)`];
+    }
+    return Math.abs(h.top - r.top) > 1 ? [`the day heading's top is ${h.top - r.top}px ${HEADING_NOT_PINNED} at ${r.top}px`] : [];
+  }
+
+  /** Where a row's Review button sits against its album and artist lines. */
+  async function rowParts(page: Page) {
+    const row = shelfRow(page, 0);
+    return {
+      row,
+      album: await box(row.getByText(album(0), { exact: true })),
+      artist: await box(row.getByText("Chuquimamani-Condori", { exact: true })),
+      review: await box(row.getByRole("button", { name: COPY.screen.review, exact: true })),
+    };
+  }
+
+  async function wideProblems(page: Page): Promise<string[]> {
+    const { album: a, artist, review } = await rowParts(page);
+    return review.left >= a.right && review.top < artist.bottom ? [] : [`the Review button at (${review.left}, ${review.top}) is ${ACTIONS_NOT_BESIDE}`];
+  }
+
+  async function narrowProblems(page: Page): Promise<string[]> {
+    const { artist, review } = await rowParts(page);
+    const problems = review.top >= artist.bottom - ROUNDING_PX ? [] : [`the Review button's top at ${review.top}px is ${ACTIONS_NOT_BELOW} at ${artist.bottom}px`];
+    return [...problems, ...(await sidewaysProblems(page))];
+  }
+
+  /** Lays the rows out as the wide grid whatever the list's width. */
+  const WIDE_GRID = `grid-template-columns: 52px minmax(0, 1fr) auto; grid-template-areas: "art title actions" "art sub actions"`;
+  /** Lays the rows out as the narrow grid whatever the list's width. */
+  const NARROW_GRID = `grid-template-columns: 52px minmax(0, 1fr); grid-template-areas: "art title" "art sub" ". actions"`;
+  const tagRows = async (page: Page) => {
+    await page.getByRole("region", { name: COPY.screen.shelfTitle }).evaluate((shelf) => {
+      shelf.querySelectorAll("[data-shelf-row]").forEach((row) => row.setAttribute("data-e2e-shelf-row", ""));
+    });
+  };
+
+  test.describe("at 1280px", () => {
+    test.use({ viewport: { width: 1280, height: 600 } });
+
+    test("pins a day's heading to the scroll region's top while its rows scroll under it", async ({ page }) => {
+      expect(await headingProblems(page)).toEqual([]);
+    });
+
+    test("control: a list that hides its overflow becomes the headings' scroll container and lets them scroll away", async ({ page }) => {
+      const sheet = shelfRow(page, 0).locator("xpath=ancestor::*[@role='group'][1]/..");
+      await applyControl(page, sheet, "shelf-sheet", "overflow: hidden");
+      expect(await headingProblems(page)).toContainEqual(expect.stringContaining(HEADING_NOT_PINNED));
+    });
+
+    test("puts Review beside the record's text", async ({ page }) => {
+      expect(await wideProblems(page)).toEqual([]);
+    });
+
+    test("control: the narrow grid at 1280px puts Review under the text", async ({ page }) => {
+      await tagRows(page);
+      await undo(page, "shelf-row", NARROW_GRID);
+      expect(await wideProblems(page)).toContainEqual(expect.stringContaining(ACTIONS_NOT_BESIDE));
+    });
+  });
+
+  test.describe("at 390px", () => {
+    test.use({ viewport: { width: 390, height: 844 } });
+
+    test("puts Review on its own line under the title and does not scroll sideways", async ({ page }) => {
+      expect(await narrowProblems(page)).toEqual([]);
+    });
+
+    test("control: the wide grid at 390px puts Review on the title's line", async ({ page }) => {
+      await tagRows(page);
+      await undo(page, "shelf-row", WIDE_GRID);
+      expect(await narrowProblems(page)).toContainEqual(expect.stringContaining(ACTIONS_NOT_BELOW));
+    });
+  });
+});

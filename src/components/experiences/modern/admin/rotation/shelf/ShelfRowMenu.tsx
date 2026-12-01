@@ -29,7 +29,7 @@ const MENU_GAP_PX = 4;
 
 export type ShelfMenuAnchor = { kind: "point"; top: number; left: number } | { kind: "element"; el: HTMLElement };
 
-function toAnchor(anchor: ShelfMenuAnchor): VirtualElement | HTMLElement {
+export function toAnchor(anchor: ShelfMenuAnchor): VirtualElement | HTMLElement {
   if (anchor.kind === "element") return anchor.el;
   return {
     getBoundingClientRect: () =>

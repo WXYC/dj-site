@@ -23,6 +23,28 @@ export function FormatGlyph({ format, size = 40 }: { format: string | undefined;
   );
 }
 
+/** The record's cover, else its format glyph while the cover loads, fails or does not exist. The cover is decorative: the row names the record. */
+export function RecordCover({ record, format, size }: { record: ReviewRecord; format: string | undefined; size: number }) {
+  // The current answer only: a row drawn for another record never shows the last one's cover while its own read is pending or failed.
+  const { currentMetadata } = useAlbumArtwork(record.artist, record.album, false, { decorative: true });
+  // Held by URL, not as a flag, so a row drawn for another record never keeps this one's failure.
+  const [failedUrl, setFailedUrl] = useState<string>();
+  // `useAlbumArtwork`'s own `artworkUrl` falls back to a cassette image; only the service's answer counts here.
+  const artworkUrl = currentMetadata?.artworkUrl;
+  return artworkUrl && artworkUrl !== failedUrl ? (
+    <Box
+      component="img"
+      src={artworkUrl}
+      alt=""
+      loading="lazy"
+      onError={() => { setFailedUrl(artworkUrl); }}
+      sx={{ flex: "none", width: size, height: size, borderRadius: "sm", objectFit: "cover" }}
+    />
+  ) : (
+    <FormatGlyph format={format} size={size} />
+  );
+}
+
 /** The record's parts, stacked: the label is omitted when empty and the format tag when there is no format. */
 export function RecordParts({ record, format, artist, albumId }: { record: ReviewRecord; format: string | undefined; artist: ReactNode; albumId?: string }) {
   return (
@@ -78,6 +100,16 @@ const PRIMARY_ACTION = "[data-primary-action]";
 /** The rows either side of `row`, next first, to read while the row is still drawn: once the row has left, its siblings are gone with it. */
 export const neighboursOf = (row: Element | null | undefined) => [row?.nextElementSibling, row?.previousElementSibling];
 
+/** Marks a review shelf row, whose rows sit in one list per day: the next row can be in the next day's list. */
+export const SHELF_ROW_PROPS = { "data-shelf-row": "" } as const;
+
+/** `neighboursOf` for a review shelf row: the rows either side of it across every day's list, next first, read from the shelf's own rows rather than the row's siblings. */
+export function shelfNeighboursOf(row: Element | null | undefined): (Element | undefined)[] {
+  const rows = Array.from(row?.closest("section")?.querySelectorAll("[data-shelf-row]") ?? []);
+  const at = row ? rows.indexOf(row) : -1;
+  return at < 0 ? [undefined, undefined] : [rows[at + 1], rows[at - 1]];
+}
+
 /**
  * Moves the focus off a row that is leaving: to the main control of the next row, else the previous one (the first of `neighbours` still on the page), else `fallback`, a container that must be focusable and named. A row's main control is the one marked with `data-primary-action`, else its first button or in-page link (`PRIMARY_CONTROL`).
  */
@@ -101,13 +133,6 @@ export default function RecordRow({ record, meta, actions, status, href, titleSl
   const ownArtistId = linked ? `${ownId}artist` : undefined;
   const artistId = titleSlot ? titleId : ownArtistId;
   const recordAlbumId = albumId ?? (linked ? `${ownId}album` : undefined);
-  // The current answer only: a row drawn for another record never shows the last one's cover while its own read is pending or failed.
-  const { currentMetadata } = useAlbumArtwork(record.artist, record.album, cover === undefined, { decorative: true });
-  // Held by URL, not as a flag, so a row drawn for another record never keeps this one's failure.
-  const [failedUrl, setFailedUrl] = useState<string>();
-  // `useAlbumArtwork`'s own `artworkUrl` falls back to a cassette image; only the service's answer counts here.
-  const artworkUrl = cover ? currentMetadata?.artworkUrl : undefined;
-  const showCover = Boolean(artworkUrl) && artworkUrl !== failedUrl;
   const artist = titleSlot ?? (href ? (
     <Link id={artistId} level="title-md" href={href}>{record.artist}</Link>
   ) : (
@@ -117,18 +142,7 @@ export default function RecordRow({ record, meta, actions, status, href, titleSl
     <Box sx={{ width: "100%", containerType: "inline-size" }}>
       <Box sx={{ display: "flex", flexDirection: "column", gap: 1, "@container (min-width: 560px)": { flexDirection: "row", alignItems: "center", justifyContent: "space-between" } }}>
         <Box sx={{ display: "flex", gap: 1.5, minWidth: 0 }}>
-          {showCover ? (
-            <Box
-              component="img"
-              src={artworkUrl}
-              alt=""
-              loading="lazy"
-              onError={() => { setFailedUrl(artworkUrl); }}
-              sx={{ flex: "none", width: cover, height: cover, borderRadius: "sm", objectFit: "cover" }}
-            />
-          ) : (
-            <FormatGlyph format={format} size={cover} />
-          )}
+          {cover ? <RecordCover record={record} format={format} size={cover} /> : <FormatGlyph format={format} />}
           <Box sx={{ display: "flex", flexDirection: "column", alignItems: "flex-start", gap: 0.25, minWidth: 0 }}>
             <RecordParts record={record} format={format} artist={artist} albumId={recordAlbumId} />
             {meta}

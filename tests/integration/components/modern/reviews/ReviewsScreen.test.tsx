@@ -706,7 +706,7 @@ describe("ReviewsScreen", () => {
 
     expect(screen.queryByRole("button", { name: "Add a record" })).not.toBeInTheDocument();
     expect(within(shelf).queryAllByRole("button", { name: MORE_BUTTON })).toHaveLength(directors ? 1 : 0);
-    const link = within(shelf).queryByRole("link", { name: "Cat Power" });
+    const link = within(shelf).queryByRole("link", { name: "Moon Pix" });
     expect(link !== null).toBe(directors);
     if (link) expect(link).toHaveAttribute("href", "/dashboard/admin/intake/11");
     expect(within(shelf).getAllByRole("button", { name: "Review" })).toHaveLength(1);
@@ -1319,7 +1319,7 @@ describe("ReviewsScreen", () => {
     await waitFor(() => expect(paths).toEqual(["/intake/2/request"]));
   });
 
-  it("names a row's More button by the record's artist and album, so the artist's link must carry the id", async () => {
+  it("names a row's More button by the record's artist and album, so the artist's text must carry the id", async () => {
     mockAuth.authority = Authorization.MD;
     fakeReviewsEndpoints({ open: [moonPix()], reviewers: REVIEWERS });
 

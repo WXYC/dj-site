@@ -64,10 +64,7 @@ const SURFACES: { name: string; draw: (items: IntakeItem[], isMD: boolean) => Re
 const serve = (rows: IntakeItem[]) => fakeReviewsEndpoints({ open: rows, reviewers: REVIEWERS });
 
 /** The row for a record, once it has loaded. */
-const rowOf = async (artist: string) => {
-  const link = await screen.findByRole("link", { name: artist });
-  return link.closest("li")!;
-};
+const rowOf = async (artist: string) => (await screen.findAllByText(artist))[0].closest("li")!;
 
 const moreOf = async (artist: string, album: string) =>
   within(await rowOf(artist)).findByRole("button", { name: `${MORE} ${artist} ${album}` });

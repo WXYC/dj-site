@@ -17,6 +17,16 @@ The default shape for any list of records.
 - **Grouping:** when the physical shelf groups records (by bin, by card), render one `tbody` per group, headed by a sticky strip row in the group's color. Strips read in uppercase with counts, e.g. "HEAVY · 13 · 3 overdue".
 - A row is focusable (`tabIndex={0}`) and has an accessible name. Enter opens its detail.
 - **Location beats code:** a rotating record shows `RotationLocationPill` (bin + card) where the call number would be, because the call number points at an empty shelf slot.
+- **The strip's look is shared:** `GroupStrip` draws the filled, divided bar with its label and count, from `span`s, so it sits in a table's sticky header cell or in a heading.
+
+### Exception: record rows in a list
+
+A short work queue that's worked from the top and must work on a phone with one layout uses record rows in a list instead of a table. The Review shelf (`ReviewShelfList`, `ReviewShelfRow`) is the one case.
+
+- Each group is a `div role="group"` named by an `h4` holding `GroupStrip` in its neutral colors. The `h4` sticks to the top of the page's `ScrollRegion`. The `Sheet` around the groups sets `overflow: clip`, not `hidden` or `auto`, so it doesn't become the headings' scroll container.
+- Rows are `li` elements. They keep the table's row anatomy: artwork, title over artist, a line of caption chips, then the actions. A CSS grid lays them out, answering to a container query on the `Sheet`. At 560 px and wider the actions sit together at the row's end. Narrower, they drop to their own line under the text, aligned with it.
+- Rows have a bottom divider, the level1 fill on hover and focus-within, and the record table's focus rail when the row itself is focused.
+- A row is focusable and named "{album} — {artist}". Enter follows the title link where there is one, and the ContextMenu key, Shift+F10 or a right-click opens the row menu. Keys pressed on a control inside the row stay with that control.
 
 ## Ghost actions
 
