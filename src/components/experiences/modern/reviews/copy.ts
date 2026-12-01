@@ -131,8 +131,10 @@ export const REVIEW_COPY = {
     shelfTitle: "The review shelf",
     /** Approved. */
     shelfEmpty: "Nothing is waiting on the review shelf.",
-    /** Approved. */
-    shelfLine: "Records waiting for a reviewer. Pick one to review.",
+    /** Approved on 2026-11-12, singular and plural. Above the review shelf's list, with the count of records on it. */
+    shelfIntro: (count: number) => `${count} ${count === 1 ? "record" : "records"} waiting for a reviewer. Pick one to review.`,
+    /** Approved on 2026-11-12. The review shelf row menu's item that opens the record's page, for a music director. */
+    openRecord: "Open record",
     /** Approved. The page's load failure. */
     loadFailed: "Couldn't load the review shelf. Please try again.",
     /** Approved. Any failed write other than starting a review. */
@@ -288,6 +290,10 @@ export const REVIEW_COPY = {
     hintLibrary: (artist: string, album: string) => `The library already has ${artist}, ${album}, with a review.`,
     /** Approved. The review shelf row's hint that the form archive holds reviews of this artist. Both the plural and the singular for one review are approved. */
     hintForms: (count: number, artist: string) => `${count} form ${count === 1 ? "review" : "reviews"} of ${artist}.`,
+    /** Approved on 2026-11-12, singular and plural. The review shelf row's chip for `hintForms`, whose sentence is its tooltip and accessible name. */
+    hintFormsChip: (count: number) => `${count} form ${count === 1 ? "review" : "reviews"}`,
+    /** Approved on 2026-11-12. The review shelf row's chip for `hintLibrary`, whose sentence is its tooltip and accessible name. */
+    hintLibraryChip: "In the library",
     /** Approved. The item in a review shelf row's More menu, and the button on a record's page, that opens the search for a DJ to ask. */
     askADj: "Ask a DJ…",
     /** Approved. The music directors' menu button on each review shelf row, whose items are the ways to get a review. */

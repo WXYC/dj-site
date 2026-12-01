@@ -44,6 +44,8 @@ export default function GroupStrip({
       >
         {label}
       </Typography>
+      {/* A space between the label and the count, so a name read from the strip ("Added Sep 1 2") doesn't run the two together; the flex row lays it out as nothing. */}
+      {" "}
       <Typography level="body-xs" textColor="inherit" sx={{ opacity: 0.8, ...tabularNumsSx }}>
         {count}
         {suffix ?? ""}

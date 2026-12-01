@@ -126,8 +126,8 @@ describe("IntakeLanes", () => {
     ["cancelRequest", REVIEW_COPY.intake.cancelRequest, "Cancel request"],
     ["filedOn", REVIEW_COPY.intake.filedOn("{date}"), "Filed {date}"],
     ["more", REVIEW_COPY.intake.more(2), "+2 more"],
-    // Row 2 of the 2026-10-16 copy round (WXYC/Backend-Service#3382).
-    ["shelfLine", REVIEW_COPY.screen.shelfLine, "Records waiting for a reviewer. Pick one to review."],
+    ["shelfIntro, one record", REVIEW_COPY.screen.shelfIntro(1), "1 record waiting for a reviewer. Pick one to review."],
+    ["shelfIntro, several records", REVIEW_COPY.screen.shelfIntro(8), "8 records waiting for a reviewer. Pick one to review."],
     // Rows 42 and 43 of the 2026-10-16 copy round (WXYC/Backend-Service#3382).
     ["returnQuestion", REVIEW_COPY.intake.returnQuestion("{artist}", "{album}"), "Return {artist}, {album}, to the review shelf?"],
     ["returnBody", REVIEW_COPY.intake.returnBody("{name}"), "{name} will no longer have it, and any DJ can choose to review it."],

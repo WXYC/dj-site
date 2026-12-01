@@ -43,14 +43,16 @@ function ShelfTab({ items, isMD }: { items: IntakeItem[]; isMD: boolean }) {
   return <ReviewShelfScreen items={items} isMD={isMD} reviewers={reviewers} write={write} lock={lock} />;
 }
 
-const SURFACES: { name: string; draw: (items: IntakeItem[], isMD: boolean) => ReactElement }[] = [
-  { name: "the Review shelf tab", draw: (items, isMD) => <ShelfTab items={items} isMD={isMD} /> },
+// The Review shelf tab shows each hint as a chip named by its sentence; the On the review shelf stage writes the sentence out.
+const SURFACES: { name: string; draw: (items: IntakeItem[], isMD: boolean) => ReactElement; hint: (row: HTMLElement, line: string) => Promise<HTMLElement> }[] = [
+  { name: "the Review shelf tab", draw: (items, isMD) => <ShelfTab items={items} isMD={isMD} />, hint: (row, line) => within(row).findByLabelText(line) },
   {
     name: "the On the review shelf stage",
     draw: () => {
       url.search = "?stage=review_shelf";
       return <IntakeLanes />;
     },
+    hint: (row, line) => within(row).findByText(line),
   },
 ];
 
@@ -58,7 +60,7 @@ const LIBRARY_LINE = "The library already has Juana Molina, DOGA, with a review.
 const ANY_HINT = /The library already has|form review/;
 const HINTED_ORDER = ["Use a review we already have…", "Ask a DJ…", "Digitize a review…"];
 const PLAIN_ORDER = ["Ask a DJ…", "Use a review we already have…", "Digitize a review…"];
-const rowOf = async () => (await screen.findByRole("link", { name: "Juana Molina" })).closest("li")!;
+const rowOf = async () => (await screen.findAllByText("Juana Molina"))[0].closest("li")!;
 const openMenuOrder = async () => within(await screen.findByRole("menu")).getAllByRole("menuitem").map((item) => within(item).getByText(/…$/).textContent);
 const menuOrder = async (user: ReturnType<typeof renderWithProviders>["user"]) => {
   await user.click(await within(await rowOf()).findByRole("button", { name: /^More/ }));
@@ -99,7 +101,7 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-describe.each(SURFACES)("the review shelf hint on $name", ({ draw }) => {
+describe.each(SURFACES)("the review shelf hint on $name", ({ draw, hint }) => {
   it.each([
     ["the library only", { searchResults: [LIBRARY_ROW] }, [LIBRARY_LINE]],
     ["one form review only", { byArtist: { "Juana Molina": [formReview(1)] } }, ["1 form review of Juana Molina."]],
@@ -111,7 +113,7 @@ describe.each(SURFACES)("the review shelf hint on $name", ({ draw }) => {
 
     const row = await rowOf();
     for (const line of lines) {
-      expect(await within(row).findByText(line)).toBeInTheDocument();
+      expect(await hint(row, line)).toBeInTheDocument();
     }
   });
 
@@ -126,6 +128,7 @@ describe.each(SURFACES)("the review shelf hint on $name", ({ draw }) => {
       store.dispatch({ type: "test/deliverBatchedAnswers" });
     });
     expect(within(row).queryByText(ANY_HINT)).not.toBeInTheDocument();
+    expect(within(row).queryByLabelText(ANY_HINT)).not.toBeInTheDocument();
   });
 
   it.each([
@@ -135,7 +138,7 @@ describe.each(SURFACES)("the review shelf hint on $name", ({ draw }) => {
     fakeReviewsEndpoints({ open: [DOGA], reviewers: [{ id: "dj-sam", name: "DJ Sam" }], ...served });
     const { user } = renderWithProviders(draw([DOGA], true));
     if (Object.keys(served).length > 0) {
-      await within(await rowOf()).findByText(LIBRARY_LINE);
+      await hint(await rowOf(), LIBRARY_LINE);
     }
 
     expect(await menuOrder(user)).toEqual(order);
@@ -151,7 +154,7 @@ describe.each(SURFACES)("the review shelf hint on $name", ({ draw }) => {
 
     expect(await menuOrder(user)).toEqual(PLAIN_ORDER);
     answer();
-    expect(await within(await rowOf()).findByText(line)).toBeInTheDocument();
+    expect(await hint(await rowOf(), line)).toBeInTheDocument();
     expect(await openMenuOrder()).toEqual(PLAIN_ORDER);
 
     await user.keyboard("{Escape}");
@@ -181,5 +184,6 @@ describe("the review shelf hint for a DJ", () => {
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(reads).toEqual([]);
     expect(screen.queryByText(ANY_HINT)).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(ANY_HINT)).not.toBeInTheDocument();
   });
 });

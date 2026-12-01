@@ -138,7 +138,7 @@ describe("ReviewShelfScreen", () => {
     fakeReviewsEndpoints();
     renderWithProviders(<WithWrite items={[intakeItem({ id: 5, artist_name: "Stereolab" })]} isMD={isMD} />);
 
-    const line = await screen.findByText(REVIEW_COPY.screen.shelfLine);
+    const line = await screen.findByText(REVIEW_COPY.screen.shelfIntro(1));
     const region = screen.getByRole("region", { name: REVIEW_COPY.screen.shelfTitle });
     expect(line.compareDocumentPosition(region) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(region).not.toContainElement(line);
@@ -231,7 +231,7 @@ describe("ReviewShelfScreen", () => {
 
     it.each([
       ["a DJ", false],
-      ["a music director, whose rows also carry a title link and a More menu", true],
+      ["a music director, whose rows also carry an album link and a More menu", true],
     ])("leaves the focus on the next row's Review button for %s, past its Preview link, once a row leaves", async (_who, isMD) => {
       const first = ROW("disc", 5);
       const second = { ...ROW("disc", 6), logged_at: "2026-09-02T12:00:00Z", spotify_url: "https://open.spotify.com/album/x" };

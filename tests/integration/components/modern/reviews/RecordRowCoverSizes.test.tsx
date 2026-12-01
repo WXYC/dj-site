@@ -55,8 +55,8 @@ describe("the cover size each screen gives its rows", () => {
   afterEach(() => vi.unstubAllEnvs());
 
   // The review shelf is a region; the music directors' and My reviews' stages are a tabpanel named by the selected chip.
-  it.each<[string, "region" | "tabpanel", string, 72 | 56, ReactElement, Parameters<typeof fakeReviewsEndpoints>[0], string?]>([
-    ["the review shelf", "region", REVIEW_COPY.screen.shelfTitle, 72, <Shelf key="shelf" items={[intakeItem({ id: 4 })]} isMD={false} />, {}],
+  it.each<[string, "region" | "tabpanel", string, 72 | 56 | 52, ReactElement, Parameters<typeof fakeReviewsEndpoints>[0], string?]>([
+    ["the review shelf", "region", REVIEW_COPY.screen.shelfTitle, 52, <Shelf key="shelf" items={[intakeItem({ id: 4 })]} isMD={false} />, {}],
     ["a music directors' stage", "tabpanel", REVIEW_COPY.intake.requested, 56, <IntakeLanes key="md" />, { open: [requested] }, "?stage=requested"],
     ["Open reviews, a request", "tabpanel", REVIEW_COPY.myReviews.stages.open, 72, <Mine key="requests" items={[requested]} myReviews={[]} me="dj-me" />, {}],
     ["Open reviews, a record the DJ has", "tabpanel", REVIEW_COPY.myReviews.stages.open, 72, <Mine key="checkouts" items={[checkedOut]} myReviews={[]} me="dj-me" />, {}],
