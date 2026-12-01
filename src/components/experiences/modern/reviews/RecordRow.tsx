@@ -100,16 +100,6 @@ const PRIMARY_ACTION = "[data-primary-action]";
 /** The rows either side of `row`, next first, to read while the row is still drawn: once the row has left, its siblings are gone with it. */
 export const neighboursOf = (row: Element | null | undefined) => [row?.nextElementSibling, row?.previousElementSibling];
 
-/** Marks a review shelf row, whose rows sit in one list per day: the next row can be in the next day's list. */
-export const SHELF_ROW_PROPS = { "data-shelf-row": "" } as const;
-
-/** `neighboursOf` for a review shelf row: the rows either side of it across every day's list, next first, read from the shelf's own rows rather than the row's siblings. */
-export function shelfNeighboursOf(row: Element | null | undefined): (Element | undefined)[] {
-  const rows = Array.from(row?.closest("section")?.querySelectorAll("[data-shelf-row]") ?? []);
-  const at = row ? rows.indexOf(row) : -1;
-  return at < 0 ? [undefined, undefined] : [rows[at + 1], rows[at - 1]];
-}
-
 /**
  * Moves the focus off a row that is leaving: to the main control of the next row, else the previous one (the first of `neighbours` still on the page), else `fallback`, a container that must be focusable and named. A row's main control is the one marked with `data-primary-action`, else its first button or in-page link (`PRIMARY_CONTROL`).
  */

@@ -6,20 +6,20 @@ import { useRouter } from "next/navigation";
 import { Box, Chip, Link, Typography } from "@mui/joy";
 import type { SxProps } from "@mui/joy/styles/types";
 import type { IntakeItem } from "@wxyc/shared";
-import { formatLabel, formatTone } from "@/lib/features/experiences/modern/tokens/roles";
+import { focusRailShadow, formatLabel, formatTone } from "@/lib/features/experiences/modern/tokens/roles";
+import { lineClampSx } from "@/src/utilities/modern/recordTableSx";
 import type { ShelfMenuAnchor } from "../admin/rotation/shelf/ShelfRowMenu";
-import { RecordCover, SHELF_ROW_PROPS } from "./RecordRow";
+import { RecordCover } from "./RecordRow";
+import { SHELF_ROW_PROPS } from "./ReviewShelfList";
 import { ReviewHintChips } from "./ReviewHint";
 import ReviewShelfMenu from "./ReviewShelfMenu";
 import { intakeRecord, useRecordFormatName } from "./recordLine";
 
-const clampSx = {
-  display: "-webkit-box",
-  WebkitLineClamp: 2,
-  WebkitBoxOrient: "vertical",
-  overflow: "hidden",
-  overflowWrap: "anywhere",
-} as const;
+const clampSx = { ...lineClampSx, overflowWrap: "anywhere" } as const;
+
+/** A right-click the browser keeps: on the row's controls (a link's menu has Open in new tab and Copy link), and on anything the row portals out, such as its More menu or the Ask a DJ dialog, whose events React still passes up to the row. */
+const keepsNativeMenu = (row: HTMLElement, target: EventTarget) =>
+  !(target instanceof Element) || !row.contains(target) || target.closest("a, button, input, textarea, [role='menuitem']") !== null;
 
 /** The row's grid answers to the shelf's width (the `Sheet` is the container): the actions sit at the row's end when it is wide, and on their own line under the text when it is narrow. */
 const rowSx: SxProps = {
@@ -35,7 +35,7 @@ const rowSx: SxProps = {
   borderColor: "divider",
   "&:hover, &:focus-within": { bgcolor: "background.level1" },
   // The record table's focus rail, so a focused row reads the same on both surfaces.
-  "&:focus-visible": { outline: "none", boxShadow: (theme) => `inset 2px 0 0 ${theme.vars.palette.primary[500]}` },
+  "&:focus-visible": { outline: "none", boxShadow: focusRailShadow },
   "@container (min-width: 560px)": {
     gridTemplateColumns: "52px minmax(0, 1fr) auto",
     gridTemplateAreas: `"art title actions" "art sub actions"`,
@@ -65,7 +65,8 @@ type ReviewShelfRowProps = {
 export default function ReviewShelfRow({ item, isMD, artistId, albumId, actions, canReview, onReview }: ReviewShelfRowProps) {
   const router = useRouter();
   const rowRef = useRef<HTMLLIElement>(null);
-  const [menu, setMenu] = useState<ShelfMenuAnchor | null>(null);
+  // The row the menu gives the focus back to on close: a right-click's point anchor has no element of its own.
+  const [menu, setMenu] = useState<{ anchor: ShelfMenuAnchor; row: HTMLElement } | null>(null);
   const record = intakeRecord(item);
   const format = useRecordFormatName(record);
   const href = isMD ? `/dashboard/admin/intake/${item.id}` : undefined;
@@ -78,14 +79,15 @@ export default function ReviewShelfRow({ item, isMD, artistId, albumId, actions,
       tabIndex={0}
       aria-label={`${record.album} — ${record.artist}`}
       onContextMenu={(event) => {
+        if (keepsNativeMenu(event.currentTarget, event.target)) return;
         event.preventDefault();
-        setMenu({ kind: "point", top: event.clientY, left: event.clientX });
+        setMenu({ anchor: { kind: "point", top: event.clientY, left: event.clientX }, row: event.currentTarget });
       }}
       onKeyDown={(event) => {
         if (event.target !== event.currentTarget) return;
         if (event.key === "ContextMenu" || (event.shiftKey && event.key === "F10")) {
           event.preventDefault();
-          setMenu({ kind: "element", el: event.currentTarget });
+          setMenu({ anchor: { kind: "element", el: event.currentTarget }, row: event.currentTarget });
         } else if (event.key === "Enter" && href) {
           router.push(href);
         }
@@ -123,8 +125,9 @@ export default function ReviewShelfRow({ item, isMD, artistId, albumId, actions,
       </Box>
       {menu && (
         <ReviewShelfMenu
-          anchor={menu}
-          labelledBy={`${albumId} ${artistId}`}
+          anchor={menu.anchor}
+          returnTo={menu.row}
+          labelledBy={`${artistId} ${albumId}`}
           canOpenRecord={Boolean(href)}
           canReview={canReview}
           onClose={() => setMenu(null)}

@@ -23,10 +23,10 @@ The default shape for any list of records.
 
 A short work queue that's worked from the top and must work on a phone with one layout uses record rows in a list instead of a table. The Review shelf (`ReviewShelfList`, `ReviewShelfRow`) is the one case.
 
-- Each group is a `div role="group"` named by an `h4` holding `GroupStrip` in its neutral colors. The `h4` sticks to the top of the page's `ScrollRegion`. The `Sheet` around the groups sets `overflow: clip`, not `hidden` or `auto`, so it doesn't become the headings' scroll container.
+- Each group is a `div role="group"` named by an `h4` holding `GroupStrip` in its neutral colors. The `h4` carries an `aria-label` that puts the count in words ("Added Sep 1, 2 records"), because the strip's date and bare count would be heard as one date. The `h4` sticks to the top of the page's `ScrollRegion`. The `Sheet` around the groups sets `overflow: clip`, not `hidden` or `auto`, so it doesn't become the headings' scroll container.
 - Rows are `li` elements. They keep the table's row anatomy: artwork, title over artist, a line of caption chips, then the actions. A CSS grid lays them out, answering to a container query on the `Sheet`. At 560 px and wider the actions sit together at the row's end. Narrower, they drop to their own line under the text, aligned with it.
 - Rows have a bottom divider, the level1 fill on hover and focus-within, and the record table's focus rail when the row itself is focused.
-- A row is focusable and named "{album} — {artist}". Enter follows the title link where there is one, and the ContextMenu key, Shift+F10 or a right-click opens the row menu. Keys pressed on a control inside the row stay with that control.
+- A row is focusable and named "{album} — {artist}". Enter follows the title link where there is one, and the ContextMenu key, Shift+F10 or a right-click opens the row menu, which gives the focus back to the row when it closes. Keys pressed on a control inside the row stay with that control, and so does a right-click: a link keeps the browser's menu. A right-click inside anything the row portals out (its More menu, a dialog) is ignored too, since React passes those events up to the row.
 
 ## Ghost actions
 

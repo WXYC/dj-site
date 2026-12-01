@@ -1,4 +1,13 @@
 import type { SxProps } from "@mui/joy/styles/types";
+import { focusRailShadow } from "@/lib/features/experiences/modern/tokens/roles";
+
+/** A record row's title or artist, cut to two lines. */
+export const lineClampSx = {
+  display: "-webkit-box",
+  WebkitLineClamp: 2,
+  WebkitBoxOrient: "vertical",
+  overflow: "hidden",
+} as const;
 
 /** Row heights, by what the row carries. A row exceeds 48px only for artwork or two lines. */
 export const ROW_HEIGHT = {
@@ -35,7 +44,7 @@ export function recordTableSx(rowHeight: number): SxProps {
       outline: "none",
     },
     "& tbody tr.record-row:focus-visible > td:first-of-type": {
-      boxShadow: (theme) => `inset 2px 0 0 ${theme.vars.palette.primary[500]}`,
+      boxShadow: focusRailShadow,
     },
     "& tbody tr > td.actions-cell": {
       position: "sticky",

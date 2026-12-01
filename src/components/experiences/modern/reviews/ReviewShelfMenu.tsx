@@ -14,6 +14,8 @@ const MENU_GAP_PX = 4;
 
 export type ReviewShelfMenuProps = {
   anchor: ShelfMenuAnchor;
+  /** Takes the focus back when the menu closes: the row, which a right-click's point anchor doesn't name. */
+  returnTo: HTMLElement;
   /** The ids of the elements that name the record, which name the menu for the record it acts on. */
   labelledBy: string;
   /** Whether Open record is offered: a music director's row only, since a DJ has no record page. */
@@ -28,8 +30,8 @@ export type ReviewShelfMenuProps = {
 /**
  * A review shelf row's actions as a menu, opened by a right-click on the row, its ContextMenu key or Shift+F10, so the keyboard and the pointer reach one action list: Review, then Open record for a music director.
  */
-export default function ReviewShelfMenu({ anchor, labelledBy, canOpenRecord, canReview, onClose, onReview, onOpenRecord }: ReviewShelfMenuProps): JSX.Element {
-  const listRef = useMenuFocus<HTMLUListElement>(anchor.kind === "element" ? anchor.el : null);
+export default function ReviewShelfMenu({ anchor, returnTo, labelledBy, canOpenRecord, canReview, onClose, onReview, onOpenRecord }: ReviewShelfMenuProps): JSX.Element {
+  const listRef = useMenuFocus<HTMLUListElement>(returnTo);
   const run = (action: () => void) => () => {
     onClose();
     action();

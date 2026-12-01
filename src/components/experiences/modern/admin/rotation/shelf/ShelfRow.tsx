@@ -24,16 +24,9 @@ import {
 import { STATUS_CHIP_SX } from "@/lib/features/experiences/modern/tokens/roles";
 import { RecordArtwork } from "@/src/components/experiences/modern/catalog/AlbumArtwork";
 import { RotationLocationPill } from "@/src/components/experiences/modern/catalog/Results/RotationLocationPill";
-import { rowActionsClusterSx, tabularNumsSx } from "@/src/utilities/modern/recordTableSx";
+import { lineClampSx, rowActionsClusterSx, tabularNumsSx } from "@/src/utilities/modern/recordTableSx";
 import ShelfRowMenu, { type ShelfMenuAnchor } from "./ShelfRowMenu";
 import { shelfRowName } from "./shelfText";
-
-const clampSx = {
-  display: "-webkit-box",
-  WebkitLineClamp: 2,
-  WebkitBoxOrient: "vertical",
-  overflow: "hidden",
-} as const;
 
 export type ShelfRowProps = {
   row: RotationListRow;
@@ -126,10 +119,10 @@ export default function ShelfRow({
         />
       </td>
       <td>
-        <Typography level="title-sm" sx={clampSx} textColor={killed ? "text.secondary" : undefined}>
+        <Typography level="title-sm" sx={lineClampSx} textColor={killed ? "text.secondary" : undefined}>
           {row.album_title ?? "—"}
         </Typography>
-        <Typography level="body-sm" textColor="text.secondary" sx={clampSx}>
+        <Typography level="body-sm" textColor="text.secondary" sx={lineClampSx}>
           {row.artist_name ?? ""}
         </Typography>
       </td>
