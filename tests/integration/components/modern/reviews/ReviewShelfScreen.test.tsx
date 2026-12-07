@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
 import { screen, waitFor } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
+import Link from "next/link";
 import { toast } from "sonner";
 import { digitalItem, fakeReviewsEndpoints, intakeItem, renderWithProviders, returnedByMusicDirector, server, TEST_BACKEND_URL } from "@/tests/helpers";
 import { REVIEW_COPY } from "@/src/components/experiences/modern/reviews/copy";
@@ -37,7 +38,7 @@ function Live({ isMD = false }: { isMD?: boolean }) {
   }
   return (
     <>
-      <a href={MINE} data-tab={MINE}>My reviews<span data-tab-count={MINE}>1</span></a>
+      <Link href={MINE} data-tab={MINE}>My reviews<span data-tab-count={MINE}>1</span></Link>
       <WithWrite items={items} isMD={isMD} />
     </>
   );
