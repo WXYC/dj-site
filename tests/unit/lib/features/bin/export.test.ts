@@ -92,12 +92,10 @@ describe("formatBinForExport", () => {
     expect(html).not.toContain("<Roll>");
   });
 
-  it("builds share text with a blank line and heading before each shelf", () => {
+  it("builds share text with a heading per shelf and a blank line between shelves, leaving the title to the share call", () => {
     const { shareText } = formatBinForExport([pratt, stereolab]);
 
     expect(shareText.split("\n")).toEqual([
-      "WXYC Mail Bin",
-      "",
       "== Rock vinyl ==",
       "[JM 12/3] Juana Molina — DOGA",
       "",

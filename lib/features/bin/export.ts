@@ -69,7 +69,10 @@ function escapeHtml(value: string): string {
  *   consume the rich-text flavor of the clipboard and render an actual table;
  *   each heading is a full-width row.
  * - `shareText` — human-readable lines for the Web Share sheet / an email
- *   body, where a raw TSV blob would look like noise.
+ *   body, where a raw TSV blob would look like noise. It carries no title:
+ *   the share call passes one separately, and share targets such as Messages
+ *   and Notes print the title above the text, so a title line here would
+ *   print twice.
  */
 export function formatBinForExport(entries: AlbumEntry[]): {
   tsv: string;
@@ -106,17 +109,17 @@ export function formatBinForExport(entries: AlbumEntry[]): {
     .join("");
   const html = `<table><thead><tr>${headerCells}</tr></thead><tbody>${bodyRows}</tbody></table>`;
 
-  const shareText = [
-    "WXYC Mail Bin",
-    ...groups.flatMap(({ heading, rows }) => [
-      "",
-      heading,
-      ...rows.map(([callNumber, artist, album]) => {
-        const prefix = callNumber ? `[${callNumber}] ` : "";
-        return `${prefix}${artist} — ${album}`;
-      }),
-    ]),
-  ].join("\n");
+  const shareText = groups
+    .map(({ heading, rows }) =>
+      [
+        heading,
+        ...rows.map(([callNumber, artist, album]) => {
+          const prefix = callNumber ? `[${callNumber}] ` : "";
+          return `${prefix}${artist} — ${album}`;
+        }),
+      ].join("\n"),
+    )
+    .join("\n\n");
 
   return { tsv, html, shareText };
 }
