@@ -5,6 +5,21 @@ import type { BinLibraryDetails } from "@wxyc/shared/dtos";
 import { convertToAlbumEntry } from "../catalog/conversions";
 import { BinMutationQuery, DJBinQuery } from "./types";
 
+const COLLATOR = new Intl.Collator("en", { sensitivity: "base" });
+
+/**
+ * The Mail Bin panel lists the bin alphabetically by artist, album title
+ * breaking ties. The export regroups it by shelf on its own, so this order
+ * only shapes the panel.
+ */
+function sortBinByArtist(entries: AlbumEntry[]): AlbumEntry[] {
+  return [...entries].sort(
+    (a, b) =>
+      COLLATOR.compare(a.artist?.name ?? "", b.artist?.name ?? "") ||
+      COLLATOR.compare(a.title ?? "", b.title ?? ""),
+  );
+}
+
 export const binApi = createApi({
   reducerPath: "binApi",
   baseQuery: backendBaseQuery("djs/bin"),
@@ -15,7 +30,7 @@ export const binApi = createApi({
         url: `/?dj_id=${dj_id}`,
       }),
       transformResponse: (response: BinLibraryDetails[] | null) =>
-        response ? response.map(convertToAlbumEntry) : [],
+        response ? sortBinByArtist(response.map(convertToAlbumEntry)) : [],
       providesTags: ["Bin"],
     }),
     deleteFromBin: builder.mutation<void, BinMutationQuery>({
