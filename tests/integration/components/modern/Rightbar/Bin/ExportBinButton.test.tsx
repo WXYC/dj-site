@@ -75,6 +75,7 @@ describe("ExportBinButton", () => {
     await waitFor(() => expect(share).toHaveBeenCalledTimes(1));
     const arg = share.mock.calls[0][0];
     expect(arg.title).toBe("WXYC Mail Bin");
+    expect(arg.text).not.toContain("WXYC Mail Bin");
     expect(arg.text).toContain("Juana Molina — DOGA");
     expect(arg.text).not.toContain("Sonamos");
     // Sharing is its own confirmation — no clipboard write, no toast.
