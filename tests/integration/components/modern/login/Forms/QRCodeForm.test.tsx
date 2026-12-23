@@ -61,10 +61,43 @@ describe("QRCodeForm", () => {
       "data-value",
       "https://dj.wxyc.org/device?user_code=WDPL-XK9R"
     );
-    expect(screen.getByText("WDPL-XK9R")).toBeInTheDocument();
-    // Manual-entry hint derives the typable base from the complete URI.
-    expect(screen.getByText(/dj\.wxyc\.org\/device/)).toBeInTheDocument();
   });
+
+  it("tells the DJ to scan with the iPhone camera and compare the code", () => {
+    hookState = {
+      status: "waiting",
+      userCode: "ABCD2345",
+      verificationUriComplete:
+        "https://dj.wxyc.org/device-auth?user_code=ABCD2345",
+      restart: mockRestart,
+    };
+    const { container } = renderWithProviders(<QRCodeForm />);
+
+    expect(
+      screen.getByText(
+        "Scan this code with your iPhone camera to approve sign-in in the WXYC DJ app."
+      )
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "Your phone will show this code. Check that it matches before you approve."
+      )
+    ).toBeInTheDocument();
+    expect(container).not.toHaveTextContent(/dj\.wxyc\.org\/device-auth/i);
+    expect(container).not.toHaveTextContent(/enter this code/i);
+  });
+
+  it.each(["ABCD2345", "ABCD-2345"])(
+    "groups %s 4 + 4 and labels it one character at a time",
+    (userCode) => {
+      hookState = { status: "waiting", userCode, restart: mockRestart };
+      renderWithProviders(<QRCodeForm />);
+
+      const code = screen.getByTestId("device-user-code");
+      expect(code).toHaveTextContent("ABCD 2345");
+      expect(code).toHaveAccessibleName("Sign-in code A B C D 2 3 4 5");
+    }
+  );
 
   it("offers regeneration when the code has expired", async () => {
     hookState = { status: "expired", restart: mockRestart };

@@ -98,6 +98,18 @@ export async function requestDeviceCode(
   return data as DeviceAuthCodeResponse;
 }
 
+/**
+ * Format a device-flow user code for display: hyphens and whitespace are dropped
+ * and an even-length code is split into two halves (`ABCD 2345`), matching the
+ * phone so the DJ can compare the two. Case is preserved.
+ */
+export function formatUserCode(userCode: string): string {
+  const chars = userCode.replace(/[-\s]/g, "");
+  if (chars.length % 2 !== 0) return chars;
+  const half = chars.length / 2;
+  return `${chars.slice(0, half)} ${chars.slice(half)}`;
+}
+
 /** The fixed RFC 8628 device-flow grant type. */
 const DEVICE_CODE_GRANT_TYPE =
   "urn:ietf:params:oauth:grant-type:device_code" as const;
