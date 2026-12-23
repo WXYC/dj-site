@@ -134,6 +134,10 @@ export const createServerSideProps = cache(async (): Promise<SiteProps> => {
  * credential that carries it. Fails closed: when the role cannot be resolved, for any reason, the
  * authority is `Authorization.NO`, never the admin flag's. Costs a token round trip for a signed-in,
  * onboarded user, so call it only where the authority is read.
+ *
+ * No production caller yet: every page that reads the session today reads only `application` or an
+ * incomplete user, through `createServerSideProps`. It stays as the tested seam for a future reader of
+ * the authority; see https://github.com/WXYC/dj-site/issues/1151.
  */
 export const createServerSideAuthentication = cache(async (): Promise<AuthenticationData> => {
   const { props, session, cookieHeader } = await readServerSiteState();
