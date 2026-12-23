@@ -3,11 +3,11 @@ import { cookies } from "next/headers";
 import "server-only";
 import { defaultApplicationState } from "./application/types";
 import { defaultAuthenticationData, betterAuthSessionToAuthenticationData, classifySessionRead, BetterAuthSession } from "./authentication/utilities";
-import { getAppOrganizationId } from "./authentication/organization-utils.server";
-import { roleToAuthorization, isAuthenticated, AuthenticatedUser } from "./authentication/types";
+import { getUserAuthority } from "./authentication/server-utils";
+import { isAuthenticated } from "./authentication/types";
 import { SiteProps } from "./types";
 import { parseAppSkinPreference } from "./experiences/preferences";
-import { getSessionCached, getOrgRoleCached } from "./authentication/session-cache";
+import { getSessionCached } from "./authentication/session-cache";
 
 export const sessionOptions = {
   cookieOptions: {
@@ -79,34 +79,11 @@ export const createServerSideProps = cache(async (): Promise<SiteProps> => {
         },
       } as BetterAuthSession;
 
-      const organizationId = getAppOrganizationId();
-      if (organizationId) {
-        try {
-          const orgRole = await getOrgRoleCached(
-            normalizedSession.user.id,
-            organizationId,
-            cookieHeader
-          );
+      authentication = betterAuthSessionToAuthenticationData(normalizedSession);
 
-          if (orgRole !== undefined) {
-            const authority = roleToAuthorization(orgRole);
-            const authData = betterAuthSessionToAuthenticationData(normalizedSession);
-
-            if (isAuthenticated(authData) && authData.user) {
-              authData.user.authority = authority;
-            }
-
-            authentication = authData;
-          } else {
-            // User is not a member of the organization, use default (will have NO access)
-            authentication = betterAuthSessionToAuthenticationData(normalizedSession);
-          }
-        } catch (error) {
-          console.warn("Failed to fetch organization role, using session data:", error);
-          authentication = betterAuthSessionToAuthenticationData(normalizedSession);
-        }
-      } else {
-        authentication = betterAuthSessionToAuthenticationData(normalizedSession);
+      // The mapping above reads `session.user.role`, the admin flag, which can exceed what the JWT grants.
+      if (isAuthenticated(authentication) && authentication.user) {
+        authentication.user.authority = await getUserAuthority(normalizedSession, cookieHeader);
       }
 
       const appSkin = normalizedSession.user?.appSkin;

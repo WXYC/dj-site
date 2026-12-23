@@ -13,11 +13,11 @@ import { measure } from "@/lib/server-timing";
  * org-role.
  *
  * Cached at the RAW fetch seam, not a normalized result: the callers normalize
- * divergently (`session.ts` maps role/banned/appSkin/authority; `getServerSession`
- * maps only `username`) and the org-role feeds authentication data in one path
- * vs the fail-closed `Authorization` enum in `getUserAuthority` — sharing a
- * normalized value would flatten those. The `measure()` wrapper keeps the
- * `[server_timing]` per-phase logging on the deduped call.
+ * divergently (`session.ts` maps role/banned/appSkin; `getServerSession` maps
+ * only `username`) and the org-role becomes the fail-closed `Authorization`
+ * enum in `getUserAuthority` — sharing a normalized value would flatten those.
+ * The `measure()` wrapper keeps the `[server_timing]` per-phase logging on the
+ * deduped call.
  *
  * Keyed on the cookie header (session) and user+org+cookie (role); within one
  * request those are constant, so each resolves to a single fetch.
