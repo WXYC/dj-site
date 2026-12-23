@@ -4,7 +4,8 @@ import "server-only";
 import { defaultApplicationState } from "./application/types";
 import { defaultAuthenticationData, betterAuthSessionToAuthenticationData, classifySessionRead, BetterAuthSession } from "./authentication/utilities";
 import { getUserAuthority } from "./authentication/server-utils";
-import { isAuthenticated } from "./authentication/types";
+import { isAuthenticated, AuthenticationData } from "./authentication/types";
+import { Authorization } from "./admin/types";
 import { SiteProps } from "./types";
 import { parseAppSkinPreference } from "./experiences/preferences";
 import { getSessionCached } from "./authentication/session-cache";
@@ -21,7 +22,14 @@ export const sessionOptions = {
   },
 };
 
-export const createServerSideProps = cache(async (): Promise<SiteProps> => {
+type ServerSiteState = {
+  props: SiteProps;
+  // The session behind `props.authentication`; null when there is none.
+  session: BetterAuthSession | null;
+  cookieHeader: string;
+};
+
+const readServerSiteState = cache(async (): Promise<ServerSiteState> => {
   const cookieStore = await cookies();
 
   const appStateValue = cookieStore.get("app_state")?.value;
@@ -48,8 +56,9 @@ export const createServerSideProps = cache(async (): Promise<SiteProps> => {
   }
 
   let authentication = defaultAuthenticationData;
+  let authenticatedSession: BetterAuthSession | null = null;
+  const cookieHeader = cookieStore.toString();
   try {
-    const cookieHeader = cookieStore.toString();
     const session = await getSessionCached(cookieHeader);
     const classification = classifySessionRead(session);
 
@@ -81,9 +90,12 @@ export const createServerSideProps = cache(async (): Promise<SiteProps> => {
 
       authentication = betterAuthSessionToAuthenticationData(normalizedSession);
 
-      // The mapping above reads `session.user.role`, the admin flag, which can exceed what the JWT grants.
+      // The mapping above reads `session.user.role`, the admin flag, which can exceed what the JWT grants,
+      // and nothing on this path may carry it. The station role is resolved from the JWT only by
+      // createServerSideAuthentication, so the root layout pays no token round trip for a value it never reads.
       if (isAuthenticated(authentication) && authentication.user) {
-        authentication.user.authority = await getUserAuthority(normalizedSession, cookieHeader);
+        authentication.user.authority = Authorization.NO;
+        authenticatedSession = normalizedSession;
       }
 
       const appSkin = normalizedSession.user?.appSkin;
@@ -102,7 +114,41 @@ export const createServerSideProps = cache(async (): Promise<SiteProps> => {
   }
 
   return {
-    application: appState,
-    authentication,
+    props: { application: appState, authentication },
+    session: authenticatedSession,
+    cookieHeader,
   };
+});
+
+/**
+ * The application state and the session, with no station role resolved: a signed-in user's `authority`
+ * is `Authorization.NO`, never read from the admin flag. Use this wherever only `application` (or an
+ * incomplete user) is read, which is every caller but those of `createServerSideAuthentication`.
+ */
+export const createServerSideProps = cache(async (): Promise<SiteProps> => {
+  return (await readServerSiteState()).props;
+});
+
+/**
+ * The session with the user's station role taken from the JWT through `getUserAuthority`, the only
+ * credential that carries it. Fails closed: when the role cannot be resolved, for any reason, the
+ * authority is `Authorization.NO`, never the admin flag's. Costs a token round trip for a signed-in,
+ * onboarded user, so call it only where the authority is read.
+ */
+export const createServerSideAuthentication = cache(async (): Promise<AuthenticationData> => {
+  const { props, session, cookieHeader } = await readServerSiteState();
+  const { authentication } = props;
+
+  if (!session || !isAuthenticated(authentication) || !authentication.user) {
+    return authentication;
+  }
+
+  let authority = Authorization.NO;
+  try {
+    authority = await getUserAuthority(session, cookieHeader);
+  } catch (error) {
+    console.warn("Failed to resolve the station role for server-side authentication; failing closed to NO authority:", error);
+  }
+
+  return { ...authentication, user: { ...authentication.user, authority } };
 });

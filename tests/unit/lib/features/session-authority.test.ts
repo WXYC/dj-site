@@ -30,6 +30,21 @@ vi.mock("@/lib/features/authentication/server-client", () => ({
   getServerJwtToken: () => getServerJwtToken(),
 }));
 
+// The real resolver, unless a test makes it fail the way a future change to it might.
+const resolverFailure = vi.hoisted(() => ({ error: undefined as unknown }));
+vi.mock("@/lib/features/authentication/server-utils", async (importActual) => {
+  const actual = await importActual<typeof import("@/lib/features/authentication/server-utils")>();
+  return {
+    ...actual,
+    getUserAuthority: (...args: Parameters<typeof actual.getUserAuthority>) => {
+      if (resolverFailure.error) {
+        return Promise.reject(resolverFailure.error);
+      }
+      return actual.getUserAuthority(...args);
+    },
+  };
+});
+
 const admin = createTestSessionWithRole("admin");
 
 function jwt(payload: Record<string, unknown>): string {
@@ -38,8 +53,13 @@ function jwt(payload: Record<string, unknown>): string {
 }
 
 async function buildServerAuthentication() {
+  const { createServerSideAuthentication } = await import("@/lib/features/session");
+  return createServerSideAuthentication();
+}
+
+async function buildSiteAuthority(): Promise<Authorization | undefined> {
   const { createServerSideProps } = await import("@/lib/features/session");
-  return (await createServerSideProps()).authentication;
+  return ((await createServerSideProps()).authentication as AuthenticatedUser).user?.authority;
 }
 
 async function buildServerAuthority(): Promise<Authorization | undefined> {
@@ -52,9 +72,10 @@ function signIn(user: Record<string, unknown> = {}) {
   });
 }
 
-describe("createServerSideProps authority", () => {
+describe("server-side authority", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    resolverFailure.error = undefined;
     vi.stubEnv("APP_ORGANIZATION", "");
     // The unset organization is the deployed case, so its warning is noise.
     vi.spyOn(console, "warn").mockImplementation(() => {});
@@ -78,6 +99,24 @@ describe("createServerSideProps authority", () => {
     getServerJwtToken.mockResolvedValue(claim && jwt({ sub: admin.user.id, role: claim }));
 
     await expect(buildServerAuthority()).resolves.toBe(expected);
+  });
+
+  it.each([
+    { name: "an error", error: new Error("auth service unreachable") },
+    { name: "a redirect", error: Object.assign(new Error("NEXT_REDIRECT"), { digest: "NEXT_REDIRECT;replace;/login;307;" }) },
+  ])("fails closed to NO, not to the admin flag, when the resolver throws $name", async ({ error }) => {
+    resolverFailure.error = error;
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    getServerJwtToken.mockResolvedValue(jwt({ sub: admin.user.id, role: "admin" }));
+
+    await expect(buildServerAuthority()).resolves.toBe(Authorization.NO);
+  });
+
+  it("resolves nothing for the root layout's props, and never takes the admin flag", async () => {
+    getServerJwtToken.mockResolvedValue(jwt({ sub: admin.user.id, role: "dj" }));
+
+    await expect(buildSiteAuthority()).resolves.toBe(Authorization.NO);
+    expect(getServerJwtToken).not.toHaveBeenCalled();
   });
 
   it("leaves an incomplete user as is, without asking for a JWT", async () => {
