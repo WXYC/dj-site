@@ -97,8 +97,11 @@ export async function requireAuth(): Promise<BetterAuthSession> {
  * recognized role — it is not a branch condition, so this resolves
  * correctly whether or not APP_ORGANIZATION is set. Any resolution failure
  * (no JWT claim, no org membership, a thrown error) fails closed to NO.
+ *
+ * The root layout's session builder calls this too, so it must never redirect
+ * or throw.
  */
-async function getUserAuthority(session: BetterAuthSession, cookieHeader?: string): Promise<Authorization> {
+export async function getUserAuthority(session: BetterAuthSession, cookieHeader?: string): Promise<Authorization> {
   const organizationId = getAppOrganizationId();
 
   try {

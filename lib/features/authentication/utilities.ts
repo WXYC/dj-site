@@ -83,8 +83,7 @@ export type SessionReadResult =
 /**
  * Pure classifier for a raw session-read response. Sited beside the type it
  * classifies, not in server-utils.ts, so it unit-tests with no next/headers
- * mocking, and so lib/features/session.ts — which deliberately avoids
- * server-utils.ts's redirect/cookies surface — can reuse it directly.
+ * mocking.
  *
  * Do not infer "transport" from a missing `status`: that would render an
  * unavailable-session notice, with a retry button that can never succeed,
@@ -120,7 +119,8 @@ export const defaultAuthenticationData: AuthenticationData = {
 /**
  * This function does not fetch organization role from APP_ORGANIZATION.
  * It only uses role data already present in the session object.
- * For proper role-based access control, use betterAuthSessionToAuthenticationDataAsync() instead.
+ * For proper role-based access control, use betterAuthSessionToAuthenticationDataAsync() in the
+ * browser, and on the server replace `authority` with getUserAuthority() (server-utils.ts).
  */
 export function betterAuthSessionToAuthenticationData(
   session: BetterAuthSession | null | undefined
@@ -193,7 +193,7 @@ export function betterAuthSessionToAuthenticationData(
  * that cache resolutions retry it instead of keeping the failure.
  *
  * On the server this only maps session fields; server code resolves the
- * organization role separately.
+ * station role with getUserAuthority() (server-utils.ts).
  */
 export async function betterAuthSessionToAuthenticationDataAsync(
   session: BetterAuthSession | null | undefined
@@ -227,8 +227,7 @@ export async function betterAuthSessionToAuthenticationDataAsync(
       console.warn("Failed to resolve the station role from the JWT; the browser fails closed to no authority:", error);
     }
   }
-  // On server-side, skip organization role fetch here - server-side code should use
-  // betterAuthSessionToAuthenticationData with getUserRoleInOrganization separately (as in session.ts)
+  // On server-side, skip organization role fetch here - server-side code resolves the role with getUserAuthority
 
   // In the browser user.role is only better-auth's admin flag, never a station tier: fail closed.
   if (!roleToMap && !inBrowser) {
