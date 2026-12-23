@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { DeviceAuthTokenErrorCode } from "@wxyc/shared/dtos";
 import {
+  formatUserCode,
   interpretTokenPoll,
   pollDeviceToken,
   requestDeviceCode,
@@ -19,6 +20,18 @@ vi.mock("better-auth/client/plugins", () => ({
   jwtClient: vi.fn(),
   organizationClient: vi.fn(),
 }));
+
+describe("formatUserCode", () => {
+  it.each([
+    ["groups 8 characters 4 + 4", "ABCD2345", "ABCD 2345"],
+    ["drops hyphens", "ABCD-2345", "ABCD 2345"],
+    ["drops whitespace", " AB CD\t23 45\n", "ABCD 2345"],
+    ["keeps case", "abCD23ef", "abCD 23ef"],
+    ["leaves an odd length ungrouped", "ABC-DE23", "ABCDE23"],
+  ])("%s", (_name, raw, expected) => {
+    expect(formatUserCode(raw)).toBe(expected);
+  });
+});
 
 describe("interpretTokenPoll", () => {
   it("treats a 400 authorization_pending as a non-terminal 'pending' poll", () => {

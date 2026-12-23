@@ -2,27 +2,11 @@
 
 import { applicationSlice } from "@/lib/features/application/frontend";
 import { savePreferredLoginMethod } from "@/lib/features/application/login-method-storage";
+import { formatUserCode } from "@/lib/features/authentication/device-auth";
 import { useAppDispatch } from "@/lib/hooks";
 import { useDeviceAuthorization } from "@/src/hooks/authenticationHooks";
 import { Box, Button, CircularProgress, Link, Typography } from "@mui/joy";
 import { QRCodeSVG } from "qrcode.react";
-
-/**
- * Derive the human-typable base of the verification URL from the QR's
- * `verification_uri_complete` (which embeds the user code as a query param) so
- * the manual-entry hint can say "go to <base> and enter <code>". Returns
- * `undefined` if the value is missing or unparseable, in which case the hint is
- * simply omitted.
- */
-function verificationUriBase(complete: string | undefined): string | undefined {
-  if (!complete) return undefined;
-  try {
-    const url = new URL(complete);
-    return `${url.host}${url.pathname}`;
-  } catch {
-    return undefined;
-  }
-}
 
 /**
  * The RFC 8628 QR sign-in form for the shared control-room browser.
@@ -83,7 +67,8 @@ export default function QRCodeForm() {
             Scan to sign in
           </Typography>
           <Typography level="body-sm" sx={{ mb: 2 }}>
-            Open the camera on your phone and scan this code to approve sign-in.
+            Scan this code with your iPhone camera to approve sign-in in the WXYC
+            DJ app.
           </Typography>
           {verificationUriComplete && (
             <Box
@@ -104,18 +89,16 @@ export default function QRCodeForm() {
           {userCode && (
             <Box sx={{ mt: 2 }}>
               <Typography level="body-xs">
-                Or enter this code
-                {verificationUriBase(verificationUriComplete)
-                  ? ` at ${verificationUriBase(verificationUriComplete)}`
-                  : ""}
-                :
+                Your phone will show this code. Check that it matches before you
+                approve.
               </Typography>
               <Typography
                 level="h3"
                 data-testid="device-user-code"
+                aria-label={`Sign-in code ${[...formatUserCode(userCode).replace(" ", "")].join(" ")}`}
                 sx={{ fontFamily: "monospace", letterSpacing: "0.2em", mt: 0.5 }}
               >
-                {userCode}
+                {formatUserCode(userCode)}
               </Typography>
             </Box>
           )}
