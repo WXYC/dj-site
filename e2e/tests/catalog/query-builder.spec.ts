@@ -86,8 +86,8 @@ test.describe("Catalog query builder", () => {
         .first(),
     ).toBeVisible();
 
-    await expect.poll(() => lastQ ?? "").toMatch(/artist:Juana Molina/);
-    await expect.poll(() => lastQ ?? "").toMatch(/AND/);
-    await expect.poll(() => lastQ ?? "").toMatch(/label:Sonamos/);
+    await expect
+      .poll(() => lastQ)
+      .toBe("artist:Juana artist:Molina AND label:Sonamos");
   });
 });
