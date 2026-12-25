@@ -1,8 +1,9 @@
-import { describe, it, expect } from "vitest";
-import { screen } from "@testing-library/react";
+import { afterEach, describe, it, expect, vi } from "vitest";
+import { screen, within } from "@testing-library/react";
 import QueryBuilder from "@/src/components/experiences/modern/catalog/Search/QueryBuilder";
 import { createComponentHarnessWithQueries } from "@/tests/helpers";
 import { catalogSlice } from "@/lib/features/catalog/frontend";
+import { buildCatalogQuery } from "@/src/hooks/catalogHooks";
 
 const firstInput = (): HTMLElement =>
   screen.getByTestId("catalog-search-input");
@@ -66,5 +67,40 @@ describe("QueryBuilder", () => {
 
     await user.click(firstRemoveButton()!);
     expect(catalogSlice.selectors.getRows(getState())).toHaveLength(1);
+  });
+
+  describe("field options", () => {
+    const flag = "NEXT_PUBLIC_CATALOG_TRACK_SEARCH_UI_ENABLED";
+    afterEach(() => {
+      vi.unstubAllEnvs();
+    });
+
+    const openFieldMenu = async (user: ReturnType<typeof setup>["user"]) => {
+      await user.click(
+        within(screen.getByTestId("catalog-search-field")).getByRole("combobox"),
+      );
+      return screen.getAllByRole("option").map((o) => o.textContent);
+    };
+
+    it.each([
+      ["true", ["All", "Artists", "Albums", "Labels", "Songs"]],
+      ["false", ["All", "Artists", "Albums", "Labels"]],
+    ])("with the track search flag %s offers %j", async (value, labels) => {
+      vi.stubEnv(flag, value);
+      const { user } = setup();
+      expect(await openFieldMenu(user)).toEqual(labels);
+    });
+
+    it.each([
+      ["jungle lion", "track:jungle track:lion"],
+      ['"jungle lion"', 'track:"jungle lion"'],
+    ])("sends Songs with %s as %s", async (typed, query) => {
+      vi.stubEnv(flag, "true");
+      const { firstInput, user, getState } = setup();
+      await openFieldMenu(user);
+      await user.click(screen.getByRole("option", { name: "Songs" }));
+      await user.type(firstInput(), typed);
+      expect(buildCatalogQuery(catalogSlice.selectors.getRows(getState()))).toBe(query);
+    });
   });
 });

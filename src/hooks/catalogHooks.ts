@@ -58,6 +58,7 @@ const CATALOG_FIELD_PREFIXES: Record<CatalogSearchField, string | null> = {
   artist: "artist:",
   album: "album:",
   label: "label:",
+  track: "track:",
 };
 
 /** Strip surrounding quotes when building API query from exact-mode input. */

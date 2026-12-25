@@ -6,10 +6,12 @@
  */
 
 /**
- * Gates the matched_via track-match chip rendering in catalog search results.
+ * Gates the matched_via track-match chip rendering in catalog search results and
+ * the Songs option in the modern search field dropdown.
  *
  * Defaults to OFF; flip on by setting NEXT_PUBLIC_CATALOG_TRACK_SEARCH_UI_ENABLED
- * to "true" (or "1") after Backend-Service is serving matched_via in prod.
+ * to "true" (or "1") after Backend-Service is serving matched_via and parsing
+ * `track:` terms in prod.
  */
 export function isCatalogTrackSearchUiEnabled(): boolean {
   const envValue = process.env.NEXT_PUBLIC_CATALOG_TRACK_SEARCH_UI_ENABLED;

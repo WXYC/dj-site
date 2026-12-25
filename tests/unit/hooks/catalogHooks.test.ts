@@ -51,6 +51,7 @@ describe("buildCatalogQuery", () => {
     ["artist", "artist:Stereolab"],
     ["album", "album:Stereolab"],
     ["label", "label:Stereolab"],
+    ["track", "track:Stereolab"],
   ])("renders %s-field row with the prefix", (field, expected) => {
     const result = buildCatalogQuery([
       row({ field: field as CatalogSearchRow["field"], value: "Stereolab" }),
@@ -59,7 +60,7 @@ describe("buildCatalogQuery", () => {
   });
 
   type Field = CatalogSearchRow["field"];
-  const fields: Field[] = ["artist", "album", "label"];
+  const fields: Field[] = ["artist", "album", "label", "track"];
   const second = (operator: CatalogSearchRow["operator"], field: Field, value: string) => [
     row({ id: "1", value: "Stereolab" }),
     row({ id: "2", operator, field, value }),
@@ -82,6 +83,14 @@ describe("buildCatalogQuery", () => {
     ])("renders %s", (_case, rows, expected) => {
       expect(buildCatalogQuery(rows)).toBe(expected);
     });
+  });
+
+  it.each<[string, CatalogSearchRow[], string]>([
+    ["plain", [row({ field: "track", value: "jungle lion" })], "track:jungle track:lion"],
+    ["quoted", [row({ field: "track", value: '"jungle lion"', exact: true })], 'track:"jungle lion"'],
+    ["negated", second("NOT", "track", "jungle lion"), 'Stereolab NOT track:"jungle lion"'],
+  ])("sends a %s song title", (_case, rows, expected) => {
+    expect(buildCatalogQuery(rows)).toBe(expected);
   });
 
   it.each(["AND", "OR", "NOT"])(

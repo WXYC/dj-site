@@ -1,5 +1,6 @@
 "use client";
 
+import { isCatalogTrackSearchUiEnabled } from "@/lib/features/catalog/flags";
 import type { CatalogSearchField, CatalogSearchRow } from "@/lib/features/catalog/types";
 import { useCatalogQuerySearch } from "@/src/hooks/catalogHooks";
 import { Add, Cancel, Remove, Troubleshoot } from "@mui/icons-material";
@@ -39,6 +40,7 @@ const FIELD_OPTIONS: { value: CatalogSearchField; label: string }[] = [
   { value: "artist", label: "Artists" },
   { value: "album", label: "Albums" },
   { value: "label", label: "Labels" },
+  { value: "track", label: "Songs" },
 ];
 
 const OPERATOR_OPTIONS = [
@@ -99,7 +101,9 @@ function CatalogSearchInFieldCluster({
         }}
         sx={catalogFieldSelectSx}
       >
-        {FIELD_OPTIONS.map((opt) => (
+        {FIELD_OPTIONS.filter(
+          (opt) => opt.value !== "track" || isCatalogTrackSearchUiEnabled(),
+        ).map((opt) => (
           <Option
             key={opt.value}
             value={opt.value}

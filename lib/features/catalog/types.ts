@@ -750,7 +750,7 @@ export type ArtistEntry = {
   id: number | undefined;
 };
 
-export type CatalogSearchField = "all" | "artist" | "album" | "label";
+export type CatalogSearchField = "all" | "artist" | "album" | "label" | "track";
 export type CatalogSearchOperator = "AND" | "OR" | "NOT";
 export type CatalogSortBy = "artist" | "album" | "plays" | "date";
 export type CatalogSortOrder = "asc" | "desc";
