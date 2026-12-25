@@ -58,6 +58,51 @@ describe("buildCatalogQuery", () => {
     expect(result).toBe(expected);
   });
 
+  type Field = CatalogSearchRow["field"];
+  const fields: Field[] = ["artist", "album", "label"];
+  const second = (operator: CatalogSearchRow["operator"], field: Field, value: string) => [
+    row({ id: "1", value: "Stereolab" }),
+    row({ id: "2", operator, field, value }),
+  ];
+
+  describe.each(fields)("with the %s field", (field) => {
+    const p = `${field}:`;
+
+    it.each<[string, CatalogSearchRow[], string]>([
+      ["one word", [row({ field, value: "Stereolab" })], `${p}Stereolab`],
+      ["several words", [row({ field, value: "Duke Ellington Orchestra" })], `${p}Duke ${p}Ellington ${p}Orchestra`],
+      ["extra spaces", [row({ field, value: "  Cat   Power " })], `${p}Cat ${p}Power`],
+      ["a quoted value", [row({ field, value: '"Cat Power"', exact: true })], `${p}"Cat Power"`],
+      ["an AND row", second("AND", field, "Cat Power"), `Stereolab AND ${p}Cat ${p}Power`],
+      ["an OR row", second("OR", field, "Cat Power"), `Stereolab OR ${p}Cat ${p}Power`],
+      ["a one-word NOT row", second("NOT", field, "Cat"), `Stereolab NOT ${p}Cat`],
+      ["a several-word NOT row", second("NOT", field, "Cat   Power"), `Stereolab NOT ${p}"Cat Power"`],
+      ["a quoted NOT row", second("NOT", field, '"Cat Power"').map((r) => ({ ...r, exact: r.id === "2" })), `Stereolab NOT ${p}"Cat Power"`],
+      ["a first row whose hidden operator is NOT", [row({ operator: "NOT", field, value: "Cat Power" })], `${p}Cat ${p}Power`],
+    ])("renders %s", (_case, rows, expected) => {
+      expect(buildCatalogQuery(rows)).toBe(expected);
+    });
+  });
+
+  it.each(["AND", "OR", "NOT"])(
+    "leaves a fielded value containing a bare %s as typed, so the parser still reads it as an operator",
+    (word) => {
+      const value = `Cat ${word} Power`;
+      expect(buildCatalogQuery([row({ field: "artist", value })])).toBe(`artist:${value}`);
+      expect(buildCatalogQuery(second("NOT", "artist", value))).toBe(`Stereolab NOT artist:${value}`);
+    }
+  );
+
+  it("splits words that only resemble operators", () => {
+    expect(buildCatalogQuery([row({ field: "album", value: "Andy or ORBIT" })])).toBe(
+      "album:Andy album:or album:ORBIT"
+    );
+  });
+
+  it.each(["AND", "OR", "NOT"] as const)("leaves the words of an all-field %s row bare", (operator) => {
+    expect(buildCatalogQuery(second(operator, "all", "Cat Power"))).toBe(`Stereolab ${operator} Cat Power`);
+  });
+
   it("wraps exact-match values in quotes", () => {
     const result = buildCatalogQuery([
       row({ field: "artist", value: "Cat Power", exact: true }),
@@ -72,7 +117,7 @@ describe("buildCatalogQuery", () => {
       row({ id: "3", operator: "NOT", field: "label", value: "Drag City" }),
     ]);
     expect(result).toBe(
-      "artist:Stereolab OR artist:Cat Power NOT label:Drag City"
+      'artist:Stereolab OR artist:Cat artist:Power NOT label:"Drag City"'
     );
   });
 
@@ -82,7 +127,7 @@ describe("buildCatalogQuery", () => {
       row({ id: "2", operator: "OR", field: "album", value: "   " }),
       row({ id: "3", operator: "AND", field: "label", value: "Drag City" }),
     ]);
-    expect(result).toBe("artist:Stereolab AND label:Drag City");
+    expect(result).toBe("artist:Stereolab AND label:Drag label:City");
   });
 
   it("drops rows whose inner term is empty after quote stripping", () => {

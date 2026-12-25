@@ -60,12 +60,6 @@ const CATALOG_FIELD_PREFIXES: Record<CatalogSearchField, string | null> = {
   label: "label:",
 };
 
-/**
- * Render the query-builder rows back to the query string that the backend
- * parser will reparse. Field-agnostic except for the prefix map. Mirrors the
- * playlist-search hook's `buildQuery` so the two surfaces stay structurally
- * similar without prematurely sharing code.
- */
 /** Strip surrounding quotes when building API query from exact-mode input. */
 function queryTermInnerValue(value: string): string {
   const trimmed = value.trim();
@@ -82,6 +76,29 @@ function queryTermInnerValue(value: string): string {
   return trimmed;
 }
 
+/** A bare one of these is an operator to the backend parser, not a word. */
+const QUERY_OPERATOR_WORD = /^(AND|OR|NOT)$/;
+
+/**
+ * The backend parser applies a field prefix to the one value that follows it, so
+ * an unquoted value of several words needs the prefix on each. A negated row is
+ * quoted instead: NOT on each word would exclude every record matching any one
+ * of them. A value containing an operator word is left as typed.
+ */
+function fieldedTerm(prefix: string, value: string, negated: boolean): string {
+  const words = value.split(/\s+/);
+  if (words.length === 1 || words.some((w) => QUERY_OPERATOR_WORD.test(w))) {
+    return `${prefix}${value}`;
+  }
+  return negated
+    ? `${prefix}"${words.join(" ")}"`
+    : words.map((w) => `${prefix}${w}`).join(" ");
+}
+
+/**
+ * Render the query-builder rows back to the query string that the backend
+ * parser will reparse.
+ */
 export function buildCatalogQuery(rows: CatalogSearchRow[]): string {
   const parts: string[] = [];
   for (let i = 0; i < rows.length; i++) {
@@ -89,9 +106,14 @@ export function buildCatalogQuery(rows: CatalogSearchRow[]): string {
     if (!row.value.trim()) continue;
     const inner = queryTermInnerValue(row.value);
     if (!inner) continue;
-    const value = row.exact ? `"${inner}"` : inner;
     const prefix = CATALOG_FIELD_PREFIXES[row.field] ?? "";
-    const fullTerm = `${prefix}${value}`;
+    // The first row's operator is never written, so it cannot negate.
+    const negated = i > 0 && row.operator === "NOT";
+    const fullTerm = row.exact
+      ? `${prefix}"${inner}"`
+      : prefix
+        ? fieldedTerm(prefix, inner, negated)
+        : inner;
     parts.push(i === 0 ? fullTerm : `${row.operator} ${fullTerm}`);
   }
   return parts.join(" ");
