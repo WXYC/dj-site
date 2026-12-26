@@ -223,9 +223,9 @@ function applyRotationToSearchCache(
 
 /**
  * Whether a read of this query that is already running, and so may have read
- * the server before a rotation write, would undo that write when it lands. Only
- * bin-filtered Relevance lists are answered for: they are the ones a rotation
- * write refetches, and a rotation write can change what they hold.
+ * the server before a write, would undo that write when it lands. Only
+ * bin-filtered Relevance lists are answered for: a rotation add refetches
+ * them, which puts a read in flight for a later write to land behind.
  */
 function isOvertakenByRunningRead(
   dispatch: AppDispatch,
@@ -326,14 +326,11 @@ export function patchCatalogSearchRotation(
 
   for (const args of cachedArgs) {
     let stale = false;
-    // Stays false while the first page is loading: there is nothing to patch.
-    let patched = false;
     dispatch(
       catalogApi.util.updateQueryData(
         "searchLibraryQueryInfinite",
         args,
         (draft) => {
-          patched = true;
           if (!album) {
             const existing = findAlbumInSearchDraft(draft, albumId);
             if (existing) {
@@ -349,7 +346,7 @@ export function patchCatalogSearchRotation(
     );
     // A running read is overtaken whether the write adds, removes or edits a
     // row, including a row it has yet to deliver.
-    if (stale || (patched && isOvertakenByRunningRead(dispatch, args))) {
+    if (stale || isOvertakenByRunningRead(dispatch, args)) {
       refetchCatalogSearch(dispatch, getState, args);
     }
   }
@@ -389,6 +386,9 @@ export function patchCatalogSearchCaches(
         },
       ),
     );
+    if (isOvertakenByRunningRead(dispatch, args)) {
+      refetchCatalogSearch(dispatch, getState, args);
+    }
   }
 
   dispatch(catalogSlice.actions.patchSearchResult(updated));
