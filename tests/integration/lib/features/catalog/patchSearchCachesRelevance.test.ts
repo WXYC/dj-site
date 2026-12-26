@@ -37,7 +37,10 @@ const MEDIUM = { rotation_bin: "M", rotation_id: 901 } as const;
  * released. Given a `shelf` (release id to rotation bin), a read answers with
  * what the shelf held when the request arrived, however late it is answered.
  */
-function fakeCatalogQuery(shelf?: Map<number, Rotation>) {
+function fakeCatalogQuery(
+  shelf?: Map<number, Rotation>,
+  edits: Map<number, ReleaseEdit> = new Map(),
+) {
   const requests: URL[] = [];
   let gate: Promise<void> | undefined;
   server.use(
@@ -49,7 +52,7 @@ function fakeCatalogQuery(shelf?: Map<number, Rotation>) {
         shelf &&
         [...shelf]
           .filter(([, bin]) => !bins || bins.includes(bin))
-          .map(([id, bin]) => createTestAlbumSearchResult({ id, rotation_bin: bin }));
+          .map(([id, bin]) => createTestAlbumSearchResult({ id, rotation_bin: bin, ...edits.get(id) }));
       await gate;
       if (shelved) {
         return HttpResponse.json({ results: shelved, total: shelved.length, page: 0, totalPages: 1 });
@@ -87,6 +90,11 @@ function browseArg(
 async function browse(...queries: Partial<CatalogInfiniteQueryArg>[]) {
   return browseShelf(undefined, ...queries);
 }
+
+type ReleaseEdit = Parameters<typeof createTestAlbumSearchResult>[0] & {
+  date_lost?: string | null;
+  date_found?: string | null;
+};
 
 async function browseShelf(
   shelf: Map<number, Rotation> | undefined,
@@ -383,6 +391,170 @@ describe("a rotation write that a running Relevance read has not seen", () => {
     await settle();
 
     expect(cachedRows()).toEqual([]);
+    expect(requests).toHaveLength(1);
+  });
+});
+
+describe("a release write that a running Relevance read has not seen", () => {
+  const LOST = "2026-03-01";
+  const FOUND = "2026-03-02";
+
+  /** The server's side of the three release writes: commit, then answer with the stored row. */
+  function fakeReleaseWrites(edits: Map<number, ReleaseEdit>) {
+    const commit = (change: ReleaseEdit) => {
+      edits.set(ON_SCREEN_ID, { ...edits.get(ON_SCREEN_ID), ...change });
+      return HttpResponse.json(
+        createTestAlbumSearchResult({ id: ON_SCREEN_ID, rotation_bin: "H", ...edits.get(ON_SCREEN_ID) }),
+      );
+    };
+    server.use(
+      http.patch(`${TEST_BACKEND_URL}/library/:id`, () => commit({ album_title: "DOGA (reissue)" })),
+      http.patch(`${TEST_BACKEND_URL}/library/:id/missing`, () => commit({ date_lost: LOST })),
+      http.patch(`${TEST_BACKEND_URL}/library/:id/found`, () => commit({ date_found: FOUND })),
+    );
+  }
+
+  const writes = [
+    [
+      "an edit",
+      catalogApi.endpoints.updateAlbum.initiate({ albumId: ON_SCREEN_ID, body: { album_title: "DOGA (reissue)" } }),
+      { title: "DOGA (reissue)" },
+    ],
+    ["marking it missing", catalogApi.endpoints.markMissing.initiate({ albumId: ON_SCREEN_ID }), { date_lost: LOST }],
+    ["marking it found", catalogApi.endpoints.markFound.initiate({ albumId: ON_SCREEN_ID }), { date_found: FOUND }],
+  ] as const;
+
+  async function browseHeavyShelf() {
+    const edits = new Map<number, ReleaseEdit>();
+    const shelf = new Map<number, Rotation>([[ON_SCREEN_ID, "H"]]);
+    const fake = fakeCatalogQuery(shelf, edits);
+    fakeReleaseWrites(edits);
+    const store = createTestStore();
+    const arg = browseArg(HEAVY_ONLY);
+    await store.dispatch(catalogApi.endpoints.searchLibraryQueryInfinite.initiate(arg));
+    const release = () =>
+      catalogApi.endpoints.searchLibraryQueryInfinite
+        .select(arg)(store.getState())
+        .data!.pages.flatMap((page) => page.results)
+        .find((row) => row.id === ON_SCREEN_ID);
+    const settle = async () => {
+      let running = store.dispatch(catalogApi.util.getRunningQueriesThunk());
+      while (running.length) {
+        await Promise.all(running);
+        running = store.dispatch(catalogApi.util.getRunningQueriesThunk());
+      }
+    };
+    return { ...fake, store, arg, shelf, release, settle };
+  }
+
+  it.each(writes)("is read again after %s", async (_name, write, expected) => {
+    const { store, shelf, requests, hold, release, settle } = await browseHeavyShelf();
+    const answer = hold();
+    shelf.set(OFF_SCREEN_ID, "H");
+    patchCatalogSearchRotation(
+      store.dispatch,
+      store.getState,
+      OFF_SCREEN_ID,
+      HEAVY,
+      offScreenAlbum(OFF_SCREEN_ID),
+    );
+    await vi.waitFor(() => expect(requests).toHaveLength(2));
+
+    await store.dispatch(write).unwrap();
+    await vi.waitFor(() => expect(release()).toMatchObject(expected));
+    answer();
+    await settle();
+
+    expect(release()).toMatchObject(expected);
+    expect(requests).toHaveLength(3);
+  });
+
+  it.each(writes)("patches %s in place, with no read, when none is running", async (_name, write, expected) => {
+    const { store, requests, release, settle } = await browseHeavyShelf();
+
+    await store.dispatch(write).unwrap();
+    await vi.waitFor(() => expect(release()).toMatchObject(expected));
+    await settle();
+
+    expect(requests).toHaveLength(1);
+  });
+});
+
+describe("a write while a list's first page is still loading", () => {
+  /** A list whose first read has been sent, but not answered. */
+  async function loading(query: Partial<CatalogInfiniteQueryArg>) {
+    const shelf = new Map<number, Rotation>([[ON_SCREEN_ID, "H"]]);
+    const edits = new Map<number, ReleaseEdit>();
+    const { requests, hold } = fakeCatalogQuery(shelf, edits);
+    const store = createTestStore();
+    const arg = browseArg(query);
+    const answer = hold();
+    const first = store.dispatch(catalogApi.endpoints.searchLibraryQueryInfinite.initiate(arg));
+    await vi.waitFor(() => expect(requests).toHaveLength(1));
+    const rows = () =>
+      catalogApi.endpoints.searchLibraryQueryInfinite
+        .select(arg)(store.getState())
+        .data!.pages.flatMap((page) => page.results);
+    const finish = async () => {
+      answer();
+      await first;
+      let running = store.dispatch(catalogApi.util.getRunningQueriesThunk());
+      while (running.length) {
+        await Promise.all(running);
+        running = store.dispatch(catalogApi.util.getRunningQueriesThunk());
+      }
+    };
+    const addToHeavy = () => {
+      shelf.set(OFF_SCREEN_ID, "H");
+      patchCatalogSearchRotation(
+        store.dispatch,
+        store.getState,
+        OFF_SCREEN_ID,
+        HEAVY,
+        offScreenAlbum(OFF_SCREEN_ID),
+      );
+    };
+    const retitle = () => {
+      edits.set(ON_SCREEN_ID, { album_title: "DOGA (reissue)" });
+      patchCatalogSearchCaches(
+        store.dispatch,
+        store.getState,
+        createTestAlbum({ id: ON_SCREEN_ID, title: "DOGA (reissue)" }),
+      );
+    };
+    return { requests, rows, finish, addToHeavy, retitle };
+  }
+
+  it("reads a bin-filtered Relevance list once more for a rotation write", async () => {
+    const { requests, rows, finish, addToHeavy } = await loading(HEAVY_ONLY);
+
+    addToHeavy();
+    await finish();
+
+    expect(rows().map((row) => row.id).sort()).toEqual([ON_SCREEN_ID, OFF_SCREEN_ID]);
+    expect(requests).toHaveLength(2);
+  });
+
+  it("reads a bin-filtered Relevance list once more for a release edit", async () => {
+    const { requests, rows, finish, retitle } = await loading(HEAVY_ONLY);
+
+    retitle();
+    await finish();
+
+    expect(rows()[0].title).toBe("DOGA (reissue)");
+    expect(requests).toHaveLength(2);
+  });
+
+  it.each([
+    ["with no bin filter", {}],
+    ["under a column sort", { rotation_bins: "H", sort: "album" }],
+  ] as const)("adds no read for a list %s", async (_name, query) => {
+    const { requests, finish, addToHeavy, retitle } = await loading(query);
+
+    addToHeavy();
+    retitle();
+    await finish();
+
     expect(requests).toHaveLength(1);
   });
 });
