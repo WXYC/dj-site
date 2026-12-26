@@ -14,6 +14,7 @@ import {
   patchCatalogSearchRotation,
   type CatalogSearchRotationPatch,
 } from "@/lib/features/catalog/patchSearchCaches";
+import type { Rotation } from "@/lib/features/rotation/types";
 import { toCatalogInfiniteQueryArg } from "@/src/hooks/catalogHooks";
 
 vi.mock("@/lib/features/authentication/client", () => ({
@@ -28,15 +29,31 @@ const offScreenAlbum = (id: number) => createTestAlbum({ id, title: "Aluminum Tu
 
 const HEAVY_ONLY = { rotation_bins: "H" } as const;
 
-/** Records every read; `hold()` leaves the reads that follow unanswered until released. */
-function fakeCatalogQuery() {
+const RETIRED = { rotation_bin: undefined, rotation_id: undefined, card: null } as const;
+const MEDIUM = { rotation_bin: "M", rotation_id: 901 } as const;
+
+/**
+ * Records every read; `hold()` leaves the reads that follow unanswered until
+ * released. Given a `shelf` (release id to rotation bin), a read answers with
+ * what the shelf held when the request arrived, however late it is answered.
+ */
+function fakeCatalogQuery(shelf?: Map<number, Rotation>) {
   const requests: URL[] = [];
   let gate: Promise<void> | undefined;
   server.use(
     http.get(`${TEST_BACKEND_URL}/library/query`, async ({ request }) => {
       const url = new URL(request.url);
       requests.push(url);
+      const bins = url.searchParams.get("rotation_bins")?.split(",");
+      const shelved =
+        shelf &&
+        [...shelf]
+          .filter(([, bin]) => !bins || bins.includes(bin))
+          .map(([id, bin]) => createTestAlbumSearchResult({ id, rotation_bin: bin }));
       await gate;
+      if (shelved) {
+        return HttpResponse.json({ results: shelved, total: shelved.length, page: 0, totalPages: 1 });
+      }
       const page = Number(url.searchParams.get("page"));
       return HttpResponse.json({
         results: [createTestAlbumSearchResult({ id: ON_SCREEN_ID + page * 100, album_title: "DOGA" })],
@@ -68,7 +85,14 @@ function browseArg(
 
 /** Caches one page of each browse, the way the catalog screen asks for them. */
 async function browse(...queries: Partial<CatalogInfiniteQueryArg>[]) {
-  const { requests, hold } = fakeCatalogQuery();
+  return browseShelf(undefined, ...queries);
+}
+
+async function browseShelf(
+  shelf: Map<number, Rotation> | undefined,
+  ...queries: Partial<CatalogInfiniteQueryArg>[]
+) {
+  const { requests, hold } = fakeCatalogQuery(shelf);
   const store = createTestStore();
   const args = (queries.length ? queries : [{}]).map(browseArg);
   const subscriptions = args.map((arg) =>
@@ -269,5 +293,96 @@ describe("a Relevance refetch while the list is already being read", () => {
     await vi.advanceTimersByTimeAsync(61_000);
 
     expect(entry().isUninitialized).toBe(true);
+  });
+});
+
+describe("a rotation write that a running Relevance read has not seen", () => {
+  /** A Heavy shelf holding release 1, with release 2's addition still being read back. */
+  async function addingToHeavy(bins = "H") {
+    const shelf = new Map<number, Rotation>([[ON_SCREEN_ID, "H"]]);
+    const harness = await browseShelf(shelf, { rotation_bins: bins });
+    const release = harness.hold();
+    shelf.set(OFF_SCREEN_ID, "H");
+    harness.rotate();
+    await vi.waitFor(() => expect(harness.requests).toHaveLength(2));
+
+    /** Commits to the server, then patches as the mutation handlers do: with no album in hand. */
+    const write = (albumId: number, rotation: CatalogSearchRotationPatch) => {
+      if (rotation.rotation_bin) {
+        shelf.set(albumId, rotation.rotation_bin);
+      } else {
+        shelf.delete(albumId);
+      }
+      patchCatalogSearchRotation(harness.store.dispatch, harness.store.getState, albumId, rotation);
+    };
+    const shown = () =>
+      harness
+        .cachedRows()
+        .map((row) => [row.id, row.rotation_bin])
+        .sort();
+    return { ...harness, release, write, shown };
+  }
+
+  it.each([
+    ["retiring another release", ON_SCREEN_ID, RETIRED, [[OFF_SCREEN_ID, "H"]]],
+    ["retiring the one just added", OFF_SCREEN_ID, RETIRED, [[ON_SCREEN_ID, "H"]]],
+    ["moving another release out of the bin", ON_SCREEN_ID, MEDIUM, [[OFF_SCREEN_ID, "H"]]],
+    ["moving the one just added out of the bin", OFF_SCREEN_ID, MEDIUM, [[ON_SCREEN_ID, "H"]]],
+  ] as const)("is read again after %s", async (_name, albumId, rotation, expected) => {
+    const { requests, release, write, shown, settle } = await addingToHeavy();
+
+    write(albumId, rotation);
+    release();
+    await settle();
+
+    expect(shown()).toEqual(expected);
+    expect(requests).toHaveLength(3);
+  });
+
+  it("is read again after a move between two filtered bins", async () => {
+    const { requests, release, write, shown, settle } = await addingToHeavy("H,M");
+
+    write(ON_SCREEN_ID, MEDIUM);
+    release();
+    await settle();
+
+    expect(shown()).toEqual([
+      [ON_SCREEN_ID, "M"],
+      [OFF_SCREEN_ID, "H"],
+    ]);
+    expect(requests).toHaveLength(3);
+  });
+
+  it.each([
+    ["with no bin filter", {}],
+    ["under a column sort", { rotation_bins: "H", sort: "album" }],
+  ] as const)("adds no read behind a running one for a list %s", async (_name, query) => {
+    const { store, args, requests, hold, settle, rotate } = await browse(query);
+    const release = hold();
+    store.dispatch(
+      catalogApi.endpoints.searchLibraryQueryInfinite.initiate(args[0], {
+        forceRefetch: true,
+        subscribe: false,
+      }),
+    );
+    await vi.waitFor(() => expect(requests).toHaveLength(2));
+
+    rotate(RETIRED, ON_SCREEN_ID);
+    release();
+    await settle();
+
+    expect(requests).toHaveLength(2);
+  });
+
+  it("removes a retired release in place, with no read, when none is running", async () => {
+    const shelf = new Map<number, Rotation>([[ON_SCREEN_ID, "H"]]);
+    const { requests, cachedRows, settle, rotate } = await browseShelf(shelf, HEAVY_ONLY);
+
+    shelf.delete(ON_SCREEN_ID);
+    rotate(RETIRED, ON_SCREEN_ID);
+    await settle();
+
+    expect(cachedRows()).toEqual([]);
+    expect(requests).toHaveLength(1);
   });
 });
