@@ -163,7 +163,7 @@ export function toCatalogInfiniteQueryArg(
     sortBy,
     sortOrder,
   );
-  return rest;
+  return { ...rest, sort: sortBy };
 }
 
 /**

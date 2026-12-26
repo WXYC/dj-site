@@ -1,12 +1,13 @@
 import type { AppDispatch, RootState } from "@/lib/store";
 import type { RotationCard } from "@wxyc/shared/dtos";
 import type { Rotation } from "@/lib/features/rotation/types";
-import {
-  albumMatchesCatalogQueryArg,
-  type CatalogSearchQueryCacheArg,
-} from "./catalogSearchQueryMatch";
+import { albumMatchesCatalogQueryArg } from "./catalogSearchQueryMatch";
 import { catalogSlice } from "./frontend";
-import { catalogApi, type LibraryQueryResult } from "./api";
+import {
+  catalogApi,
+  type CatalogInfiniteQueryArg,
+  type LibraryQueryResult,
+} from "./api";
 import type { AlbumEntry, CatalogSortBy, CatalogSortOrder } from "./types";
 import { mergeAlbumIntoSearchResult } from "./patchSearchResult";
 
@@ -65,9 +66,12 @@ function removeAlbumFromInfiniteDraft(
   return removed;
 }
 
+/** The sorts a client can reproduce; `relevance` is ranked by the server alone. */
+type ComparableSortBy = Exclude<CatalogSortBy, "relevance">;
+
 function sortKeyForAlbum(
   album: AlbumEntry,
-  sortBy: CatalogSortBy,
+  sortBy: ComparableSortBy,
 ): string | number {
   switch (sortBy) {
     case "artist":
@@ -77,7 +81,6 @@ function sortKeyForAlbum(
     case "date":
       return album.add_date ?? "";
     case "album":
-    default:
       return album.title.toLowerCase();
   }
 }
@@ -85,7 +88,7 @@ function sortKeyForAlbum(
 function compareAlbumsForSort(
   a: AlbumEntry,
   b: AlbumEntry,
-  sortBy: CatalogSortBy,
+  sortBy: ComparableSortBy,
   order: CatalogSortOrder,
 ): number {
   const aKey = sortKeyForAlbum(a, sortBy);
@@ -97,24 +100,27 @@ function compareAlbumsForSort(
   return order === "desc" ? -cmp : cmp;
 }
 
+/** Returns `true` when only the server can place the album, so the query is stale. */
 function insertAlbumIntoInfiniteDraft(
   draft: { pages: LibraryQueryResult[] },
   album: AlbumEntry,
-  args: CatalogSearchQueryCacheArg,
-): void {
+  args: CatalogInfiniteQueryArg,
+): boolean {
   // Every row this module touches comes from a `/library/query` cache page —
   // LML rows never enter it — so `album.id` is always a real `library.id`.
-  if (findAlbumInSearchDraft(draft, album.id!)) return;
+  if (findAlbumInSearchDraft(draft, album.id!)) return false;
+
+  const sortBy = args.sort;
+  if (sortBy === "relevance") return true;
 
   if (!draft.pages.length) {
     draft.pages = [
       { results: [album], total: 1, page: 0, totalPages: 1 },
     ];
-    return;
+    return false;
   }
 
   const page = draft.pages[0];
-  const sortBy = args.sort ?? "album";
   const order = args.order ?? "asc";
   let insertAt = page.results.length;
   for (let i = 0; i < page.results.length; i++) {
@@ -125,6 +131,7 @@ function insertAlbumIntoInfiniteDraft(
   }
   page.results.splice(insertAt, 0, album);
   setInfiniteDraftTotal(draft, page.total + 1);
+  return false;
 }
 
 function hasUsableAlbumData(album: AlbumEntry): boolean {
@@ -180,10 +187,10 @@ function resolveAlbumEntryForRotationPatch(
 
 function applyRotationToSearchCache(
   draft: { pages: LibraryQueryResult[] },
-  args: CatalogSearchQueryCacheArg,
+  args: CatalogInfiniteQueryArg,
   album: AlbumEntry,
   rotation: CatalogSearchRotationPatch,
-): void {
+): boolean {
   const existing = findAlbumInSearchDraft(draft, album.id!);
   const matches = albumMatchesCatalogQueryArg(album, args);
 
@@ -199,12 +206,13 @@ function applyRotationToSearchCache(
     if (!matches) {
       removeAlbumFromInfiniteDraft(draft, album.id!);
     }
-    return;
+    return false;
   }
 
   if (matches && !args.q?.trim() && hasUsableAlbumData(album)) {
-    insertAlbumIntoInfiniteDraft(draft, album, args);
+    return insertAlbumIntoInfiniteDraft(draft, album, args);
   }
+  return false;
 }
 
 /**
@@ -256,6 +264,7 @@ export function patchCatalogSearchRotation(
   );
 
   for (const args of cachedArgs) {
+    let stale = false;
     dispatch(
       catalogApi.util.updateQueryData(
         "searchLibraryQueryInfinite",
@@ -270,10 +279,18 @@ export function patchCatalogSearchRotation(
             }
             return;
           }
-          applyRotationToSearchCache(draft, args, album, rotation);
+          stale = applyRotationToSearchCache(draft, args, album, rotation);
         },
       ),
     );
+    if (stale) {
+      dispatch(
+        catalogApi.endpoints.searchLibraryQueryInfinite.initiate(args, {
+          forceRefetch: true,
+          subscribe: false,
+        }),
+      );
+    }
   }
 
   if (album) {

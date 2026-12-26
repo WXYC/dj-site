@@ -403,9 +403,9 @@ describeSlice(catalogSlice, defaultCatalogFrontendState, ({ harness, actions }) 
       });
     });
 
-    it("defaults sort to album asc", () => {
+    it("defaults sort to relevance asc", () => {
       const state = harness().initialState;
-      expect(state.sortBy).toBe("album");
+      expect(state.sortBy).toBe("relevance");
       expect(state.sortOrder).toBe("asc");
     });
 

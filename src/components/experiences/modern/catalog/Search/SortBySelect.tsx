@@ -13,6 +13,7 @@ type SortChoice = {
 };
 
 const SORT_OPTIONS: SortChoice[] = [
+  { value: "relevance-asc", label: "Relevance" },
   { value: "album-asc", label: "Album (A-Z)" },
   { value: "album-desc", label: "Album (Z-A)" },
   { value: "artist-asc", label: "Artist (A-Z)" },

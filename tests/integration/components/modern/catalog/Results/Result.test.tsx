@@ -736,7 +736,7 @@ describe("CatalogResult rotation location through the patch layer", () => {
   }
 
   function CachedCatalogResults() {
-    const { data } = useSearchLibraryQueryInfiniteQuery({});
+    const { data } = useSearchLibraryQueryInfiniteQuery({ sort: "album" });
     const rows = data?.pages.flatMap((page) => page.results) ?? [];
     return (
       <table>

@@ -56,7 +56,7 @@ describe("patchCatalogSearchRotation", () => {
 
   it("inserts the album when rotation filter matches and row was absent", () => {
     const dispatch = vi.fn();
-    const queryArgs = { rotation_bins: "H" };
+    const queryArgs = { sort: "album", rotation_bins: "H" };
     const album = createTestAlbum({
       id: 42,
       rotation_bin: "H",
