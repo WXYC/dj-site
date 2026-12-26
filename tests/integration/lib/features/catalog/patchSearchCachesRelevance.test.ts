@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { http, HttpResponse } from "msw";
 import {
   createTestAlbum,
@@ -7,13 +7,13 @@ import {
   server,
   TEST_BACKEND_URL,
 } from "@/tests/helpers";
-import { catalogApi } from "@/lib/features/catalog/api";
+import { catalogApi, type CatalogInfiniteQueryArg } from "@/lib/features/catalog/api";
 import { defaultCatalogFrontendState } from "@/lib/features/catalog/frontend";
 import {
   patchCatalogSearchCaches,
   patchCatalogSearchRotation,
+  type CatalogSearchRotationPatch,
 } from "@/lib/features/catalog/patchSearchCaches";
-import type { CatalogSortBy } from "@/lib/features/catalog/types";
 import { toCatalogInfiniteQueryArg } from "@/src/hooks/catalogHooks";
 
 vi.mock("@/lib/features/authentication/client", () => ({
@@ -24,38 +24,80 @@ const ON_SCREEN_ID = 1;
 const OFF_SCREEN_ID = 2;
 const HEAVY = { rotation_bin: "H", rotation_id: 900 } as const;
 
-const offScreenAlbum = () => createTestAlbum({ id: OFF_SCREEN_ID, title: "Aluminum Tunes" });
+const offScreenAlbum = (id: number) => createTestAlbum({ id, title: "Aluminum Tunes" });
 
+const HEAVY_ONLY = { rotation_bins: "H" } as const;
+
+/** Records every read; `hold()` leaves the reads that follow unanswered until released. */
 function fakeCatalogQuery() {
   const requests: URL[] = [];
+  let gate: Promise<void> | undefined;
   server.use(
-    http.get(`${TEST_BACKEND_URL}/library/query`, ({ request }) => {
-      requests.push(new URL(request.url));
+    http.get(`${TEST_BACKEND_URL}/library/query`, async ({ request }) => {
+      const url = new URL(request.url);
+      requests.push(url);
+      await gate;
+      const page = Number(url.searchParams.get("page"));
       return HttpResponse.json({
-        results: [createTestAlbumSearchResult({ id: ON_SCREEN_ID, album_title: "DOGA" })],
-        total: 1,
-        page: 0,
-        totalPages: 1,
+        results: [createTestAlbumSearchResult({ id: ON_SCREEN_ID + page * 100, album_title: "DOGA" })],
+        total: 2,
+        page,
+        totalPages: 2,
       });
     }),
   );
-  return requests;
+  const hold = () => {
+    let release = () => {};
+    gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    return () => {
+      gate = undefined;
+      release();
+    };
+  };
+  return { requests, hold };
 }
 
-/** Caches one browse page the way the catalog screen asks for it. */
-async function browse(sort?: CatalogSortBy) {
-  const requests = fakeCatalogQuery();
-  const store = createTestStore();
+function browseArg(
+  extra: Partial<CatalogInfiniteQueryArg> = {},
+): CatalogInfiniteQueryArg {
   const { rows, filters, sortBy, sortOrder } = defaultCatalogFrontendState;
-  const arg = toCatalogInfiniteQueryArg(rows, filters, sort ?? sortBy, sortOrder);
-  await store.dispatch(catalogApi.endpoints.searchLibraryQueryInfinite.initiate(arg));
-  const cachedRows = () =>
-    catalogApi.endpoints.searchLibraryQueryInfinite
-      .select(arg)(store.getState())
-      .data!.pages.flatMap((page) => page.results);
-  const settle = () =>
-    Promise.all(store.dispatch(catalogApi.util.getRunningQueriesThunk()));
-  return { store, requests, cachedRows, settle };
+  return { ...toCatalogInfiniteQueryArg(rows, filters, sortBy, sortOrder), ...extra };
+}
+
+/** Caches one page of each browse, the way the catalog screen asks for them. */
+async function browse(...queries: Partial<CatalogInfiniteQueryArg>[]) {
+  const { requests, hold } = fakeCatalogQuery();
+  const store = createTestStore();
+  const args = (queries.length ? queries : [{}]).map(browseArg);
+  const subscriptions = args.map((arg) =>
+    store.dispatch(catalogApi.endpoints.searchLibraryQueryInfinite.initiate(arg)),
+  );
+  await Promise.all(subscriptions);
+  const entry = (index = 0) =>
+    catalogApi.endpoints.searchLibraryQueryInfinite.select(args[index])(store.getState());
+  const cachedRows = () => entry().data!.pages.flatMap((page) => page.results);
+  /** Waits out running reads, including any that start as those finish. */
+  const settle = async () => {
+    let running = store.dispatch(catalogApi.util.getRunningQueriesThunk());
+    while (running.length) {
+      await Promise.all(running);
+      running = store.dispatch(catalogApi.util.getRunningQueriesThunk());
+    }
+  };
+  const rotate = (
+    rotation: CatalogSearchRotationPatch = HEAVY,
+    albumId: number = OFF_SCREEN_ID,
+  ) =>
+    patchCatalogSearchRotation(
+      store.dispatch,
+      store.getState,
+      albumId,
+      rotation,
+      offScreenAlbum(albumId),
+    );
+  return { store, args, subscriptions, requests, hold, entry, cachedRows, settle, rotate };
 }
 
 describe("the modern catalog's cached pages under Relevance", () => {
@@ -89,10 +131,10 @@ describe("the modern catalog's cached pages under Relevance", () => {
     expect(requests).toHaveLength(1);
   });
 
-  it("refetches the cached query where a rotation change would insert an album", async () => {
-    const { store, requests, cachedRows, settle } = await browse();
+  it("refetches a bin-filtered list the album joins", async () => {
+    const { requests, cachedRows, settle, rotate } = await browse(HEAVY_ONLY);
 
-    patchCatalogSearchRotation(store.dispatch, store.getState, OFF_SCREEN_ID, HEAVY, offScreenAlbum());
+    rotate();
 
     expect(cachedRows().map((row) => row.id)).toEqual([ON_SCREEN_ID]);
     await settle();
@@ -100,13 +142,132 @@ describe("the modern catalog's cached pages under Relevance", () => {
     expect(requests[1].searchParams.get("sort")).toBe("relevance");
   });
 
-  it("inserts the album locally, with no refetch, under a sort the client can compare", async () => {
-    const { store, requests, cachedRows, settle } = await browse("album");
+  it.each([
+    ["added to", HEAVY],
+    ["moved within", { rotation_bin: "M", rotation_id: 901 }],
+    ["retired from", { rotation_bin: undefined, rotation_id: undefined }],
+  ] as const)(
+    "leaves a browse with no bin filter alone when an album is %s rotation",
+    async (_change, rotation) => {
+      const { requests, settle, rotate } = await browse();
 
-    patchCatalogSearchRotation(store.dispatch, store.getState, OFF_SCREEN_ID, HEAVY, offScreenAlbum());
+      rotate(rotation);
+      await settle();
+
+      expect(requests).toHaveLength(1);
+    },
+  );
+
+  it.each([
+    ["moves to another bin", { rotation_bin: "M", rotation_id: 901 }],
+    ["is retired", { rotation_bin: undefined, rotation_id: undefined }],
+  ] as const)(
+    "does not refetch a bin-filtered list when an album it does not show %s",
+    async (_change, rotation) => {
+      const { requests, settle, rotate } = await browse(HEAVY_ONLY);
+
+      rotate(rotation);
+      await settle();
+
+      expect(requests).toHaveLength(1);
+    },
+  );
+
+  it("refetches only the text-free Relevance lists whose bins take the album", async () => {
+    const { requests, settle, rotate } = await browse(
+      HEAVY_ONLY,
+      { rotation_bins: "H,M" },
+      { rotation_bins: "L" },
+      {},
+      { rotation_bins: "H", q: "Stereolab" },
+      { rotation_bins: "H", sort: "album" },
+    );
+    const before = requests.length;
+
+    rotate();
+    await settle();
+
+    const refetched = requests.slice(before).map((url) => url.searchParams);
+    expect(refetched.map((params) => params.get("rotation_bins")).sort()).toEqual(["H", "H,M"]);
+    expect(refetched.map((params) => params.get("sort"))).toEqual(["relevance", "relevance"]);
+    expect(refetched.map((params) => params.get("q") ?? "")).toEqual(["", ""]);
+  });
+
+  it("inserts the album locally, with no refetch, under a sort the client can compare", async () => {
+    const { requests, cachedRows, settle, rotate } = await browse({ sort: "album" });
+
+    rotate();
     await settle();
 
     expect(cachedRows().map((row) => row.id)).toEqual([OFF_SCREEN_ID, ON_SCREEN_ID]);
     expect(requests).toHaveLength(1);
+  });
+});
+
+describe("a Relevance refetch while the list is already being read", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("reads once more after the running refetch, however many writes landed during it", async () => {
+    const { requests, hold, settle, rotate } = await browse(HEAVY_ONLY);
+    const release = hold();
+
+    rotate(HEAVY, 2);
+    rotate(HEAVY, 3);
+    rotate(HEAVY, 4);
+    await vi.waitFor(() => expect(requests).toHaveLength(2));
+    release();
+    await settle();
+
+    expect(requests).toHaveLength(3);
+  });
+
+  it("reads again after a Load more that was running when the write landed", async () => {
+    const { store, args, requests, hold, cachedRows, settle, rotate } = await browse(HEAVY_ONLY);
+    const release = hold();
+    store.dispatch(
+      catalogApi.endpoints.searchLibraryQueryInfinite.initiate(args[0], { direction: "forward" }),
+    );
+
+    rotate();
+    await vi.waitFor(() => expect(requests).toHaveLength(2));
+    release();
+    await settle();
+
+    expect(requests.map((url) => url.searchParams.get("page"))).toEqual(["0", "1", "0", "1"]);
+    expect(cachedRows()).toHaveLength(2);
+  });
+
+  it("does not read a list that left the cache while it waited", async () => {
+    const { store, requests, hold, entry, settle, rotate } = await browse(HEAVY_ONLY);
+    const release = hold();
+    rotate(HEAVY, 2);
+    rotate(HEAVY, 3);
+    await vi.waitFor(() => expect(requests).toHaveLength(2));
+    const running = store.dispatch(catalogApi.util.getRunningQueriesThunk());
+
+    store.dispatch(catalogApi.util.resetApiState());
+    release();
+    await Promise.all(running);
+    await settle();
+
+    expect(entry().isUninitialized).toBe(true);
+    expect(requests).toHaveLength(2);
+  });
+
+  it("holds no subscription, so the list still expires once the screen lets go", async () => {
+    const { subscriptions, hold, entry, settle, rotate } = await browse(HEAVY_ONLY);
+    const release = hold();
+    rotate(HEAVY, 2);
+    rotate(HEAVY, 3);
+    release();
+    await settle();
+
+    vi.useFakeTimers();
+    subscriptions[0].unsubscribe();
+    await vi.advanceTimersByTimeAsync(61_000);
+
+    expect(entry().isUninitialized).toBe(true);
   });
 });
