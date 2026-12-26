@@ -114,7 +114,7 @@ describe("rotation mutations keep the catalog's rotation view current", () => {
 describe("the field-editor kill/unkill round trip and the cached card", () => {
   const cachedRow = (store: ReturnType<typeof createTestStore>) =>
     catalogApi.endpoints.searchLibraryQueryInfinite
-      .select({})(store.getState())
+      .select({ sort: "album" })(store.getState())
       ?.data?.pages.flatMap((page) => page.results)[0];
 
   it("clears the card on a kill and does not resurrect it on the unkill", async () => {
@@ -150,7 +150,7 @@ describe("the field-editor kill/unkill round trip and the cached card", () => {
       ),
     );
     await store.dispatch(
-      catalogApi.endpoints.searchLibraryQueryInfinite.initiate({}),
+      catalogApi.endpoints.searchLibraryQueryInfinite.initiate({ sort: "album" }),
     );
 
     await store.dispatch(

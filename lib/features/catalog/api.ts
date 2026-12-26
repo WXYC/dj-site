@@ -80,11 +80,15 @@ export type LibraryQueryResult = {
   totalPages: number;
 };
 
-/** Args for infinite catalog search — `page` and `limit` come from `pageParam` / constant. */
+/**
+ * Args for infinite catalog search — `page` and `limit` come from `pageParam` / constant.
+ * `sort` is required: patching a cached page depends on how it was ordered.
+ */
 export type CatalogInfiniteQueryArg = Omit<
   LibraryQueryParams,
-  "page" | "limit"
->;
+  "page" | "limit" | "sort"
+> &
+  Required<Pick<LibraryQueryParams, "sort">>;
 
 function transformLibraryQueryResponse(
   response: LibraryQueryResponseJSON | null,

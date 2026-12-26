@@ -752,7 +752,8 @@ export type ArtistEntry = {
 
 export type CatalogSearchField = "all" | "artist" | "album" | "label" | "track";
 export type CatalogSearchOperator = "AND" | "OR" | "NOT";
-export type CatalogSortBy = "artist" | "album" | "plays" | "date";
+/** `relevance` is ranked by the server, which ignores `order` under it. */
+export type CatalogSortBy = "relevance" | "artist" | "album" | "plays" | "date";
 export type CatalogSortOrder = "asc" | "desc";
 
 export type CatalogSearchRow = {

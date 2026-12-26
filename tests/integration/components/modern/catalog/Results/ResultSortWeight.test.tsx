@@ -92,6 +92,7 @@ describe("CatalogResult sorted-column weight", () => {
     ["artist", "only the artist, in both renderings,", "artist"],
     ["plays", "only the play count", "plays"],
     ["date", "no shown column", null],
+    ["relevance", "no shown column", null],
   ])("sorted by %s: %s is at 500", (sortBy, _description, sortedColumn) => {
     renderRow(sortBy);
     const expected = (column: Column) => (column === sortedColumn ? 500 : 400);
@@ -107,7 +108,7 @@ describe("CatalogResult sorted-column weight", () => {
     expect(weightOf(screen.getByText("42"))).toBe(expected("plays"));
   });
 
-  it.each<CatalogSortBy>(["album", "artist", "plays", "date"])(
+  it.each<CatalogSortBy>(["album", "artist", "plays", "date", "relevance"])(
     "sorted by %s: the artist detail line, call number and label stay at 400",
     (sortBy) => {
       renderRow(sortBy);
