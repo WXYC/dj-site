@@ -222,6 +222,25 @@ function applyRotationToSearchCache(
 }
 
 /**
+ * Whether a read of this query that is already running, and so may have read
+ * the server before a rotation write, would undo that write when it lands. Only
+ * bin-filtered Relevance lists are answered for: they are the ones a rotation
+ * write refetches, and a rotation write can change what they hold.
+ */
+function isOvertakenByRunningRead(
+  dispatch: AppDispatch,
+  args: CatalogInfiniteQueryArg,
+): boolean {
+  if (args.sort !== "relevance" || !parseRotationBinsFromQueryArg(args.rotation_bins)) {
+    return false;
+  }
+  const running = dispatch(
+    catalogApi.util.getRunningQueryThunk("searchLibraryQueryInfinite", args),
+  );
+  return running !== undefined;
+}
+
+/**
  * Refetch every loaded page of one cached catalog search. RTK Query drops a
  * request for a query that already has one in flight, and that one may have
  * read the server before the write, so wait for it first. Waiters that wake
@@ -307,11 +326,14 @@ export function patchCatalogSearchRotation(
 
   for (const args of cachedArgs) {
     let stale = false;
+    // Stays false while the first page is loading: there is nothing to patch.
+    let patched = false;
     dispatch(
       catalogApi.util.updateQueryData(
         "searchLibraryQueryInfinite",
         args,
         (draft) => {
+          patched = true;
           if (!album) {
             const existing = findAlbumInSearchDraft(draft, albumId);
             if (existing) {
@@ -325,7 +347,9 @@ export function patchCatalogSearchRotation(
         },
       ),
     );
-    if (stale) {
+    // A running read is overtaken whether the write adds, removes or edits a
+    // row, including a row it has yet to deliver.
+    if (stale || (patched && isOvertakenByRunningRead(dispatch, args))) {
       refetchCatalogSearch(dispatch, getState, args);
     }
   }
