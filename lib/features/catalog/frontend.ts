@@ -24,7 +24,7 @@ const createInitialRow = (id?: string): CatalogSearchRow => ({
 
 export const defaultCatalogFrontendState: CatalogFrontendState = {
   rows: [createInitialRow(CATALOG_PRIMARY_ROW_ID)],
-  sortBy: "album",
+  sortBy: "relevance",
   sortOrder: "asc",
   filters: { genres: [], formats: [], tags: [] },
   selected: [],

@@ -12,7 +12,7 @@ import {
   server,
   TEST_BACKEND_URL,
 } from "@/tests/helpers";
-import { catalogApi } from "@/lib/features/catalog/api";
+import { catalogApi, type CatalogInfiniteQueryArg } from "@/lib/features/catalog/api";
 import type { Rotation } from "@/lib/features/rotation/types";
 import type { AppStore } from "@/lib/store";
 import { useAlbumRotationActions } from "@/src/components/experiences/modern/catalog/album/useAlbumRotationActions";
@@ -74,13 +74,15 @@ function wrapper(store: AppStore): (props: PropsWithChildren) => ReactElement {
   return ({ children }) => <Provider store={store}>{children}</Provider>;
 }
 
+const BROWSE: CatalogInfiniteQueryArg = { sort: "album" };
+
 /**
  * Seeds a `/library/query` page the way a browse does, so the rotation writes
  * have a real cache entry to patch instead of a hand-built draft.
  */
 async function seedCatalogSearch(
   store: AppStore,
-  args: { rotation_bins?: string },
+  args: CatalogInfiniteQueryArg,
   row: ReturnType<typeof dogaSearchRow>,
 ) {
   server.use(
@@ -93,7 +95,7 @@ async function seedCatalogSearch(
   );
 }
 
-function cachedRows(store: AppStore, args: { rotation_bins?: string }) {
+function cachedRows(store: AppStore, args: CatalogInfiniteQueryArg) {
   return (
     catalogApi.endpoints.searchLibraryQueryInfinite
       .select(args)(store.getState())
@@ -111,7 +113,7 @@ function cachedRows(store: AppStore, args: { rotation_bins?: string }) {
 describe("a re-bin through the shared hook leaves the catalog cache on the new bin", () => {
   it("keeps the new bin on the cached catalog rows", async () => {
     const store = createTestStore();
-    await seedCatalogSearch(store, {}, dogaSearchRow("H"));
+    await seedCatalogSearch(store, BROWSE, dogaSearchRow("H"));
     const backend = fakeRotationEndpoints([dogaRotationRow("H")], {
       buildRow: dogaRotationRow,
     });
@@ -131,7 +133,7 @@ describe("a re-bin through the shared hook leaves the catalog cache on the new b
     // out-of-band replacement cannot be measured against a stale claim. What
     // outlives the gesture is the cached row below.
     expect(store.getState().catalog.rotationByAlbumId[ALBUM_ID]).toBeUndefined();
-    expect(cachedRows(store, {})).toEqual([
+    expect(cachedRows(store, BROWSE)).toEqual([
       expect.objectContaining({
         id: ALBUM_ID,
         rotation_bin: "M",
@@ -141,7 +143,7 @@ describe("a re-bin through the shared hook leaves the catalog cache on the new b
   });
 
   it("does not drop the row out of a rotation-filtered cache", async () => {
-    const args = { rotation_bins: "H,M" };
+    const args: CatalogInfiniteQueryArg = { sort: "album", rotation_bins: "H,M" };
     const store = createTestStore();
     await seedCatalogSearch(store, args, dogaSearchRow("H"));
     const backend = fakeRotationEndpoints([dogaRotationRow("H")], {
@@ -175,7 +177,7 @@ describe("a re-bin through the shared hook leaves the catalog cache on the new b
   it("clears the cached bin for a kill of an entry the set gesture never saw", async () => {
     const OUT_OF_BAND_ROTATION_ID = 950;
     const store = createTestStore();
-    await seedCatalogSearch(store, {}, dogaSearchRow("H"));
+    await seedCatalogSearch(store, BROWSE, dogaSearchRow("H"));
     fakeRotationEndpoints(
       [
         dogaRotationRow("H"),
@@ -198,14 +200,14 @@ describe("a re-bin through the shared hook leaves the catalog cache on the new b
       await result.current.kill(OUT_OF_BAND_ROTATION_ID);
     });
 
-    expect(cachedRows(store, {})).toEqual([
+    expect(cachedRows(store, BROWSE)).toEqual([
       expect.objectContaining({ id: ALBUM_ID, rotation_bin: undefined }),
     ]);
   });
 
   it("still clears the cached bin for a plain kill with no replacement", async () => {
     const store = createTestStore();
-    await seedCatalogSearch(store, {}, dogaSearchRow("H"));
+    await seedCatalogSearch(store, BROWSE, dogaSearchRow("H"));
     fakeRotationEndpoints([dogaRotationRow("H")], { buildRow: dogaRotationRow });
 
     const { result } = renderHook(() => useAlbumRotationActions(dogaAlbum()), {
@@ -220,7 +222,7 @@ describe("a re-bin through the shared hook leaves the catalog cache on the new b
       rotation_bin: undefined,
       rotation_id: undefined,
     });
-    expect(cachedRows(store, {})).toEqual([
+    expect(cachedRows(store, BROWSE)).toEqual([
       expect.objectContaining({ id: ALBUM_ID, rotation_bin: undefined }),
     ]);
   });
