@@ -6,6 +6,10 @@ import type {
 } from "@/lib/features/catalog/types";
 import { useCatalogQuerySearch } from "@/src/hooks/catalogHooks";
 import { Option, Select } from "@mui/joy";
+import {
+  plainFilterSelectButtonSx,
+  plainFilterSelectSx,
+} from "./catalogFilterStyles";
 
 type SortChoice = {
   value: `${CatalogSortBy}-${CatalogSortOrder}`;
@@ -24,6 +28,7 @@ const SORT_OPTIONS: SortChoice[] = [
   { value: "date-asc", label: "Date Added (oldest)" },
 ];
 
+/** The modern catalog's sort control; the only way back to Relevance after a column sort. */
 export default function SortBySelect() {
   const { sortBy, sortOrder, setSort } = useCatalogQuerySearch();
   const sortValue = `${sortBy}-${sortOrder}` as SortChoice["value"];
@@ -37,11 +42,14 @@ export default function SortBySelect() {
   return (
     <Select
       size="sm"
-      color="primary"
+      variant="plain"
+      color="neutral"
       value={sortValue}
-      slotProps={{ button: { sx: { whiteSpace: "nowrap" } } }}
+      slotProps={{
+        button: { "aria-label": "Sort by", sx: plainFilterSelectButtonSx },
+      }}
       onChange={handleSortChange}
-      sx={{ minWidth: 180, flexShrink: 0 }}
+      sx={{ ...plainFilterSelectSx, flexShrink: 0 }}
     >
       {SORT_OPTIONS.map((opt) => (
         <Option key={opt.value} value={opt.value}>
