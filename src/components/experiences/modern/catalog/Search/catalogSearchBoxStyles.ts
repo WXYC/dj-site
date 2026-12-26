@@ -210,7 +210,24 @@ export const catalogSearchFiltersGutterSx: SxProps = {
   alignItems: "stretch",
   justifyContent: "stretch",
   width: "100%",
+  flexWrap: "wrap",
 };
+
+/** The three filters keep at least this width; the sort select wraps below them when both can't fit. */
+export const catalogSearchFiltersSlotSx = {
+  flex: "1 1 18rem",
+  display: "flex",
+  alignItems: "stretch",
+  minWidth: 0,
+} as const;
+
+export const catalogSearchSortSlotSx = {
+  display: "flex",
+  alignItems: "center",
+  justifyContent: "flex-end",
+  marginLeft: "auto",
+  px: 0.25,
+} as const;
 
 export const catalogSearchRowSx = {
   display: "grid",

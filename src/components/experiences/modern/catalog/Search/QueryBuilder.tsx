@@ -15,6 +15,7 @@ import {
   Typography,
 } from "@mui/joy";
 import { Filters } from "./Filters";
+import SortBySelect from "./SortBySelect";
 import {
   catalogFieldSelectButtonSx,
   catalogFieldSelectSx,
@@ -23,6 +24,7 @@ import {
   catalogSearchActionSlotSx,
   catalogSearchBoxSx,
   catalogSearchFiltersGutterSx,
+  catalogSearchFiltersSlotSx,
   catalogSearchIconLeadingSlotSx,
   catalogSearchIconSx,
   catalogSearchInputSlotSx,
@@ -33,6 +35,7 @@ import {
   catalogSearchRowRevealSx,
   catalogSearchRowSx,
   catalogSearchRowsAnimatedSx,
+  catalogSearchSortSlotSx,
 } from "./catalogSearchBoxStyles";
 
 const FIELD_OPTIONS: { value: CatalogSearchField; label: string }[] = [
@@ -301,7 +304,12 @@ export default function QueryBuilder({ color = "primary" }: QueryBuilderProps) {
         </Box>
         <Divider sx={{ my: 0.25 }} />
         <Box sx={catalogSearchFiltersGutterSx}>
-          <Filters />
+          <Box sx={catalogSearchFiltersSlotSx}>
+            <Filters />
+          </Box>
+          <Box sx={catalogSearchSortSlotSx}>
+            <SortBySelect />
+          </Box>
         </Box>
       </Sheet>
     </Box>
