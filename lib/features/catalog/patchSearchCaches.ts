@@ -1,7 +1,10 @@
 import type { AppDispatch, RootState } from "@/lib/store";
 import type { RotationCard } from "@wxyc/shared/dtos";
 import type { Rotation } from "@/lib/features/rotation/types";
-import { albumMatchesCatalogQueryArg } from "./catalogSearchQueryMatch";
+import {
+  albumMatchesCatalogQueryArg,
+  parseRotationBinsFromQueryArg,
+} from "./catalogSearchQueryMatch";
 import { catalogSlice } from "./frontend";
 import {
   catalogApi,
@@ -111,7 +114,10 @@ function insertAlbumIntoInfiniteDraft(
   if (findAlbumInSearchDraft(draft, album.id!)) return false;
 
   const sortBy = args.sort;
-  if (sortBy === "relevance") return true;
+  if (sortBy === "relevance") {
+    // With no bin filter, rotation has no say in which releases the list holds.
+    return parseRotationBinsFromQueryArg(args.rotation_bins) !== undefined;
+  }
 
   if (!draft.pages.length) {
     draft.pages = [
@@ -216,6 +222,42 @@ function applyRotationToSearchCache(
 }
 
 /**
+ * Refetch every loaded page of one cached catalog search. RTK Query drops a
+ * request for a query that already has one in flight, and that one may have
+ * read the server before the write, so wait for it first. Waiters that wake
+ * together still cost one request: the first one's is then in flight and the
+ * rest are dropped.
+ */
+function refetchCatalogSearch(
+  dispatch: AppDispatch,
+  getState: () => RootState,
+  args: CatalogInfiniteQueryArg,
+): void {
+  const refetch = () => {
+    dispatch(
+      catalogApi.endpoints.searchLibraryQueryInfinite.initiate(args, {
+        forceRefetch: true,
+        subscribe: false,
+      }),
+    );
+  };
+  const running = dispatch(
+    catalogApi.util.getRunningQueryThunk("searchLibraryQueryInfinite", args),
+  );
+  if (!running) {
+    refetch();
+    return;
+  }
+  void running.then(() => {
+    const entry = catalogApi.endpoints.searchLibraryQueryInfinite.select(args)(getState());
+    // Reading a query that has left the cache would bring it back.
+    if (!entry.isUninitialized) {
+      refetch();
+    }
+  });
+}
+
+/**
  * The rotation entry the cached catalog view currently claims for this album,
  * or `undefined` when it records no rotation for it (including when a previous
  * patch cleared it). Reads only the per-album override the rotation patches
@@ -284,12 +326,7 @@ export function patchCatalogSearchRotation(
       ),
     );
     if (stale) {
-      dispatch(
-        catalogApi.endpoints.searchLibraryQueryInfinite.initiate(args, {
-          forceRefetch: true,
-          subscribe: false,
-        }),
-      );
+      refetchCatalogSearch(dispatch, getState, args);
     }
   }
 
