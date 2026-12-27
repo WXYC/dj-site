@@ -135,6 +135,16 @@ describe("useMissingReleases", () => {
     );
   });
 
+  it("names its own order, Album A-Z, rather than taking the endpoint's default", async () => {
+    const requestUrls = mockLibraryQuery({ rows: 1, total: 1 });
+
+    const { result } = renderMissingReleases();
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+    expect(requestUrls[0].searchParams.get("sort")).toBe("album");
+    expect(requestUrls[0].searchParams.get("order")).toBe("asc");
+  });
+
   it("issues exactly one request — a page it cannot fully load is not retried or advanced", async () => {
     const requestUrls = mockLibraryQuery({
       rows: CATALOG_QUERY_MAX_LIMIT,
