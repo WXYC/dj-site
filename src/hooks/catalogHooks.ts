@@ -373,6 +373,10 @@ export function useCatalogQueryResults() {
 
 const MISSING_RELEASES_QUERY_ARG: LibraryQueryParams = {
   missing: true,
+  // Named because the endpoint's default sort is the backend's to change, and
+  // above the limit the sort also picks which releases come back.
+  sort: "album",
+  order: "asc",
   limit: CATALOG_QUERY_MAX_LIMIT,
 };
 
