@@ -291,7 +291,9 @@ describe("the Things to try panel", () => {
       await user.type(input(), `AC${key}DC`);
 
       expect(input()).toHaveValue(`AC${key}DC`);
-      await expectClosed();
+      // The typing opens the panel with other contents, so only the examples are asked after.
+      await waitFor(() => expect(panel()).not.toBeInTheDocument());
+      expect(helpButton()).toHaveAttribute("aria-expanded", "false");
     });
 
     const outside = (markup: string) => () => {
@@ -521,6 +523,7 @@ describe("the Things to try panel", () => {
     it("leaves the arrows and Enter alone while closed", async () => {
       const { user, store } = setUp();
       await user.type(input(), "cat");
+      await user.keyboard("{Escape}");
 
       for (const key of ["ArrowDown", "ArrowUp", "Enter", "Escape"]) {
         expect(fireEvent.keyDown(input(), { key })).toBe(true);

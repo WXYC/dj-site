@@ -21,11 +21,13 @@ const ANNOUNCE_CLEAR_MS = 5000;
 
 const formatted = (value: number) => value.toLocaleString("en-US");
 
+export const recordCountText = (total: number) => (total === 1 ? "1 record" : `${formatted(total)} records`);
+
 const STATUS_COPY = {
   searching: "Searching…",
   partialRow: "Type at least 2 characters to search.",
   noRecords: "No records",
-  records: (total: number) => (total === 1 ? "1 record" : `${formatted(total)} records`),
+  records: recordCountText,
   soFar: (records: string) => `${records} so far`,
   shown: (records: string, shown: number) => `${records}, ${formatted(shown)} shown`,
 };

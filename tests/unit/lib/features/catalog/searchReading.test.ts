@@ -4,6 +4,7 @@ import {
   hasUnclosedQuote,
   readCatalogSearch,
   readingText,
+  takesMenuField,
   tokenizeRowValue,
   unusedRowsSentence,
   type CatalogSearchReading,
@@ -323,5 +324,30 @@ describe("readingText", () => {
 
     expect(readingText(empty, { short })).toBe("");
     expect(unusedRowsSentence(empty.unusedRows)).toBe("The first row is not being used.");
+  });
+});
+
+describe("takesMenuField", () => {
+  const row = (value: string, field: CatalogSearchField = "all") => toRows([[field, value]])[0];
+
+  it.each(["ca", "la paradoja", "\"cat power\"", "stereolab OR \"cat power\"", "stereolab NOT peng", "!!!", "stereolab artist:"])(
+    "takes it for %j",
+    (value) => {
+      expect(takesMenuField(row(value), false)).toBe(true);
+    },
+  );
+
+  it.each<[string, string, CatalogSearchField?]>([
+    ["nothing", ""],
+    ["one character", "c"],
+    ["one character and spaces", " c "],
+    ["an unclosed quote", "\"peng"],
+    ["operators alone", "OR NOT"],
+    ["a prefix alone", "artist:"],
+    ["a typed prefix at the start", "artist:juana"],
+    ["a typed prefix further on", "juana album:doga"],
+    ["a row set to a field", "juana molina", "artist"],
+  ])("does not for %s", (_name, value, field) => {
+    expect(takesMenuField(row(value, field), false)).toBe(false);
   });
 });
