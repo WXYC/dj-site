@@ -16,6 +16,7 @@ import {
 } from "@mui/joy";
 import { Filters } from "./Filters";
 import SortBySelect from "./SortBySelect";
+import UnclosedQuoteRow, { useUnclosedQuote } from "./UnclosedQuoteRow";
 import {
   catalogFieldSelectButtonSx,
   catalogFieldSelectSx,
@@ -144,9 +145,13 @@ function CatalogSearchRowSegment({
 }) {
   const hasValue = row.value !== "";
   const operatorCol = catalogSearchOperatorColWidth(multiRow);
+  const quote = useUnclosedQuote(row.value, (next) => handleValueChange(row, next, updateRow));
 
   return (
-    <Box sx={{ ...catalogSearchRowSx, ...catalogSearchRowColumnsSx(operatorCol) }}>
+    <UnclosedQuoteRow
+      quote={quote}
+      sx={{ ...catalogSearchRowSx, ...catalogSearchRowColumnsSx(operatorCol), ...quote.rowSx }}
+    >
       <Box
         sx={
           isFirst ? catalogSearchIconLeadingSlotSx : catalogSearchLeadingSlotSx
@@ -182,6 +187,8 @@ function CatalogSearchRowSegment({
 
       <Box sx={catalogSearchInputSlotSx}>
         <input
+          ref={quote.inputRef}
+          {...quote.inputProps}
           data-testid={isFirst ? "catalog-search-input" : undefined}
           type="text"
           placeholder={isFirst ? "Search the catalog" : undefined}
@@ -256,7 +263,7 @@ function CatalogSearchRowSegment({
           </IconButton>
         )}
       </Box>
-    </Box>
+    </UnclosedQuoteRow>
   );
 }
 
