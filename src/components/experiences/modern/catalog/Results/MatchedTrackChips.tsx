@@ -5,7 +5,9 @@ import Stack from "@mui/joy/Stack";
 import Tooltip from "@mui/joy/Tooltip";
 
 import { isCatalogTrackSearchUiEnabled } from "@/lib/features/catalog/flags";
+import type { HighlightTerm } from "@/lib/features/catalog/searchHighlight";
 import type { TrackMatchHint } from "@/lib/features/catalog/types";
+import { HighlightedText } from "./HighlightedText";
 
 const VISIBLE_LIMIT = 3;
 
@@ -18,8 +20,10 @@ function describeHint(hint: TrackMatchHint): string {
 
 export function MatchedTrackChips({
   matched_via,
+  terms,
 }: {
   matched_via: TrackMatchHint[] | undefined;
+  terms?: HighlightTerm[];
 }) {
   if (!isCatalogTrackSearchUiEnabled()) {
     return null;
@@ -40,7 +44,6 @@ export function MatchedTrackChips({
       onClick={(e) => e.stopPropagation()}
     >
       {visible.map((hint, idx) => {
-        const label = `matched on track: ${hint.title}`;
         const ariaLabel = `matched on track: ${describeHint(hint)}`;
         return (
           <Tooltip
@@ -56,7 +59,13 @@ export function MatchedTrackChips({
               tabIndex={0}
               aria-label={ariaLabel}
             >
-              {label}
+              <HighlightedText
+                before="matched on track: "
+                text={hint.title}
+                column="song"
+                terms={terms}
+                onSoftFill
+              />
             </Chip>
           </Tooltip>
         );

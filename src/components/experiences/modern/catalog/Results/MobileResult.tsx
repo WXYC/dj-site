@@ -11,12 +11,14 @@ import Typography from "@mui/joy/Typography";
 import InfoOutlinedIcon from "@mui/icons-material/InfoOutlined";
 import { QueueMusic } from "@mui/icons-material";
 
+import type { HighlightTerm } from "@/lib/features/catalog/searchHighlight";
 import { FlowsheetQuery } from "@/lib/features/flowsheet/types";
 import { useRouter } from "next/navigation";
 import { convertBinToQueue } from "@/lib/features/bin/conversions";
 import { queueAdditionMessage } from "@/lib/features/flowsheet/various-artists-guard";
 import { AlbumArtwork } from "../AlbumArtwork";
 import AddRemoveBin from "./AddRemoveBin";
+import { HighlightedText } from "./HighlightedText";
 import { MatchedTrackChips } from "./MatchedTrackChips";
 import { ReleaseChips } from "./ReleaseChips";
 import { RotationLocationPill } from "./RotationLocationPill";
@@ -31,16 +33,20 @@ function CatalogMobileResult({
   album,
   live,
   addToQueue,
+  terms,
 }: {
   album: AlbumEntry;
   live: boolean;
   addToQueue: (entry: FlowsheetQuery) => void;
+  /** The searched words to tint; absent when nothing is tinted. */
+  terms?: HighlightTerm[];
 }) {
   const router = useRouter();
 
   // Decided by the shelf, not by the credit -- BS#2004 made `album_artist` a
   // librarian-written field, so it no longer implies a compilation.
-  const artistDisplay = isVariousArtists(album.artist.lettercode) ? "Various Artists" : album.artist.name;
+  const various = isVariousArtists(album.artist.lettercode);
+  const artistDisplay = various ? "Various Artists" : album.artist.name;
 
   // Rows without a library id have no album page to open.
   const openDetail = () => {
@@ -96,7 +102,7 @@ function CatalogMobileResult({
           title={album.title}
           sx={{ pr: actionClearance }}
         >
-          {album.title}
+          <HighlightedText text={album.title} column="album" terms={terms} />
         </Typography>
         <Typography
           level="body-sm"
@@ -105,9 +111,10 @@ function CatalogMobileResult({
           title={artistDisplay}
           sx={{ pr: actionClearance }}
         >
-          {artistDisplay}
+          {/* "Various Artists" is this screen's name for the shelf, not text the search matched. */}
+          <HighlightedText text={artistDisplay} column="artist" terms={various ? undefined : terms} />
         </Typography>
-        <MatchedTrackChips matched_via={album.matched_via} />
+        <MatchedTrackChips matched_via={album.matched_via} terms={terms} />
         {/* Pills share the metadata line with the call number / plays /
             label to keep the card compact. */}
         <Stack
@@ -128,7 +135,13 @@ function CatalogMobileResult({
           )}
           {meta && (
             <Typography level="body-xs" textColor="text.tertiary">
-              {meta}
+              {/* The label ends the line, and is the only part of it searched. */}
+              <HighlightedText
+                before={meta.slice(0, meta.length - (album.label?.length ?? 0))}
+                text={album.label}
+                column="label"
+                terms={terms}
+              />
             </Typography>
           )}
         </Stack>

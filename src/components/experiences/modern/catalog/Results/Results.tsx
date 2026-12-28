@@ -3,8 +3,10 @@
 import Button from "@mui/joy/Button";
 import Checkbox from "@mui/joy/Checkbox";
 import CircularProgress from "@mui/joy/CircularProgress";
-import { ChangeEvent, useCallback, useState } from "react";
+import { ChangeEvent, useCallback, useMemo, useState } from "react";
 import { AlbumEntry } from "@/lib/features/catalog/types";
+import { isCatalogSearchHelpEnabled } from "@/lib/features/catalog/flags";
+import { highlightTerms } from "@/lib/features/catalog/searchHighlight";
 import CatalogResultContextMenu, {
   type CatalogResultContextMenuState,
 } from "./CatalogResultContextMenu";
@@ -47,7 +49,9 @@ export default function Results({
 }: {
   color: ColorPaletteProp | undefined;
 }) {
-  const { selected, setSelection, sortBy, sortOrder } = useCatalogQuerySearch();
+  const { rows, selected, setSelection, sortBy, sortOrder } = useCatalogQuerySearch();
+
+  const terms = useMemo(() => (isCatalogSearchHelpEnabled() ? highlightTerms(rows) : undefined), [rows]);
 
   const ariaSort = (field: string) =>
     sortBy === field
@@ -119,6 +123,7 @@ export default function Results({
                 album={album}
                 live={live}
                 addToQueue={addToQueue}
+                terms={terms}
                 key={`mobile-result-${album.id}`}
               />
             ))}
@@ -278,6 +283,7 @@ export default function Results({
                 live={live}
                 addToQueue={addToQueue}
                 onContextMenu={onRowContextMenu}
+                terms={terms}
                 key={`result-${album.id}`}
               />
             ))}
