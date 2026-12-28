@@ -399,10 +399,11 @@ export function useCatalogQueryResults() {
   const hasRotationClientFilter = rotationFilterBins.length > 0;
   const rtkHasNextPage = hasNextPage ?? false;
 
-  // The search this caller last asked a page of. A failure leaves every condition
-  // below met, so asking again would never stop; but RTK keeps a failure with its
-  // cached search, so `isError` alone would also block a return to that search.
-  const askedQueryArg = useRef(queryArg);
+  // The search this caller last asked a page of, empty until it asks. A failure
+  // leaves every condition below met, so asking again would never stop. `isError`
+  // alone cannot be the stop: RTK keeps a failure with its cached search, so a
+  // return to that search, or a new mount, would never ask.
+  const askedQueryArg = useRef<typeof queryArg | null>(null);
 
   useEffect(() => {
     if (!queryEnabled || !hasRotationClientFilter) return;
