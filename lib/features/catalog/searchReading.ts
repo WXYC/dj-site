@@ -89,7 +89,7 @@ export function hasUnclosedQuote(value: string): boolean {
 }
 
 /** A row's tokens as the row is sent: some rows go as one phrase. */
-function rowTokens(row: CatalogSearchRow, negated: boolean): QueryToken[] {
+export function rowTokens(row: CatalogSearchRow, negated: boolean): QueryToken[] {
   if (row.exact && !row.value.includes('"') && row.value.trim()) {
     return [{ kind: "phrase", text: row.value.trim() }];
   }
@@ -118,7 +118,7 @@ function parseRows(rows: CatalogSearchRow[]) {
 
   rows.forEach((row, index) => {
     const tokens = rowTokens(row, index > 0 && row.operator === "NOT");
-    if (tokens.some((t) => t.kind === "unclosed")) {
+    if (hasUnclosedQuote(row.value)) {
       unusedRows.push(index + 1);
       return;
     }
