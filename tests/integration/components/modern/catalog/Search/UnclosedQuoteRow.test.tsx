@@ -18,6 +18,8 @@ vi.mock("@/lib/features/catalog/api", async (importOriginal) => {
 
 const FLAG_KEY = "NEXT_PUBLIC_CATALOG_SEARCH_HELP_ENABLED";
 const DELAY_MS = 600;
+/** Longer than a click, so the press that takes focus lands before the rows move. */
+const BLUR_DELAY_MS = 300;
 const MESSAGE =
   "This quote isn't closed, so this row is being left out for now. Add the closing quote";
 
@@ -79,7 +81,7 @@ describe("a query row with an unclosed quote", () => {
       expect(input()).toHaveValue('"peng');
     });
 
-    it("waits again from each keystroke", () => {
+    it("waits again from each keystroke until it first appears", () => {
       renderWithProviders(<QueryBuilder />);
 
       type('"p');
@@ -90,17 +92,74 @@ describe("a query row with an unclosed quote", () => {
 
       wait(200);
       expectMessage();
-
-      type('"pen');
-      expectNoMessage();
     });
 
-    it("is explained at once when the input loses focus", () => {
+    it("stays up while the DJ types on, without being written again", async () => {
       renderWithProviders(<QueryBuilder />);
+      type('"peng');
+      wait(DELAY_MS);
+      const region = rowOf(input()).nextElementSibling!;
+      const writes: MutationRecord[] = [];
+      const observer = new MutationObserver((records) => writes.push(...records));
+      observer.observe(region, { childList: true, characterData: true, subtree: true });
 
+      type('"penguin');
+      expectMessage();
+      wait(DELAY_MS);
+      type('"penguin cafe');
+      wait(DELAY_MS);
+      fireEvent.blur(input());
+      wait(DELAY_MS);
+
+      expectMessage();
+      writes.push(...observer.takeRecords());
+      observer.disconnect();
+      expect(writes).toEqual([]);
+    });
+
+    it.each([
+      ["closing the quote", () => type('"peng"')],
+      ["clearing the row", () => fireEvent.click(screen.getByRole("button", { name: "Clear search" }))],
+    ])("waits afresh for a new quote after %s", (_how, end) => {
+      renderWithProviders(<QueryBuilder />);
+      type('"peng');
+      wait(DELAY_MS);
+
+      end();
+      expectNoMessage();
+      type('"peng');
+      wait(DELAY_MS - 1);
+      expectNoMessage();
+
+      wait(1);
+      expectMessage();
+    });
+
+    it("holds the message back on blur until a click has had time to land", () => {
+      renderWithProviders(<QueryBuilder />);
+      type('"peng');
+      wait(DELAY_MS - 50);
+
+      fireEvent.blur(input());
+      expectNoMessage();
+      wait(BLUR_DELAY_MS - 1);
+      expectNoMessage();
+
+      wait(1);
+      expectMessage();
+    });
+
+    it("goes back to waiting for the text to rest when the input is focused again", () => {
+      renderWithProviders(<QueryBuilder />);
       type('"peng');
       fireEvent.blur(input());
+      wait(BLUR_DELAY_MS - 1);
 
+      fireEvent.focus(input());
+      wait(DELAY_MS - 1);
+      expectNoMessage();
+
+      wait(1);
       expectMessage();
     });
 
@@ -147,6 +206,7 @@ describe("a query row with an unclosed quote", () => {
         type(value);
         wait(DELAY_MS);
         fireEvent.blur(input());
+        wait(DELAY_MS);
 
         expectNoMessage();
       },
@@ -205,6 +265,7 @@ describe("a query row with an unclosed quote", () => {
 
       wait(DELAY_MS);
       fireEvent.blur(input());
+      wait(DELAY_MS);
 
       expect(box.innerHTML).toBe(before);
       expect(box.querySelector("[aria-live]")).not.toBeInTheDocument();
@@ -223,6 +284,8 @@ describe("the closing-quote button from the keyboard", () => {
     vi.stubEnv(FLAG_KEY, "true");
     const { user, store } = renderWithProviders(<QueryBuilder />);
     await user.type(input(), '"peng');
+    await user.tab();
+    await screen.findByRole("button", { name: "Add the closing quote" });
 
     for (let presses = 0; presses < 10 && document.activeElement !== fixButton(); presses++) {
       await user.tab();
