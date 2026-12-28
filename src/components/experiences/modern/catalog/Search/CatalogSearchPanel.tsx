@@ -1,0 +1,150 @@
+"use client";
+
+import {
+  ENTRY_PANEL_MODIFIERS,
+  entryPanelSx,
+  withReducedMotion,
+} from "@/src/components/experiences/modern/flowsheet/Search/entryBarStyles";
+import { useMediaQuery } from "@/src/hooks/useMediaQuery";
+import { Popper } from "@mui/base/Popper";
+import { Box, Divider, Sheet, Typography } from "@mui/joy";
+import type { SxProps } from "@mui/joy/styles/types";
+import { useRef, type ReactNode } from "react";
+import { Transition } from "react-transition-group";
+import {
+  catalogSearchHelpKeyCapSx,
+  catalogSearchHelpOptionSx,
+  catalogSearchJoinedBorder,
+} from "./catalogSearchBoxStyles";
+
+export type CatalogSearchPanelOption = {
+  text: string;
+  description: ReactNode;
+  tag?: string;
+};
+
+type Props = {
+  open: boolean;
+  anchorEl: HTMLElement | null;
+  heading: string;
+  id: string;
+  listboxId: string;
+  optionId: (index: number) => string;
+  options: CatalogSearchPanelOption[];
+  highlighted: number;
+  onHighlight: (index: number) => void;
+  onPick: (index: number) => void;
+  footer: ReactNode;
+};
+
+/** A key as it is drawn in a line of help. */
+export function KeyCap({ children }: { children: string }) {
+  return (
+    <Box component="kbd" sx={catalogSearchHelpKeyCapSx}>
+      {children}
+    </Box>
+  );
+}
+
+/**
+ * The panel joined under the catalog search box: a titled list of options and
+ * the lines below it. Focus stays in the search input, which owns the keys and
+ * names the highlighted option.
+ */
+export default function CatalogSearchPanel({
+  open,
+  anchorEl,
+  heading,
+  id,
+  listboxId,
+  optionId,
+  options,
+  highlighted,
+  onHighlight,
+  onPick,
+  footer,
+}: Props) {
+  const ref = useRef<HTMLDivElement>(null);
+  const reducedMotion = useMediaQuery("(prefers-reduced-motion: reduce)");
+  const headingId = `${listboxId}-heading`;
+
+  return (
+    <Popper
+      open={open && Boolean(anchorEl)}
+      anchorEl={anchorEl}
+      placement="bottom-start"
+      disablePortal
+      transition
+      modifiers={ENTRY_PANEL_MODIFIERS}
+      // Level with the menus of the box's own selects, which are appended later and so open over it.
+      style={{ zIndex: "var(--wxyc-zIndex-popup)" }}
+    >
+      {({ TransitionProps }) => (
+        <Transition {...TransitionProps} nodeRef={ref} appear timeout={reducedMotion ? 0 : 180}>
+          {(status) => {
+            const shown = status === "entering" || status === "entered";
+            return (
+              // CSS only: Material transitions crash under the Joy theme.
+              <Box
+                ref={ref}
+                sx={{
+                  transformOrigin: "top center",
+                  ...withReducedMotion({
+                    transition: "opacity 180ms ease, transform 180ms cubic-bezier(0.4, 0, 0.2, 1)",
+                  }),
+                  opacity: shown ? 1 : 0,
+                  transform: shown ? "scaleY(1)" : "scaleY(0.97)",
+                }}
+              >
+                <Sheet
+                  id={id}
+                  variant="outlined"
+                  data-testid="catalog-search-help-panel"
+                  // A press on the panel must not take focus from the input.
+                  onMouseDown={(event) => event.preventDefault()}
+                  sx={{ ...(entryPanelSx(catalogSearchJoinedBorder) as object), overflowY: "auto" } as SxProps}
+                >
+                  <Typography id={headingId} level="body-xs" textColor="text.tertiary" sx={{ px: 1.5, pt: 1 }}>
+                    {heading}
+                  </Typography>
+                  <Box id={listboxId} role="listbox" aria-labelledby={headingId} sx={{ py: 0.5, flexShrink: 0 }}>
+                    {options.map((option, index) => (
+                      <Box
+                        key={option.text}
+                        component="button"
+                        type="button"
+                        role="option"
+                        id={optionId(index)}
+                        aria-selected={index === highlighted}
+                        tabIndex={-1}
+                        onMouseMove={() => onHighlight(index)}
+                        onClick={() => onPick(index)}
+                        sx={catalogSearchHelpOptionSx}
+                      >
+                        <Box sx={{ minWidth: 0, flex: 1 }}>
+                          <Typography component="span" level="body-sm" textColor="text.primary" fontWeight="md" data-example>
+                            {option.text}
+                          </Typography>
+                          <Typography component="span" level="body-xs" textColor="text.secondary" display="block">
+                            {option.description}
+                          </Typography>
+                        </Box>
+                        {option.tag && (
+                          <Typography component="span" level="body-xs" sx={{ color: "primary.500", flexShrink: 0 }}>
+                            {option.tag}
+                          </Typography>
+                        )}
+                      </Box>
+                    ))}
+                  </Box>
+                  <Divider />
+                  <Box sx={{ px: 1.5, py: 0.75, flexShrink: 0 }}>{footer}</Box>
+                </Sheet>
+              </Box>
+            );
+          }}
+        </Transition>
+      )}
+    </Popper>
+  );
+}

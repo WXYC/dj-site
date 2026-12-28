@@ -79,6 +79,11 @@ export function useFieldPrefixMove(
         onCompositionEnd: (event: SyntheticEvent<HTMLInputElement>) => change(event.currentTarget.value),
       };
     },
+    /** Forgets the last move and every undo, for rows that are replaced outright. */
+    reset() {
+      setMoved(null);
+      setUndone([]);
+    },
     undo() {
       if (!moved) {
         return;
