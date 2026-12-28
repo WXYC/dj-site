@@ -199,7 +199,12 @@ describe("readCatalogSearch", () => {
     [
       "OR before an exclusion",
       [["all", "stereolab OR juana NOT peng"]],
-      "**stereolab**, or with **juana**, leaving out any with **peng**",
+      "**stereolab**; or records with **juana**, leaving out any with **peng**",
+    ],
+    [
+      "an OR row before a NOT row",
+      [["all", "stereolab"], ["all", "juana", "OR"], ["all", "peng", "NOT"]],
+      "**stereolab**; or records with **juana**, leaving out any with **peng**",
     ],
     [
       "an unfielded term before a fielded one, with an exclusion",
