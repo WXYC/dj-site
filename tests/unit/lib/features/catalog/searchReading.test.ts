@@ -37,6 +37,11 @@ const emphasised = (reading: CatalogSearchReading): string =>
     .join("")}`;
 
 const ALL = "in an artist, album, label or song";
+/** For runs of one- and two-character words, which are not looked for in labels. */
+const ALL_SHORT = "in an artist, album or song";
+
+const numbered = Array.from({ length: 18 }, (_, i) => `word${i + 1}`);
+const bold = (words: string[]) => words.map((word) => `**${word}**`).join(" and ");
 
 describe("tokenizeRowValue", () => {
   const word = (text: string, field?: QueryToken["field"]): QueryToken =>
@@ -102,7 +107,20 @@ describe("readCatalogSearch", () => {
     ["Albums", [["album", "la paradoja"]], "**la** and **paradoja** in the album title"],
     ["Labels", [["label", "matador"]], "**matador** in the label"],
     ["a typed prefix", [["all", "label:matador"]], "**matador** in the label"],
-    ["Songs", [["track", "back baby"]], "**back** and **baby** in a song"],
+    ["Songs", [["track", "back baby"]], "**back** and **baby** in its songs"],
+    ["one Songs word", [["track", "back"]], "**back** in a song"],
+    ["a Songs phrase", [["track", '"back baby"']], "the exact words **back baby** in a song"],
+    ["two Songs rows", [["track", "back"], ["track", "baby"]], "**back** and **baby** in its songs"],
+    [
+      "a Songs word beside a Songs phrase",
+      [["track", 'back "moon pix"']],
+      "**back** and the exact words **moon pix** in its songs",
+    ],
+    [
+      "a Songs NOT row of several words",
+      [["all", "stereolab"], ["track", "back baby", "NOT"]],
+      "**stereolab**, leaving out any with the exact words **back baby** in a song",
+    ],
     [
       "a NOT row",
       [["artist", "stereolab"], ["album", "peng", "NOT"]],
@@ -149,6 +167,91 @@ describe("readCatalogSearch", () => {
     ["a symbol beside words", [["all", "duke & john -"]], `**duke** and **john** ${ALL}`],
     ["symbols alone", [["all", "& -"]], `**&** and **-** ${ALL}`],
     ["a symbol under NOT", [["all", "stereolab NOT &"]], `**stereolab** ${ALL}`],
+    ["a short word", [["all", "XL"]], `**XL** ${ALL_SHORT}`],
+    ["only short words", [["all", "la xl"]], `**la** and **xl** ${ALL_SHORT}`],
+    ["a short word quoted", [["all", '"XL"']], `the exact word **XL** ${ALL}`],
+    ["a three-character word with punctuation", [["all", "R&B"]], `**R&B** ${ALL}`],
+    [
+      "short words before a field",
+      [["all", "la artist:juana"]],
+      `**la** ${ALL_SHORT} and **juana** in the artist`,
+    ],
+    [
+      "OR after an exclusion",
+      [["all", "stereolab NOT peng OR juana"]],
+      "**stereolab**, leaving out any with **peng**; or records with **juana**",
+    ],
+    [
+      "an OR row after a NOT row",
+      [["all", "stereolab"], ["all", "peng", "NOT"], ["all", "juana", "OR"]],
+      "**stereolab**, leaving out any with **peng**; or records with **juana**",
+    ],
+    [
+      "two real exclusions",
+      [["all", "stereolab NOT peng NOT juana"]],
+      "**stereolab**, leaving out any with **peng** or **juana**",
+    ],
+    [
+      "every OR that follows an exclusion",
+      [["all", 'stereolab NOT peng OR juana OR "cat power"']],
+      "**stereolab**, leaving out any with **peng**; or records with **juana**; or records with the exact words **cat power**",
+    ],
+    [
+      "OR before an exclusion",
+      [["all", "stereolab OR juana NOT peng"]],
+      "**stereolab**, or with **juana**, leaving out any with **peng**",
+    ],
+    [
+      "an unfielded term before a fielded one, with an exclusion",
+      [["all", "stereolab artist:juana NOT peng"]],
+      `**stereolab** ${ALL} and **juana** in the artist, leaving out any with **peng**`,
+    ],
+    [
+      "two fielded terms with an exclusion",
+      [["all", "artist:stereolab artist:juana NOT peng"]],
+      "**stereolab** and **juana** in the artist, leaving out any with **peng**",
+    ],
+    [
+      "an All row, an Artists row and a Labels NOT row",
+      [["all", "moon"], ["artist", "cat power"], ["label", "matador", "NOT"]],
+      `**moon** ${ALL} and **cat** and **power** in the artist, leaving out any with **matador** in the label`,
+    ],
+    [
+      "an unfielded exclusion before a fielded one",
+      [["all", "stereolab NOT peng NOT artist:juana"]],
+      `**stereolab**, leaving out any with **peng** ${ALL} or **juana** in the artist`,
+    ],
+    [
+      "the last 16 of 18 bare words",
+      [["all", numbered.join(" ")]],
+      `${bold(numbered.slice(2))} ${ALL}`,
+    ],
+    [
+      "the last 16 bare words across rows",
+      [["all", numbered.slice(0, 9).join(" ")], ["all", numbered.slice(9).join(" ")]],
+      `${bold(numbered.slice(2))} ${ALL}`,
+    ],
+    ["all of 16 bare words", [["all", numbered.slice(0, 16).join(" ")]], `${bold(numbered.slice(0, 16))} ${ALL}`],
+    [
+      "a repeated word once when the words are cut",
+      [["all", `${numbered.slice(0, 16).join(" ")} WORD1`]],
+      `${bold(numbered.slice(0, 16))} ${ALL}`,
+    ],
+    [
+      "every word of a long search with an exclusion, which is never cut",
+      [["all", `${numbered.join(" ")} NOT peng`]],
+      `${bold(numbered)}, leaving out any with **peng**`,
+    ],
+    [
+      "a NOT row with a quote mark inside a word",
+      [["all", "stereolab"], ["all", '12" vinyl', "NOT"]],
+      "**stereolab**, leaving out any with the exact words **12 vinyl**",
+    ],
+    [
+      "a NOT row of one word with a quote mark",
+      [["all", "stereolab"], ["all", '12"', "NOT"]],
+      '**stereolab**, leaving out any with **12"**',
+    ],
     ["a symbol alternative", [["all", "& OR peng"]], `**peng** ${ALL}`],
     ["a quoted symbol", [["all", 'stereolab "!!!"']], `**stereolab** and the exact word **!!!** ${ALL}`],
     ["a fielded symbol", [["artist", "!!!"], ["all", "moon"]], `**!!!** in the artist and **moon** ${ALL}`],
@@ -165,12 +268,20 @@ describe("readCatalogSearch", () => {
   it.each<[string, RowSpec[]]>([
     ["no rows", []],
     ["empty rows", [["all", ""], ["artist", "   "]]],
-    ["empty quotes", [["all", '""']]],
-    ["operators alone", [["all", "NOT"]]],
-    ["only an unclosed quote", [["all", '"peng']]],
-    ["only excluded symbols", [["all", "NOT &"]]],
   ])("returns null for %s", (_name, specs) => {
     expect(readCatalogSearch(toRows(specs))).toBeNull();
+  });
+
+  it.each<[string, RowSpec[], number[]]>([
+    ["only an unclosed quote", [["all", '"peng']], [1]],
+    ["only unclosed quotes", [["all", '"peng'], ["album", '"dots', "NOT"]], [1, 2]],
+    ["empty quotes", [["all", '""']], []],
+    ["operators alone", [["all", "NOT"]], []],
+    ["only excluded symbols", [["all", "NOT &"]], []],
+  ])("has no parts for %s", (_name, specs, unusedRows) => {
+    const reading = readCatalogSearch(toRows(specs));
+
+    expect(reading).toEqual({ lead: "Records with", parts: [], unusedRows });
   });
 });
 
@@ -200,5 +311,12 @@ describe("readingText", () => {
     [true, "juana and molina in the artist"],
   ])("writes the reading with short %s", (short, expected) => {
     expect(readingText(reading, { short })).toBe(expected);
+  });
+
+  it.each([false, true])("is empty when nothing is searched, with short %s", (short) => {
+    const empty = readCatalogSearch(toRows([["all", '"peng']]))!;
+
+    expect(readingText(empty, { short })).toBe("");
+    expect(unusedRowsSentence(empty.unusedRows)).toBe("The first row is not being used.");
   });
 });
