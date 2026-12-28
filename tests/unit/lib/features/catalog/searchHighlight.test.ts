@@ -190,8 +190,16 @@ describe("highlightRanges", () => {
       [[["all", "stereolab"], ["all", "juana", "OR"]], stereolab, "artist", "[Stereolab]"],
       [all("stereolab NOT loops OR dots"), stereolab, "artist", "Stereolab"],
       [all("stereolab NOT loops OR dots"), stereolab, "album", "[Dots] and Loops"],
-      // The server matches and excludes a long word anywhere in a name, though only a word start is tinted.
       [all("stereolab NOT oops OR dots"), stereolab, "artist", "Stereolab"],
+      // A row cannot show that it passed an exclusion: the word may be in a song it does not list, or
+      // be a part of a hyphenated word, which the server's text index finds and a name alone does not.
+      [all("stereolab NOT peng OR dots"), { artist: "Stereolab", album: "Dots and Loops" }, "artist", "Stereolab"],
+      [all("stereolab NOT peng OR dots"), { artist: "Stereolab", album: "Dots and Loops" }, "album", "[Dots] and Loops"],
+      [all("stereolab NOT fi OR dots"), { artist: "Stereolab", album: "Dots Lo-Fi" }, "artist", "Stereolab"],
+      [all("stereolab NOT fi OR dots"), { artist: "Stereolab", album: "Dots Lo-Fi" }, "album", "[Dots] Lo-Fi"],
+      // With no OR, every row the server returned passed the exclusion.
+      [all("stereolab NOT peng"), stereolab, "artist", "[Stereolab]"],
+      // The server matches a long word anywhere in a name, though only a word start is tinted.
       [all("stereolab ereo OR juana"), stereolab, "artist", "[Stereolab]"],
       [all("cat moon OR juana"), { alternate: "Cat Power", album: "Moon Pix" }, "album", "[Moon] Pix"],
       [[["artist", "cat moon"], ["all", "juana", "OR"]], { alternate: "Cat Power", album: "Moon Pix" }, "album", "Moon Pix"],

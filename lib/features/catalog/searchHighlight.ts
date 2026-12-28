@@ -23,8 +23,8 @@ export type HighlightTerm = Partial<Record<HighlightColumn, RegExp>>;
 type HighlightAlternative = {
   /** What a record must hold: `held` as the server finds it, `tint` where it is marked. */
   required: { tint: HighlightTerm; held: HighlightTerm }[];
-  /** What it must not hold. */
-  excluded: HighlightTerm[];
+  /** Whether it also leaves records out. */
+  excludes: boolean;
 };
 
 export type HighlightSearch = HighlightAlternative[];
@@ -155,14 +155,16 @@ export function highlightTerms(rows: CatalogSearchRow[]): HighlightSearch {
     required: terms
       .filter((term) => !term.negated)
       .map((term) => ({ tint: termPatterns(term, WORD_START), held: termPatterns(term, "") })),
-    excluded: terms.filter((term) => term.negated).map((term) => termPatterns(term, "")),
+    excludes: terms.some((term) => term.negated),
   }));
 }
 
 /**
  * The terms to tint in one row. A record needs to match only one `OR`
  * alternative, so a term is tinted only when the row itself shows that its
- * alternative matched: every required term, and no excluded one.
+ * alternative matched. It can show that it holds every required term, but not
+ * that it holds no excluded one (an unlisted song, or a part of a hyphenated
+ * word), so an alternative with an exclusion is never tinted.
  */
 export function termsForRow(search: HighlightSearch, row: RowTexts): HighlightTerm[] {
   const texts: Record<HighlightColumn, string[]> = {
@@ -179,9 +181,7 @@ export function termsForRow(search: HighlightSearch, row: RowTexts): HighlightTe
   const matched =
     search.length === 1
       ? search
-      : search.filter(
-          ({ required, excluded }) => required.every(({ held }) => holds(held)) && !excluded.some(holds),
-        );
+      : search.filter(({ required, excludes }) => !excludes && required.every(({ held }) => holds(held)));
   return matched.flatMap(({ required }) => required.map(({ tint }) => tint));
 }
 
