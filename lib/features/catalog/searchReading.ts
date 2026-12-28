@@ -107,6 +107,7 @@ function parseRows(rows: CatalogSearchRow[]) {
   const unusedRows: number[] = [];
   let joiner: CatalogSearchOperator = "AND";
   let negated = false;
+  let sent = false;
 
   const applyOperator = (operator: CatalogSearchOperator) => {
     if (operator === "NOT") {
@@ -125,10 +126,11 @@ function parseRows(rows: CatalogSearchRow[]) {
     if (tokens.length === 0) {
       return;
     }
-    // Operators carry across rows: the rows are sent as one string.
-    if (index > 0) {
+    // Operators carry across rows: the rows are sent as one string, which no row's AND or OR leads.
+    if (index > 0 && (sent || row.operator === "NOT")) {
       applyOperator(row.operator);
     }
+    sent = true;
     for (const token of tokens) {
       if (token.kind === "operator") {
         applyOperator(token.text as CatalogSearchOperator);

@@ -8,6 +8,7 @@ import { createTestAlbum } from "@/tests/fixtures/fixtures";
 import {
   hasUnclosedQuote,
   readCatalogSearch,
+  readingText,
 } from "@/lib/features/catalog/searchReading";
 import type {
   CatalogFilters,
@@ -183,11 +184,11 @@ describe("buildCatalogQuery with search help off and on", () => {
     ["a NOT row with a typed operator", [typed("stereolab"), typed("juana OR molina", "all", "NOT")], "stereolab NOT juana OR molina", "stereolab NOT juana OR molina"],
     ["a first row whose hidden operator is NOT", [typed("juana molina", "all", "NOT")], "juana molina", "juana molina"],
     ["an unclosed NOT row", [typed("stereolab", "artist"), typed('"peng', "album", "NOT")], "artist:stereolab", "artist:stereolab"],
-    ["an unclosed first row", [typed('"peng'), typed("cat power", "all", "OR")], "OR cat power", "OR cat power"],
+    ["an unclosed first row", [typed('"peng'), typed("cat power", "all", "OR")], "OR cat power", "cat power"],
     ["a quote inside a word", [typed('12" upsetters')], "", '12" upsetters'],
     ["a quoted phrase joined to a quoted phrase", [typed('"cat power" OR "jessica pratt"', "artist")], 'artist:"cat power" OR "jessica pratt"', 'artist:"cat power" OR artist:"jessica pratt"'],
     ["an empty phrase beside a word", [typed('"" stereolab')], "", "stereolab"],
-    ["a prefix with nothing after it", [typed("artist:"), typed("stereolab")], "artist: AND stereolab", "AND stereolab"],
+    ["a prefix with nothing after it", [typed("artist:"), typed("stereolab")], "artist: AND stereolab", "stereolab"],
     ["extra spaces in an All row", [typed("  cat   power ")], "cat   power", "cat power"],
     ["only a pair of quotes", [typed('""')], "", ""],
     ["only one quote", [typed('"')], "", ""],
@@ -198,6 +199,45 @@ describe("buildCatalogQuery with search help off and on", () => {
     expect(buildCatalogQuery(rows)).toBe(off);
     vi.stubEnv(SEARCH_HELP_ENV_KEY, "true");
     expect(buildCatalogQuery(rows)).toBe(on);
+  });
+
+  const PLAIN = "Records with stereolab in an artist, album, label or song";
+  const EXCLUDING = "Records with anything, leaving out any with stereolab";
+
+  it.each<[string, string, Operator, string, string, string, number[]]>([
+    ["a prefix-only", "artist:", "AND", "artist: AND stereolab", "stereolab", PLAIN, []],
+    ["a prefix-only", "artist:", "OR", "artist: OR stereolab", "stereolab", PLAIN, []],
+    ["a prefix-only", "artist:", "NOT", "artist: NOT stereolab", "NOT stereolab", EXCLUDING, []],
+    ["a blank", "   ", "AND", "AND stereolab", "stereolab", PLAIN, []],
+    ["a blank", "   ", "OR", "OR stereolab", "stereolab", PLAIN, []],
+    ["a blank", "   ", "NOT", "NOT stereolab", "NOT stereolab", EXCLUDING, []],
+    ["an unclosed", '"peng', "AND", "AND stereolab", "stereolab", PLAIN, [1]],
+    ["an unclosed", '"peng', "OR", "OR stereolab", "stereolab", PLAIN, [1]],
+    ["an unclosed", '"peng', "NOT", "NOT stereolab", "NOT stereolab", EXCLUDING, [1]],
+  ])("writes and reads %s first row (%j) before an %s row", (_case, first, operator, off, on, sentence, unused) => {
+    const rows = [typed(first), typed("stereolab", "all", operator)];
+    vi.stubEnv(SEARCH_HELP_ENV_KEY, "false");
+    expect(buildCatalogQuery(rows)).toBe(off);
+    vi.stubEnv(SEARCH_HELP_ENV_KEY, "true");
+    expect(buildCatalogQuery(rows)).toBe(on);
+    const reading = readCatalogSearch(rows)!;
+    expect(readingText(reading)).toBe(sentence);
+    expect(reading.unusedRows).toEqual(unused);
+  });
+
+  it("writes the operators that follow the first term written", () => {
+    const rows = [typed("   "), typed("stereolab"), typed("cat power", "all", "OR")];
+    vi.stubEnv(SEARCH_HELP_ENV_KEY, "false");
+    expect(buildCatalogQuery(rows)).toBe("AND stereolab OR cat power");
+    vi.stubEnv(SEARCH_HELP_ENV_KEY, "true");
+    expect(buildCatalogQuery(rows)).toBe("stereolab OR cat power");
+  });
+
+  it("reads a symbol after a skipped first row as it is searched", () => {
+    const rows = [typed("artist:"), typed("&", "all", "OR")];
+    vi.stubEnv(SEARCH_HELP_ENV_KEY, "true");
+    expect(buildCatalogQuery(rows)).toBe("&");
+    expect(readingText(readCatalogSearch(rows)!)).toBe("Records with & in an artist, album, label or song");
   });
 
   describe("with search help on", () => {
