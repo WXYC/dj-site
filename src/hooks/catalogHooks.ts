@@ -348,6 +348,7 @@ export function useCatalogQueryResults() {
 
   const {
     data,
+    currentData,
     isFetching,
     isError,
     hasNextPage,
@@ -401,9 +402,22 @@ export function useCatalogQueryResults() {
     ? rtkHasNextPage && (results.length > 0 || isFetching)
     : rtkHasNextPage;
 
+  // `data` keeps the last search's rows while another loads, is skipped or
+  // fails. A rotation filter that has matched nothing is still reading pages.
+  const isAnswered =
+    data !== undefined &&
+    data === currentData &&
+    !(hasRotationClientFilter && rtkHasNextPage && results.length === 0);
+
   return {
     results,
     total,
+    /** The rows and `total` answer the search as it now stands. */
+    isAnswered,
+    /** `total` counts only the rows a rotation filter has let through so far. */
+    isTotalPartial: hasRotationClientFilter && effectiveHasNextPage,
+    /** A row is too short, so no search is sent. */
+    hasPartialRow,
     hasNextPage: effectiveHasNextPage,
     isLoadingInitial,
     isFetchingMore,

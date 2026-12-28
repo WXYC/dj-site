@@ -26,7 +26,7 @@ Run through this before opening a PR that touches modern UI. Each item points to
 - [ ] Reversible single removals have Undo, not a dialog. Bulk or hard-to-reverse actions use `ConfirmDialog` with focus on the safe choice. No `window.confirm()`. → [patterns](patterns.md#destructive-actions)
 
 ## States
-- [ ] No visible status text. Loading shows skeletons or the mounted spinner, with words in a `StatusRegion`. → [patterns](patterns.md#loading)
+- [ ] No visible status text (the catalog search status line is the one exception). Loading shows skeletons or the mounted spinner, with words in a `StatusRegion`. → [patterns](patterns.md#loading)
 - [ ] An empty state never renders before its read settles, and an outage is never drawn as empty.
 - [ ] Empty copy offers one next step. Error copy offers a remedy.
 - [ ] Motion stays within the durations and respects `prefers-reduced-motion`. → [foundations](foundations.md#motion)
