@@ -12,7 +12,12 @@ import {
 } from "@/lib/features/catalog/constants";
 import { isCatalogSearchHelpEnabled } from "@/lib/features/catalog/flags";
 import { catalogSlice } from "@/lib/features/catalog/frontend";
+import {
+  isCatalogSearchHelpEnabled,
+  isCatalogTrackSearchUiEnabled,
+} from "@/lib/features/catalog/flags";
 import { isCompilationArtistName } from "@/lib/features/catalog/is-compilation-artist";
+import { hasUnclosedQuote } from "@/lib/features/catalog/searchReading";
 import {
   hasUnclosedQuote,
   rowTokens,
@@ -32,6 +37,7 @@ import { useGetRotationQuery } from "@/lib/features/rotation/api";
 import { useAppDispatch, useAppSelector } from "@/lib/hooks";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useAuthentication } from "./authenticationHooks";
+import { useDebouncedValue } from "./useDebouncedValue";
 import { filterBySearchTerms } from "@/src/utilities/filterBySearchTerms";
 import {
   catalogTagsToQueryFlags,
@@ -40,6 +46,12 @@ import {
 import type { Rotation } from "@/lib/features/rotation/types";
 
 const MIN_QUERY_LENGTH = 2;
+
+/** A row still too short to search, which holds back the whole search. */
+function isPartialRow({ value }: CatalogSearchRow): boolean {
+  const length = value.trim().length;
+  return length > 0 && length < MIN_QUERY_LENGTH;
+}
 
 /**
  * Keep first occurrence per album id (backend may return duplicates in one
@@ -325,14 +337,7 @@ export function useCatalogQueryResults() {
   const { authenticating, authenticated } = useAuthentication();
   const ready = !authenticating && authenticated;
 
-  const hasPartialRow = useMemo(
-    () =>
-      rows.some((r) => {
-        const v = r.value.trim();
-        return v.length > 0 && v.length < MIN_QUERY_LENGTH;
-      }),
-    [rows],
-  );
+  const hasPartialRow = useMemo(() => rows.some(isPartialRow), [rows]);
 
   const queryArg = useMemo(
     () => toCatalogInfiniteQueryArg(rows, filters, sortBy, sortOrder),
@@ -405,6 +410,113 @@ export function useCatalogQueryResults() {
     isError,
     fetchNextPage,
   };
+}
+
+export type CatalogScopedTotal = {
+  total: number | undefined;
+  isFetching: boolean;
+  isError: boolean;
+};
+
+/**
+ * One field's count, or `undefined` when `skip` is set. It reads `currentData`
+ * so a count of earlier text is never shown for the current one.
+ */
+function useScopedTotal(
+  params: LibraryQueryParams,
+  skip: boolean,
+): CatalogScopedTotal | undefined {
+  const { currentData, isFetching, isError } = useSearchLibraryQueryQuery(
+    params,
+    { skip },
+  );
+  if (skip) {
+    return undefined;
+  }
+  const failed = isError || currentData?.unanswered === true;
+  return {
+    total: failed ? undefined : currentData?.total,
+    isFetching,
+    isError: failed,
+  };
+}
+
+/**
+ * How many records the current search would find with the row `rowId` set to
+ * each of `fields`, keeping the other rows, the filters and the sort. Each
+ * field costs one `limit=1` request, whose `total` is exact because the backend
+ * runs no fallback search for a query with a field.
+ *
+ * A field has an entry only while its count is asked for. None is asked for
+ * with the search help flag off, while `enabled` is false or the DJ is signed
+ * out, or while the row holds nothing that would be searched: under two
+ * characters, an unclosed quote, or text the query leaves out. A one-character
+ * row elsewhere also holds every count back, as it does the search itself.
+ * `all` is never counted (its total is the main search's own), and `track` only
+ * while the track search UI is on.
+ *
+ * `delayMs` waits for that long with no change to the rows, on mount too.
+ */
+export function useCatalogScopedTotals({
+  rowId,
+  fields,
+  enabled,
+  delayMs = 0,
+}: {
+  rowId: string;
+  fields: readonly CatalogSearchField[];
+  enabled: boolean;
+  delayMs?: number;
+}): Partial<Record<CatalogSearchField, CatalogScopedTotal>> {
+  const { rows, filters, sortBy, sortOrder } = useCatalogQuerySearch();
+  const { authenticating, authenticated } = useAuthentication();
+  const settledRows = useDebouncedValue<CatalogSearchRow[] | null>(
+    rows,
+    delayMs,
+    undefined,
+    null,
+  );
+
+  const row = rows.find((r) => r.id === rowId);
+  const countable =
+    isCatalogSearchHelpEnabled() &&
+    enabled &&
+    !authenticating &&
+    authenticated &&
+    (delayMs === 0 || settledRows === rows) &&
+    row !== undefined &&
+    row.value.trim().length >= MIN_QUERY_LENGTH &&
+    !rows.some(isPartialRow) &&
+    !hasUnclosedQuote(row.value) &&
+    buildCatalogQuery([row]) !== "";
+
+  const paramsFor = (field: CatalogSearchField): LibraryQueryParams => ({
+    ...toLibraryQueryParams(
+      rows.map((r) => (r.id === rowId ? { ...r, field } : r)),
+      filters,
+      0,
+      sortBy,
+      sortOrder,
+    ),
+    limit: 1,
+  });
+  const skips = (field: CatalogSearchField) =>
+    !countable || !fields.includes(field);
+
+  // One query hook per field, always all four, to keep the hook order fixed.
+  const counts = {
+    artist: useScopedTotal(paramsFor("artist"), skips("artist")),
+    album: useScopedTotal(paramsFor("album"), skips("album")),
+    label: useScopedTotal(paramsFor("label"), skips("label")),
+    track: useScopedTotal(
+      paramsFor("track"),
+      skips("track") || !isCatalogTrackSearchUiEnabled(),
+    ),
+  };
+
+  return Object.fromEntries(
+    Object.entries(counts).filter(([, count]) => count !== undefined),
+  );
 }
 
 const MISSING_RELEASES_QUERY_ARG: LibraryQueryParams = {
