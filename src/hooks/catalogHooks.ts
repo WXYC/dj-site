@@ -449,10 +449,11 @@ function useScopedTotal(
  * A field has an entry only while its count is asked for. None is asked for
  * with the search help flag off, while `enabled` is false or the DJ is signed
  * out, or while the row has no term to count: under two characters, an unclosed
- * quote, or only operators, prefixes or bare symbols, which would count the
- * rest of the search. A one-character row elsewhere also holds every count
- * back, as it does the search itself. `all` is never counted (its total is the
- * main search's own), and `track` only while the track search UI is on.
+ * quote, or only operators or prefixes, which would count the rest of the
+ * search. A one-character row elsewhere also holds every count back, as it does
+ * the search itself. `all` is never counted (its total is the main search's
+ * own). `track` is counted only while the track search UI is on, and not for a
+ * row of bare symbols, which the backend ignores in songs.
  *
  * `delayMs` waits for that long with no change to the rows, on mount too.
  */
@@ -486,8 +487,7 @@ export function useCatalogScopedTotals({
     (delayMs === 0 || settledRows === rows) &&
     row !== undefined &&
     row.value.trim().length >= MIN_QUERY_LENGTH &&
-    !rows.some(isPartialRow) &&
-    hasSearchableTerm(row, rowIndex > 0 && row.operator === "NOT");
+    !rows.some(isPartialRow);
 
   const paramsFor = (field: CatalogSearchField) =>
     toLibraryQueryParams(
@@ -498,7 +498,9 @@ export function useCatalogScopedTotals({
       sortOrder,
     );
   const skips = (field: CatalogSearchField) =>
-    !countable || !fields.includes(field);
+    !countable ||
+    !fields.includes(field) ||
+    !hasSearchableTerm({ ...row, field }, rowIndex > 0 && row.operator === "NOT");
 
   // One query hook per field, always all four, to keep the hook order fixed.
   const counts = {
