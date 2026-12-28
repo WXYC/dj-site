@@ -327,17 +327,17 @@ export function useCatalogQuerySearch() {
 }
 
 /**
- * The search rows as they stood when `data` answered them. RTK keeps the last
- * answer while the next search is pending, skipped or failed, so the rows now
- * in the form are not always the ones that produced what is on screen.
+ * The search rows as they stood when `data` answered them, so the rows now in
+ * the form are not always the ones that produced what is on screen.
+ * `answersRows` says that `data` answers `rows` as they now are.
  */
 function useAnsweredRows<T>(
   rows: CatalogSearchRow[],
-  data: T | undefined,
-  currentData: T | undefined,
+  data: T,
+  answersRows: boolean,
 ) {
   const [answer, setAnswer] = useState<{ data: T; rows: CatalogSearchRow[] }>();
-  if (data !== undefined && data === currentData && (answer?.data !== data || answer.rows !== rows)) {
+  if (answersRows && (answer?.data !== data || answer.rows !== rows)) {
     setAnswer({ data, rows });
     return rows;
   }
@@ -375,7 +375,9 @@ export function useCatalogQueryResults() {
     skip: !queryEnabled,
   });
 
-  const answeredRows = useAnsweredRows(rows, data, currentData);
+  // RTK keeps the last search's `data` while another loads, is skipped or fails.
+  const dataAnswersSearch = data !== undefined && data === currentData;
+  const answeredRows = useAnsweredRows(rows, data, dataAnswersSearch);
 
   const rotationFilterBins = useMemo(
     () => catalogTagsToRotationBins(filters.tags),
@@ -422,11 +424,9 @@ export function useCatalogQueryResults() {
     ? rtkHasNextPage && (results.length > 0 || isFetching)
     : rtkHasNextPage;
 
-  // `data` keeps the last search's rows while another loads, is skipped or
-  // fails. A rotation filter that has matched nothing is still reading pages.
+  // A rotation filter that has matched nothing is still reading pages.
   const isAnswered =
-    data !== undefined &&
-    data === currentData &&
+    dataAnswersSearch &&
     !(hasRotationClientFilter && rtkHasNextPage && results.length === 0);
 
   return {
