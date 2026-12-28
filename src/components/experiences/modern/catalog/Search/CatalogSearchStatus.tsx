@@ -3,19 +3,21 @@
 import { isCatalogSearchHelpEnabled } from "@/lib/features/catalog/flags";
 import {
   readCatalogSearch,
-  readingText,
   unusedRowsSentence,
   type CatalogSearchReading,
+  type ReadingPart,
 } from "@/lib/features/catalog/searchReading";
 import StatusRegion from "@/src/components/experiences/modern/StatusRegion";
 import { useCatalogQueryResults, useCatalogQuerySearch } from "@/src/hooks/catalogHooks";
 import { useDebouncedValue } from "@/src/hooks/useDebouncedValue";
 import { tabularNumsSx } from "@/src/utilities/modern/recordTableSx";
 import { Box, Typography } from "@mui/joy";
-import { useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 /** Longer than the pause between keystrokes, so that typing is not read out. */
 const ANNOUNCE_REST_MS = 1000;
+/** How long the hidden region keeps a message, so that browse mode does not go on meeting it beside the line. */
+const ANNOUNCE_CLEAR_MS = 5000;
 
 const formatted = (value: number) => value.toLocaleString("en-US");
 
@@ -39,45 +41,34 @@ function countText(total: number, shown: number, isTotalPartial: boolean): strin
   return total > shown ? STATUS_COPY.shown(records, shown) : records;
 }
 
-/** The sentence, typed words emphasised, then any rows left out. */
-function readingLine({ lead, parts, unusedRows }: CatalogSearchReading): ReactNode {
+/** The sentence, typed words marked, then any rows left out. */
+function sentenceParts({ lead, parts, unusedRows }: CatalogSearchReading): ReadingPart[] {
   const unused = unusedRowsSentence(unusedRows);
   if (parts.length === 0) {
-    return unused;
+    return [{ text: unused }];
   }
-  return (
-    <>
-      {`${lead} `}
-      {parts.map((part, index) =>
-        part.strong ? (
-          <Typography key={index} component="strong" textColor="text.primary" fontWeight="md">
-            {part.text}
-          </Typography>
-        ) : (
-          part.text
-        ),
-      )}
-      {unused && `. ${unused}`}
-    </>
-  );
-}
-
-/** The line as a screen reader is to hear it: the sentence, then the count. */
-function spokenLine(sentence: string, count: string): string {
-  return sentence && count ? `${sentence.replace(/\.$/, "")}. ${count}` : sentence || count;
+  return [{ text: `${lead} ` }, ...parts, { text: unused && `. ${unused}` }];
 }
 
 type Line = {
-  left: ReactNode;
+  /** The one source of the sentence: the line renders it and the announcement joins it. */
+  left: ReadingPart[];
   right: string;
-  /** What to announce; unset to leave the announcement as it is. */
-  spoken?: string;
+  /** Set on a line that is shown but never announced. */
+  isUnspoken?: true;
   /** How many rows an answered search has on screen; unset on any other line. */
   shown?: number;
 };
 
-const EMPTY_LINE: Line = { left: null, right: "", spoken: "" };
-const SEARCHING_LINE: Line = { left: null, right: STATUS_COPY.searching, spoken: STATUS_COPY.searching };
+/** The line as a screen reader is to hear it: the sentence, then the count. */
+function spokenLine({ left, right }: Line): string {
+  const sentence = left.map((part) => part.text).join("");
+  return sentence && right ? `${sentence.replace(/\.$/, "")}. ${right}` : sentence || right;
+}
+
+const EMPTY_LINE: Line = { left: [], right: "" };
+const SEARCHING_LINE: Line = { left: [], right: STATUS_COPY.searching };
+const PARTIAL_ROW_LINE: Line = { left: [{ text: STATUS_COPY.partialRow }], right: "", isUnspoken: true };
 
 /**
  * What the line says now. While a search is in flight the last answered line
@@ -96,18 +87,13 @@ function useStatusLine(): Line {
       return EMPTY_LINE;
     }
     if (hasPartialRow) {
-      return { left: STATUS_COPY.partialRow, right: "" };
+      return PARTIAL_ROW_LINE;
     }
-    const left = readingLine(reading);
-    const sentence = [readingText(reading), unusedRowsSentence(reading.unusedRows)].filter(Boolean).join(". ");
+    const left = sentenceParts(reading);
     if (!hasActiveQuery || isError) {
-      return { left, right: "", spoken: sentence };
+      return { left, right: "" };
     }
-    if (!isAnswered) {
-      return null;
-    }
-    const right = countText(total, shown, isTotalPartial);
-    return { left, right, spoken: spokenLine(sentence, right), shown };
+    return isAnswered ? { left, right: countText(total, shown, isTotalPartial), shown } : null;
   }, [rows, hasActiveQuery, hasPartialRow, isError, isAnswered, total, shown, isTotalPartial]);
 
   const [last, setLast] = useState(settled);
@@ -119,21 +105,33 @@ function useStatusLine(): Line {
 }
 
 /**
- * The line's text once it has rested. A line with nothing to say leaves the last
- * message in place, so returning to the same text is not read out again.
+ * The hidden region's message: the line's text once it has rested, for a while.
+ * The last text said is remembered past that, so that a line which comes back
+ * unchanged is not read out again. An unset `spoken` empties the region at once.
  */
 function useAnnouncement(spoken: string | undefined): string {
   const rested = useDebouncedValue(spoken, ANNOUNCE_REST_MS);
-  const [message, setMessage] = useState("");
-  if (rested !== undefined && rested !== message) {
-    setMessage(rested);
+  const [said, setSaid] = useState({ text: "", isInRegion: false });
+  if (rested !== undefined && rested !== said.text) {
+    setSaid({ text: rested, isInRegion: true });
+  } else if (spoken === undefined && said.isInRegion) {
+    setSaid({ text: said.text, isInRegion: false });
   }
-  return message;
+
+  useEffect(() => {
+    if (!said.isInRegion) {
+      return;
+    }
+    const timer = setTimeout(() => setSaid({ text: said.text, isInRegion: false }), ANNOUNCE_CLEAR_MS);
+    return () => clearTimeout(timer);
+  }, [said]);
+
+  return said.isInRegion ? said.text : "";
 }
 
 function StatusLine() {
-  const { left, right, spoken } = useStatusLine();
-  const message = useAnnouncement(spoken);
+  const line = useStatusLine();
+  const message = useAnnouncement(line.isUnspoken ? undefined : spokenLine(line));
 
   return (
     <Box
@@ -154,7 +152,15 @@ function StatusLine() {
         textColor="text.secondary"
         sx={{ minWidth: 0, overflowWrap: "anywhere" }}
       >
-        {left}
+        {line.left.map((part, index) =>
+          part.strong ? (
+            <Typography key={index} component="strong" textColor="text.primary" fontWeight="md">
+              {part.text}
+            </Typography>
+          ) : (
+            part.text
+          ),
+        )}
       </Typography>
       <Typography
         component="div"
@@ -162,7 +168,7 @@ function StatusLine() {
         textColor="text.tertiary"
         sx={{ ...tabularNumsSx, whiteSpace: "nowrap", ml: "auto" }}
       >
-        {right}
+        {line.right}
       </Typography>
       <StatusRegion message={message} />
     </Box>
@@ -173,7 +179,7 @@ function StatusLine() {
  * The status line under the desktop catalog search box: it reads the search back
  * on the left and counts its records on the right. The visible text follows the
  * rows at once and is not live; a hidden polite region announces it once it has
- * rested. Hidden below `sm`, as the search box is.
+ * rested, and is emptied afterwards. Hidden below `sm`, as the search box is.
  */
 export default function CatalogSearchStatus() {
   if (!isCatalogSearchHelpEnabled()) {
