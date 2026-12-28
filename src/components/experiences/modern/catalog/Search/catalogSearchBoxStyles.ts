@@ -103,6 +103,8 @@ export function catalogSearchRowsAnimatedSx(rowCount: number) {
     boxSizing: "border-box",
     paddingBlock: multiRow ? "0.375rem" : "0.25rem",
     transition: CATALOG_SEARCH_ROWS_TRANSITION,
+    // A message under a row wraps to any number of lines, which the fixed height would clip.
+    "&:has([data-row-message])": { height: "auto" },
   };
 }
 
@@ -237,6 +239,22 @@ export const catalogSearchRowSx = {
   minWidth: 0,
   minHeight: 0,
   transition: CATALOG_SEARCH_ROW_GRID_TRANSITION,
+} as const;
+
+export const catalogSearchRowUnclosedQuoteSx = {
+  bgcolor: "primary.softBg",
+  borderRadius: "sm",
+  "& input": {
+    textDecoration: "underline wavy",
+    textDecorationColor: "var(--wxyc-palette-primary-500)",
+  },
+} as const;
+
+export const catalogSearchRowMessageSx = {
+  display: "block",
+  px: 0.75,
+  color: "text.secondary",
+  fontSize: "var(--wxyc-fontSize-xs)",
 } as const;
 
 /** Fade-in for rows revealed as the query block height expands. */
