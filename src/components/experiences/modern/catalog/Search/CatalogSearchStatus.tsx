@@ -10,6 +10,7 @@ import {
 import StatusRegion from "@/src/components/experiences/modern/StatusRegion";
 import { useCatalogQueryResults, useCatalogQuerySearch } from "@/src/hooks/catalogHooks";
 import { useDebouncedValue } from "@/src/hooks/useDebouncedValue";
+import { useMediaQuery } from "@/src/hooks/useMediaQuery";
 import { tabularNumsSx } from "@/src/utilities/modern/recordTableSx";
 import { Box, Typography } from "@mui/joy";
 import { useEffect, useMemo, useState } from "react";
@@ -32,7 +33,7 @@ const STATUS_COPY = {
   shown: (records: string, shown: number) => `${records}, ${formatted(shown)} shown`,
 };
 
-function countText(total: number, shown: number, isTotalPartial: boolean): string {
+export function countText(total: number, shown: number, isTotalPartial: boolean): string {
   if (isTotalPartial) {
     return STATUS_COPY.soFar(STATUS_COPY.records(total));
   }
@@ -41,6 +42,28 @@ function countText(total: number, shown: number, isTotalPartial: boolean): strin
   }
   const records = STATUS_COPY.records(total);
   return total > shown ? STATUS_COPY.shown(records, shown) : records;
+}
+
+export { STATUS_COPY };
+
+const PHONE_QUERY = "(max-width: 599.95px)";
+
+/** Whether the search help takes its phone form; nothing is listened to with the flag off. */
+export function useIsPhoneSearchHelp(): boolean {
+  return useMediaQuery(isCatalogSearchHelpEnabled() ? PHONE_QUERY : null);
+}
+
+/** A reading's parts, the typed words marked. */
+export function ReadingParts({ parts }: { parts: ReadingPart[] }) {
+  return parts.map((part, index) =>
+    part.strong ? (
+      <Typography key={index} component="strong" textColor="text.primary" fontWeight="md">
+        {part.text}
+      </Typography>
+    ) : (
+      part.text
+    ),
+  );
 }
 
 /** The sentence, typed words marked, then any rows left out. */
@@ -111,7 +134,7 @@ function useStatusLine(): Line {
  * The last text said is remembered past that, so that a line which comes back
  * unchanged is not read out again. An unset `spoken` empties the region at once.
  */
-function useAnnouncement(spoken: string | undefined): string {
+export function useAnnouncement(spoken: string | undefined): string {
   const rested = useDebouncedValue(spoken, ANNOUNCE_REST_MS);
   const [said, setSaid] = useState({ text: "", isInRegion: false });
   if (rested !== undefined && rested !== said.text) {
@@ -154,15 +177,7 @@ function StatusLine() {
         textColor="text.secondary"
         sx={{ minWidth: 0, overflowWrap: "anywhere" }}
       >
-        {line.left.map((part, index) =>
-          part.strong ? (
-            <Typography key={index} component="strong" textColor="text.primary" fontWeight="md">
-              {part.text}
-            </Typography>
-          ) : (
-            part.text
-          ),
-        )}
+        <ReadingParts parts={line.left} />
       </Typography>
       <Typography
         component="div"
@@ -181,10 +196,12 @@ function StatusLine() {
  * The status line under the desktop catalog search box: it reads the search back
  * on the left and counts its records on the right. The visible text follows the
  * rows at once and is not live; a hidden polite region announces it once it has
- * rested, and is emptied afterwards. Hidden below `sm`, as the search box is.
+ * rested, and is emptied afterwards. Below `sm` the phone search says the same,
+ * so this is not mounted there: only one of the two may announce.
  */
 export default function CatalogSearchStatus() {
-  if (!isCatalogSearchHelpEnabled()) {
+  const isPhone = useIsPhoneSearchHelp();
+  if (!isCatalogSearchHelpEnabled() || isPhone) {
     return null;
   }
 

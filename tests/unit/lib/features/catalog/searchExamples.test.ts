@@ -37,4 +37,13 @@ describe("catalogSearchExamples", () => {
 
     expect(catalogSearchExamples()).toEqual(expected);
   });
+
+  it.each([
+    ["on", "true", ["la paradoja", '"cat power"', "stereolab NOT peng", "label:matador"]],
+    ["off", "", ['"cat power"', "stereolab NOT peng", "label:matador"]],
+  ])("offers a phone fewer of them with track search %s", (_name, flag, expected) => {
+    vi.stubEnv(TRACK_FLAG_KEY, flag);
+
+    expect(catalogSearchExamples({ phone: true }).map((example) => example.text)).toEqual(expected);
+  });
 });

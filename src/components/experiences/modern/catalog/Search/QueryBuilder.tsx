@@ -15,6 +15,7 @@ import {
   Sheet,
   Typography,
 } from "@mui/joy";
+import type { ReactNode } from "react";
 import CatalogSearchHelp, { CatalogSearchHelpButton, useCatalogSearchHelp } from "./CatalogSearchHelp";
 import FieldPrefixNotice, { useFieldPrefixMove } from "./FieldPrefixNotice";
 import { Filters } from "./Filters";
@@ -290,9 +291,11 @@ function CatalogSearchRowSegment({
 
 export type QueryBuilderProps = {
   color?: ColorPaletteProp;
+  /** Drawn under the rows, and handed the pick that fills them with an example. */
+  below?: (pickExample: (text: string) => void) => ReactNode;
 };
 
-export default function QueryBuilder({ color = "primary" }: QueryBuilderProps) {
+export default function QueryBuilder({ color = "primary", below }: QueryBuilderProps) {
   const { rows, addRow, removeRow, updateRow } = useCatalogQuerySearch();
 
   const prefixMove = useFieldPrefixMove(rows, updateRow);
@@ -357,6 +360,7 @@ export default function QueryBuilder({ color = "primary" }: QueryBuilderProps) {
         </Sheet>
       </CatalogSearchHelp>
       <FieldPrefixNotice move={prefixMove} />
+      {below?.(pickExample)}
     </Box>
   );
 }

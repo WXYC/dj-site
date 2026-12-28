@@ -1,0 +1,376 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { act, screen, waitFor, within } from "@testing-library/react";
+import { http, HttpResponse } from "msw";
+import { Authorization } from "@/lib/features/admin/types";
+import { catalogSlice } from "@/lib/features/catalog/frontend";
+import type { CatalogSearchRow } from "@/lib/features/catalog/types";
+import { makeStore, type AppStore } from "@/lib/store";
+import CatalogSearchStatus from "@/src/components/experiences/modern/catalog/Search/CatalogSearchStatus";
+import MobileSearchBar from "@/src/components/experiences/modern/catalog/Search/MobileSearchBar";
+import QueryBuilder from "@/src/components/experiences/modern/catalog/Search/QueryBuilder";
+import { buildCatalogQuery, useCatalogQueryResults } from "@/src/hooks/catalogHooks";
+import {
+  createTestAlbumSearchResult,
+  holdResponse,
+  renderedFrame,
+  renderWithProviders,
+  server,
+  TEST_BACKEND_URL,
+} from "@/tests/helpers";
+
+const mockAuth = vi.hoisted(() => ({ id: "dj-me", authority: 1 as number }));
+vi.mock("@/src/hooks/authenticationHooks", async () => {
+  const { createAuthenticationHookMock } = await import("@/tests/helpers/auth-hook-mock");
+  return createAuthenticationHookMock(mockAuth);
+});
+
+vi.mock("@/lib/features/catalog/api", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/features/catalog/api")>();
+  return {
+    ...actual,
+    useGetGenresQuery: vi.fn(() => ({ data: [], isLoading: false })),
+    useGetFormatsQuery: vi.fn(() => ({ data: [], isLoading: false })),
+  };
+});
+
+const FLAG_KEY = "NEXT_PUBLIC_CATALOG_SEARCH_HELP_ENABLED";
+const TRACK_FLAG_KEY = "NEXT_PUBLIC_CATALOG_TRACK_SEARCH_UI_ENABLED";
+const QUERY_URL = `${TEST_BACKEND_URL}/library/query`;
+const PHONE_QUERY = "(max-width: 599.95px)";
+const WIDE_QUERY = "(min-width: 600px)";
+const PILLS = ["la paradoja", '"cat power"', "stereolab NOT peng", "label:matador"];
+
+/** Answers the width queries for a phone or a wider screen, and records which are listened to. */
+function stubScreen(width: "phone" | "wide") {
+  const listened: string[] = [];
+  const matching = width === "phone" ? PHONE_QUERY : WIDE_QUERY;
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    matches: query === matching,
+    media: query,
+    addListener: () => listened.push(query),
+    removeListener: () => {},
+    addEventListener: () => listened.push(query),
+    removeEventListener: () => {},
+  }));
+  return listened;
+}
+
+const answer = (total: number, rows = total) =>
+  HttpResponse.json({
+    results: Array.from({ length: rows }, (_, index) => createTestAlbumSearchResult({ id: index + 1 })),
+    total,
+    page: 0,
+    totalPages: 1,
+  });
+
+function serve(total = 14, rows = total) {
+  const requests: URLSearchParams[] = [];
+  server.use(
+    http.get(QUERY_URL, ({ request }) => {
+      requests.push(new URL(request.url).searchParams);
+      return answer(total, rows);
+    }),
+  );
+  return requests;
+}
+
+/** One entry per row; the first is the primary row. */
+function type(store: AppStore, ...rows: Partial<CatalogSearchRow>[]) {
+  act(() => {
+    rows.forEach((updates, index) => {
+      if (!store.getState().catalog.rows[index]) {
+        store.dispatch(catalogSlice.actions.addRow());
+      }
+      const { id } = store.getState().catalog.rows[index];
+      store.dispatch(catalogSlice.actions.updateRow({ id, updates: { field: "all", ...updates } }));
+    });
+  });
+}
+
+/** The results list's own use of the search, which is what sends it. */
+function ResultsSubscriber() {
+  useCatalogQueryResults();
+  return null;
+}
+
+const TWO_ARTIST_WORDS: Partial<CatalogSearchRow> = { value: "juana molina", field: "artist" };
+const TWO_ARTIST_READING = "juana and molina in the artist";
+
+function renderPhone(...rows: Partial<CatalogSearchRow>[]) {
+  const store = makeStore();
+  if (rows.length > 0) {
+    type(store, ...rows);
+  }
+  return renderWithProviders(
+    <>
+      <MobileSearchBar color="primary" />
+      <CatalogSearchStatus />
+      <ResultsSubscriber />
+    </>,
+    { store },
+  );
+}
+
+async function openSheet(rendered: ReturnType<typeof renderPhone>) {
+  await rendered.user.click(document.querySelector<HTMLElement>(".SearchAndFilters-mobile button")!);
+  return screen.getByRole("dialog");
+}
+
+const trigger = () => document.querySelector<HTMLElement>(".SearchAndFilters-mobile button")!;
+const countLine = () => screen.queryByTestId("catalog-search-phone-count");
+const sentence = () => screen.queryByTestId("catalog-search-sheet-sentence");
+const pills = () => screen.queryByRole("group", { name: "Things to try" });
+const pill = (name: string) => within(pills()!).getByRole("button", { name });
+const marked = (element: HTMLElement) => [...element.querySelectorAll("strong")].map((part) => part.textContent);
+/** What the polite regions on screen hold. */
+const announced = () =>
+  screen
+    .queryAllByRole("status")
+    .map((region) => region.textContent)
+    .filter(Boolean);
+const rowsOf = (store: AppStore) => catalogSlice.selectors.getRows(store.getState());
+
+beforeEach(() => {
+  mockAuth.authority = Authorization.DJ;
+  vi.stubEnv(TRACK_FLAG_KEY, "true");
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+});
+
+describe("the phone search with search help on", () => {
+  beforeEach(() => {
+    vi.stubEnv(FLAG_KEY, "true");
+    stubScreen("phone");
+  });
+
+  it.each([
+    ["some records", 14, 14, "14 records"],
+    ["one record", 1, 1, "1 record"],
+    ["more records than are shown", 82, 50, "82 records, 50 shown"],
+    ["none", 0, 0, "No records"],
+  ])("reads the search back on the button and counts %s under it", async (_name, total, rows, count) => {
+    serve(total, rows);
+    renderPhone(TWO_ARTIST_WORDS);
+
+    await waitFor(() => expect(countLine()).toHaveTextContent(count));
+    expect(countLine()!.textContent).toBe(count);
+    expect(trigger()).toHaveTextContent(TWO_ARTIST_READING);
+    expect(trigger()).toHaveAccessibleName(`${TWO_ARTIST_READING}. ${count}`);
+    expect(marked(trigger())).toEqual(["juana", "molina"]);
+    expect(trigger()).not.toContainElement(countLine());
+  });
+
+  it("says it is searching until the search is answered", async () => {
+    const held = holdResponse("get", QUERY_URL, () => answer(14));
+    renderPhone(TWO_ARTIST_WORDS);
+
+    await waitFor(() => expect(countLine()).toHaveTextContent("Searching…"));
+    held.release();
+
+    await waitFor(() => expect(countLine()).toHaveTextContent("14 records"));
+  });
+
+  it.each<[string, Partial<CatalogSearchRow>[], string]>([
+    ["a row is too short", [{ value: "j" }], "Type at least 2 characters to search."],
+    ["a second row is left out", [TWO_ARTIST_WORDS, { value: '"peng' }], "14 records. The second row is not being used."],
+    ["the only row is left out", [{ value: '"peng' }], "The first row is not being used."],
+  ])("says so under the button when %s", async (_name, rows, line) => {
+    serve();
+    renderPhone(...rows);
+
+    await waitFor(() => expect(countLine()?.textContent).toBe(line));
+  });
+
+  it("counts nothing for a search that failed, and keeps the line's place", async () => {
+    server.use(http.get(QUERY_URL, () => new HttpResponse(null, { status: 500 })));
+    renderPhone(TWO_ARTIST_WORDS);
+
+    await waitFor(() => expect(countLine()?.textContent).toBe(""));
+    expect(trigger()).toHaveAccessibleName(TWO_ARTIST_READING);
+  });
+
+  it.each([
+    ["Search the catalog", []],
+    ["Filters active", ["Rock"]],
+  ])("keeps the label %j and adds no count line with no text", async (label, genres) => {
+    serve();
+    const { store } = renderPhone();
+    act(() => {
+      store.dispatch(catalogSlice.actions.setFilter({ genres }));
+    });
+    await renderedFrame();
+
+    expect(trigger()).toHaveAccessibleName(label);
+    expect(trigger()).not.toHaveAttribute("aria-label");
+    expect(countLine()).not.toBeInTheDocument();
+  });
+
+  it("keeps the button and its count line out of the live regions", async () => {
+    serve();
+    renderPhone(TWO_ARTIST_WORDS);
+    await waitFor(() => expect(countLine()).toHaveTextContent("14 records"));
+
+    for (const element of [trigger(), countLine()!]) {
+      expect(element.closest("[aria-live], [role='status'], [role='alert']")).toBeNull();
+      expect(element.querySelector("[aria-live], [role='status'], [role='alert']")).toBeNull();
+    }
+    expect(announced()).toEqual([]);
+    expect(screen.queryByTestId("catalog-search-status")).not.toBeInTheDocument();
+  });
+
+  it.each([
+    [14, "14 found."],
+    [1, "1 found."],
+    [1200, "1,200 found."],
+    [0, "None found."],
+  ])("reads the search back in the sheet with a count of %i", async (total, found) => {
+    serve(total, Math.min(total, 50));
+    const rendered = renderPhone(TWO_ARTIST_WORDS);
+    await openSheet(rendered);
+
+    await waitFor(() =>
+      expect(sentence()?.textContent).toBe(`Records with ${TWO_ARTIST_READING}. ${found}`),
+    );
+    expect(marked(sentence()!)).toEqual(["juana", "molina"]);
+  });
+
+  it("announces the sheet's sentence once, and only with its count", async () => {
+    const held = holdResponse("get", QUERY_URL, () => answer(14));
+    const rendered = renderPhone();
+    await openSheet(rendered);
+    type(rendered.store, TWO_ARTIST_WORDS);
+
+    expect(sentence()?.textContent).toBe(`Records with ${TWO_ARTIST_READING}`);
+    expect(sentence()!.closest("[aria-live], [role='status']")).toBeNull();
+    await act(() => new Promise((resolve) => setTimeout(resolve, 1200)));
+    expect(announced()).toEqual([]);
+
+    held.release();
+
+    await waitFor(() => expect(announced()).toEqual([`Records with ${TWO_ARTIST_READING}. 14 found.`]));
+    expect(screen.getAllByRole("status").every((region) => screen.getByRole("dialog").contains(region))).toBe(true);
+  });
+
+  it("has no sentence in the sheet with no text", async () => {
+    const rendered = renderPhone();
+    await openSheet(rendered);
+
+    expect(sentence()?.textContent).toBe("");
+  });
+
+  it.each([
+    ["on", "true", PILLS],
+    ["off", "", PILLS.slice(1)],
+  ])("offers its examples under the rows with track search %s", async (_name, flag, expected) => {
+    vi.stubEnv(TRACK_FLAG_KEY, flag);
+    const rendered = renderPhone();
+    const sheet = await openSheet(rendered);
+
+    const buttons = within(pills()!).getAllByRole("button");
+    expect(buttons.map((button) => button.textContent)).toEqual(expected);
+    for (const button of buttons) {
+      expect(button).toHaveStyle({ minHeight: "44px" });
+    }
+    const done = within(sheet).getByRole("button", { name: "Done" });
+    const follows = (first: Node, second: Node) =>
+      Boolean(first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(follows(screen.getByTestId("catalog-search-box"), sentence()!)).toBe(true);
+    expect(follows(sentence()!, pills()!)).toBe(true);
+    expect(follows(pills()!, done)).toBe(true);
+  });
+
+  it("runs a tapped example once and leaves the sheet open", async () => {
+    const requests = serve(1);
+    const rendered = renderPhone();
+    await openSheet(rendered);
+
+    await rendered.user.click(pill("label:matador"));
+
+    expect(rowsOf(rendered.store)).toMatchObject([{ value: "matador", field: "label" }]);
+    expect(screen.getByTestId("catalog-search-field")).toHaveTextContent("Labels");
+    await waitFor(() => expect(sentence()?.textContent).toBe("Records with matador in the label. 1 found."));
+    expect(requests.map((params) => params.get("q"))).toEqual(["label:matador"]);
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    expect(screen.getByTestId("catalog-search-input")).not.toHaveFocus();
+  });
+
+  it.each(PILLS)("fills the builder from %s exactly as the desktop panel does", async (text) => {
+    const dirty: Partial<CatalogSearchRow>[] = [TWO_ARTIST_WORDS, { value: "doga", field: "album", operator: "OR" }];
+    const phone = renderPhone(...dirty);
+    await openSheet(phone);
+    await phone.user.click(pill(text));
+    const phoneRows = rowsOf(phone.store);
+    phone.unmount();
+
+    stubScreen("wide");
+    const store = makeStore();
+    type(store, ...dirty);
+    const desktop = renderWithProviders(<QueryBuilder />, { store });
+    await desktop.user.click(screen.getByRole("button", { name: "Things to try" }));
+    await desktop.user.click(
+      screen.getAllByRole("option").find((option) => option.querySelector("[data-example]")?.textContent === text)!,
+    );
+
+    expect(phoneRows).toEqual(rowsOf(store));
+    expect(buildCatalogQuery(phoneRows)).toBe(text);
+  });
+});
+
+describe.each([
+  ["with search help off on a phone", "", "phone" as const],
+  ["with search help on at 600px and wider", "true", "wide" as const],
+])("the phone search %s", (_name, flag, width) => {
+  beforeEach(() => {
+    vi.stubEnv(FLAG_KEY, flag);
+  });
+
+  it("shows the raw query, sends no search of its own and adds nothing to the sheet", async () => {
+    stubScreen(width);
+    const requests = serve();
+    const store = makeStore();
+    type(store, TWO_ARTIST_WORDS);
+    const { user } = renderWithProviders(<MobileSearchBar color="primary" />, { store });
+    await renderedFrame();
+
+    expect(trigger()).toHaveAccessibleName("artist:juana artist:molina");
+    expect(trigger()).not.toHaveAttribute("aria-label");
+    expect(countLine()).not.toBeInTheDocument();
+    expect(requests).toHaveLength(0);
+    await user.click(trigger());
+
+    expect(sentence()).not.toBeInTheDocument();
+    expect(pills()).not.toBeInTheDocument();
+    expect(announced()).toEqual([]);
+  });
+});
+
+it("sends no search from the open sheet with search help off", async () => {
+  vi.stubEnv(FLAG_KEY, "");
+  stubScreen("phone");
+  const requests = serve();
+  const store = makeStore();
+  type(store, TWO_ARTIST_WORDS);
+  const { user } = renderWithProviders(<MobileSearchBar color="primary" />, { store });
+
+  await user.click(trigger());
+  await renderedFrame();
+
+  expect(requests).toHaveLength(0);
+});
+
+describe("what the phone search listens to", () => {
+  it.each([
+    ["", false],
+    ["true", true],
+  ])("watches the screen's width only with the flag on (%j)", async (flag, watches) => {
+    vi.stubEnv(FLAG_KEY, flag);
+    const listened = stubScreen("wide");
+    renderWithProviders(<MobileSearchBar color="primary" />);
+    await renderedFrame();
+
+    expect(listened.includes(PHONE_QUERY)).toBe(watches);
+  });
+});
