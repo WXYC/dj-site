@@ -11,15 +11,14 @@ import {
   CATALOG_QUERY_MAX_LIMIT,
   CATALOG_QUERY_PAGE_LIMIT,
 } from "@/lib/features/catalog/constants";
-import { isCatalogSearchHelpEnabled } from "@/lib/features/catalog/flags";
 import { catalogSlice } from "@/lib/features/catalog/frontend";
 import {
   isCatalogSearchHelpEnabled,
   isCatalogTrackSearchUiEnabled,
 } from "@/lib/features/catalog/flags";
 import { isCompilationArtistName } from "@/lib/features/catalog/is-compilation-artist";
-import { hasUnclosedQuote } from "@/lib/features/catalog/searchReading";
 import {
+  hasSearchableTerm,
   hasUnclosedQuote,
   rowTokens,
 } from "@/lib/features/catalog/searchReading";
@@ -449,11 +448,11 @@ function useScopedTotal(
  *
  * A field has an entry only while its count is asked for. None is asked for
  * with the search help flag off, while `enabled` is false or the DJ is signed
- * out, or while the row holds nothing that would be searched: under two
- * characters, an unclosed quote, or text the query leaves out. A one-character
- * row elsewhere also holds every count back, as it does the search itself.
- * `all` is never counted (its total is the main search's own), and `track` only
- * while the track search UI is on.
+ * out, or while the row has no term to count: under two characters, an unclosed
+ * quote, or only operators, prefixes or bare symbols, which would count the
+ * rest of the search. A one-character row elsewhere also holds every count
+ * back, as it does the search itself. `all` is never counted (its total is the
+ * main search's own), and `track` only while the track search UI is on.
  *
  * `delayMs` waits for that long with no change to the rows, on mount too.
  */
@@ -477,7 +476,8 @@ export function useCatalogScopedTotals({
     null,
   );
 
-  const row = rows.find((r) => r.id === rowId);
+  const rowIndex = rows.findIndex((r) => r.id === rowId);
+  const row = rows[rowIndex];
   const countable =
     isCatalogSearchHelpEnabled() &&
     enabled &&
@@ -487,8 +487,7 @@ export function useCatalogScopedTotals({
     row !== undefined &&
     row.value.trim().length >= MIN_QUERY_LENGTH &&
     !rows.some(isPartialRow) &&
-    !hasUnclosedQuote(row.value) &&
-    buildCatalogQuery([row]) !== "";
+    hasSearchableTerm(row, rowIndex > 0 && row.operator === "NOT");
 
   const paramsFor = (field: CatalogSearchField) =>
     toLibraryQueryParams(
