@@ -57,12 +57,19 @@ export function useFieldPrefixMove(
       setMoved({ rowId: row.id, field: split.field, head, input });
       return split;
     },
-    /** The handlers an input needs beside `onChange`: Enter, and the end of an IME composition. */
+    /**
+     * What a row's input takes on beside `onChange`: Enter, the end of an IME
+     * composition, and a keyboard that leaves the text as typed, since a
+     * capitalised prefix is not one.
+     */
     inputProps(change: (next: string, typing?: { enter: boolean }) => void) {
       if (!enabled) {
         return {};
       }
       return {
+        autoCapitalize: "none",
+        autoCorrect: "off",
+        spellCheck: false,
         onKeyDown: (event: KeyboardEvent<HTMLInputElement>) => {
           // Safari ends the composition before this key, leaving only the key code to tell.
           if (event.key === "Enter" && !event.nativeEvent.isComposing && event.keyCode !== 229) {

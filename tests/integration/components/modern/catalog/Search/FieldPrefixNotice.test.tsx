@@ -157,6 +157,9 @@ describe("a field prefix typed at the start of a row", () => {
       "artist: ",
       "artist:stereolab label:duophonic ",
       "artist:juana molina ",
+      // A row holding one character is not searched, so the prefix stays.
+      "artist:x ",
+      'artist:"x"',
     ])("leaves %j as typed", async (typed) => {
       const { user } = renderWithProviders(<QueryBuilder />);
 
@@ -183,6 +186,14 @@ describe("a field prefix typed at the start of a row", () => {
       await user.type(input(), "track:paradoja {Enter}");
 
       expectAsTyped("track:paradoja ");
+    });
+
+    it("keeps a phone keyboard from capitalising or correcting what is typed", () => {
+      renderWithProviders(<QueryBuilder />);
+
+      expect(input()).toHaveAttribute("autocapitalize", "none");
+      expect(input()).toHaveAttribute("autocorrect", "off");
+      expect(input()).toHaveAttribute("spellcheck", "false");
     });
 
     it("waits for an IME composition to end", () => {
@@ -335,6 +346,13 @@ describe("a field prefix typed at the start of a row", () => {
   describe.each(["", "false"])("with the search help flag %j", (flag) => {
     beforeEach(() => {
       vi.stubEnv(FLAG_KEY, flag);
+    });
+
+    it("gives the input no attribute it did not have before", () => {
+      renderWithProviders(<QueryBuilder />);
+
+      const names = [...input().attributes].map((attribute) => attribute.name.toLowerCase());
+      expect(names.sort()).toEqual(["autocomplete", "data-testid", "placeholder", "type", "value"]);
     });
 
     it.each([
