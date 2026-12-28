@@ -119,7 +119,7 @@ describe("the tint of rows left on screen", () => {
     await waitFor(() => expect(marks(container)).toEqual(["Molina"]));
   });
 
-  it("keeps the answered search's terms when the next search fails", async () => {
+  it("leaves no earlier row, and so no tint, when the next search fails", async () => {
     const { container, type } = await searchJuana();
     const next = holdResponse("get", QUERY_URL, () => HttpResponse.json({ message: null }, { status: 500 }));
 
@@ -128,7 +128,9 @@ describe("the tint of rows left on screen", () => {
     await next.answered;
 
     expect(next.calls.count).toBe(1);
-    expect(marks(container)).toEqual(["Juana"]);
+    expect(screen.getByRole("alert")).toHaveTextContent("An error occurred while searching.");
+    expect(screen.queryByTitle("Segundo")).not.toBeInTheDocument();
+    expect(marks(container)).toEqual([]);
   });
 
   it("tints the rows of every page as more are loaded", async () => {

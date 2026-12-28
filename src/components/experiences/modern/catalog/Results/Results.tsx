@@ -20,6 +20,8 @@ import {
 import { useLiveStatus, useQueue } from "@/src/hooks/flowsheetHooks";
 import { useMediaQuery } from "@/src/hooks/useMediaQuery";
 import { ColorPaletteProp } from "@mui/joy";
+import { CatalogNoResultsAnnouncer } from "./CatalogNoResults";
+import catalogSearchOutcome from "./catalogSearchOutcome";
 import CatalogResult from "./Result";
 import CatalogMobileResult from "./MobileResult";
 import ResultsContainer from "./ResultsContainer";
@@ -65,7 +67,9 @@ export default function Results({
     fetchNextPage,
     isFetchingMore,
     answeredRows,
-  } = useCatalogQueryResults();
+    notice,
+    isNothingFound,
+  } = catalogSearchOutcome(useCatalogQueryResults());
   // The rows on screen are tinted with the search that found them, which is not always the one in the form.
   const terms = useMemo(
     () => (answeredRows && isCatalogSearchHelpEnabled() ? highlightTerms(answeredRows) : undefined),
@@ -132,10 +136,12 @@ export default function Results({
               />
             ))}
             {!loading && loadMoreButton}
+            {notice}
           </Box>
           <Box data-testid="catalog-loading-overlay" sx={loadingOverlaySx(loading)}>
             <CircularProgress color="primary" size="md" />
           </Box>
+          {isNothingFound && <CatalogNoResultsAnnouncer isStatusLineShown={false} />}
         </Box>
       </ResultsContainer>
     );
@@ -310,6 +316,14 @@ export default function Results({
                 </td>
               </tr>
             )}
+
+            {notice && (
+              <tr style={{ background: "transparent" }}>
+                <td colSpan={9} style={{ background: "transparent" }}>
+                  {notice}
+                </td>
+              </tr>
+            )}
           </tbody>
         </Table>
         <Box data-testid="catalog-loading-overlay" sx={loadingOverlaySx(loading)}>
@@ -318,6 +332,7 @@ export default function Results({
         {contextMenu && (
           <CatalogResultContextMenu menu={contextMenu} onClose={closeContextMenu} />
         )}
+        {isNothingFound && <CatalogNoResultsAnnouncer isStatusLineShown />}
       </Box>
     </ResultsContainer>
   );

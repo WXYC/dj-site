@@ -12,6 +12,7 @@ import {
 } from "./adminCreateArtistValidation";
 import { CATALOG_QUERY_MAX_LIMIT, CATALOG_QUERY_PAGE_LIMIT } from "./constants";
 import { convertToAlbumEntry } from "./conversions";
+import { isCatalogSearchHelpEnabled } from "./flags";
 import { patchCatalogSearchCaches } from "./patchSearchCaches";
 import { artistDeleteAnsweredWithoutWriting } from "./artistDeleteOutcome";
 import { bodyReason, serverMessage, unwrapEndpointErrorOrRaw } from "@/lib/rtk-endpoint-error";
@@ -236,6 +237,13 @@ export const catalogApi = createApi({
             limit: CATALOG_QUERY_PAGE_LIMIT,
           },
         };
+      },
+      // With search help on, an empty result is stated as fact, so a body that
+      // is not JSON has to fail rather than read as one. Read per request.
+      extraOptions: {
+        get surfaceNonJsonAsError() {
+          return isCatalogSearchHelpEnabled();
+        },
       },
       transformResponse: (
         response: LibraryQueryResponseJSON | null,
