@@ -392,6 +392,8 @@ describe("CatalogSearchStatus", () => {
     describe("announcements", () => {
       /** Longer than the rest the line waits for before it is announced. */
       const PAST_REST_MS = 1100;
+      /** Longer than the hidden region keeps a message it has announced. */
+      const PAST_CLEAR_MS = 5100;
 
       beforeEach(() => {
         vi.useFakeTimers({ shouldAdvanceTime: true });
@@ -408,22 +410,15 @@ describe("CatalogSearchStatus", () => {
       function announcements() {
         const said: string[] = [];
         const region = screen.getByRole("status");
-        const observer = new MutationObserver(() => said.push(region.textContent ?? ""));
+        const observer = new MutationObserver(() => {
+          // An emptied region is not read out.
+          if (region.textContent) {
+            said.push(region.textContent);
+          }
+        });
         observer.observe(region, { childList: true, characterData: true, subtree: true });
         onTestFinished(() => observer.disconnect());
         return said;
-      }
-
-      const answered = `${reads("stereolab")}. 9 records`;
-
-      async function announced() {
-        serve(() => answer({ total: 9 }));
-        const store = renderStatus();
-        type(store, { value: "stereolab" });
-        await expectLine(reads("stereolab"), "9 records");
-        await wait(PAST_REST_MS);
-        expect(spoken()).toBe(answered);
-        return store;
       }
 
       it("says the line only once it has rested", async () => {
@@ -442,35 +437,181 @@ describe("CatalogSearchStatus", () => {
         expect(said).toEqual([`${reads("stere")}. 9 records`]);
       });
 
-      it.each<[string, Partial<CatalogSearchRow>[], Answer, string]>([
-        [
-          "a row that is not being used",
-          [{ value: "stereolab", field: "artist" }, { value: '"peng', field: "album" }],
-          { total: 31 },
-          "Records with stereolab in the artist. The second row is not being used. 31 records",
-        ],
-        ["a count of none", [{ value: "stereolab" }], { total: 0 }, `${reads("stereolab")}. No records`],
-        ["only an unusable row", [{ value: '"peng' }], { total: 9 }, "The first row is not being used."],
-      ])("says %s", async (_name, rows, response, message) => {
+      /** The visible line as one sentence: the sentence slot, then the count. */
+      const heard = ([left, right]: [string, string]) =>
+        left && right ? `${left.replace(/\.$/, "")}. ${right}` : left || right;
+
+      /** Types `rows` against a backend that answers every search with `response`. */
+      function search(response: Answer, ...rows: Partial<CatalogSearchRow>[]) {
         serve(() => answer(response));
         const store = renderStatus();
-
         type(store, ...rows);
-        await waitFor(() => expect(line().join("")).not.toMatch(/^(Searching…)?$/));
+        return store;
+      }
+
+      /** A first search answered, and its line announced, before the case changes something. */
+      async function announced(response: Answer = { total: 9 }) {
+        const store = search(response, { value: "stereolab" });
+        await waitFor(() => expect(line()[1]).toMatch(/record/));
+        await wait(PAST_REST_MS);
+        expect(spoken()).toBe(heard(line()));
+        return store;
+      }
+
+      const HINT = "Type at least 2 characters to search.";
+      const UNUSED = "The first row is not being used.";
+
+      it.each<[string, () => unknown, [string, string]]>([
+        ["no text", () => renderStatus(), ["", ""]],
+        [
+          "no text with a filter",
+          () => {
+            serve(() => answer({ total: 9 }));
+            filter(renderStatus(), { genres: ["Rock"] });
+          },
+          ["", ""],
+        ],
+        [
+          "the first page loading",
+          () => {
+            holdResponse("get", QUERY_URL, () => answer({ total: 9 }));
+            type(renderStatus(), { value: "stereolab" });
+          },
+          ["", "Searching…"],
+        ],
+        [
+          "a later search loading",
+          async () => {
+            const store = await announced();
+            holdResponse("get", QUERY_URL, () => answer({ total: 1 }));
+            type(store, { value: "cat power" });
+          },
+          [reads("stereolab"), "9 records"],
+        ],
+        [
+          "the next page loading",
+          async () => {
+            await announced({ total: 82, rows: 50, totalPages: 2 });
+            holdResponse("get", QUERY_URL, () => answer({ total: 82, rows: 32, page: 1, totalPages: 2 }));
+            fireEvent.click(screen.getByTestId("shown"));
+          },
+          [reads("stereolab"), "82 records, 50 shown"],
+        ],
+        [
+          "a rotation filter loading",
+          async () => {
+            const store = await announced({ total: 3, bins: ["H"] });
+            holdResponse("get", QUERY_URL, () => answer({ total: 1, bins: ["H"] }));
+            filter(store, { tags: ["H"] });
+          },
+          ["", "Searching…"],
+        ],
+        [
+          "results",
+          () => search({ total: 82, rows: 50, totalPages: 2 }, { value: "jungle lion" }),
+          [reads("jungle and lion"), "82 records, 50 shown"],
+        ],
+        ["one record", () => search({ total: 1 }, { value: "stereolab" }), [reads("stereolab"), "1 record"]],
+        ["none", () => search({ total: 0 }, { value: "stereolab" }), [reads("stereolab"), "No records"]],
+        [
+          "a failed search",
+          () => {
+            serve(() => HttpResponse.json({}, { status: 500 }));
+            type(renderStatus(), { value: "stereolab" });
+          },
+          [reads("stereolab"), ""],
+        ],
+        [
+          "a row not being used",
+          () => search({ total: 31 }, { value: "stereolab", field: "artist" }, { value: '"peng', field: "album" }),
+          ["Records with stereolab in the artist. The second row is not being used.", "31 records"],
+        ],
+        ["only an unusable row", () => search({ total: 9 }, { value: '"peng' }), [UNUSED, ""]],
+        [
+          "only an unusable row with a filter",
+          () => filter(search({ total: 9 }, { value: '"peng' }), { genres: ["Rock"] }),
+          [UNUSED, "9 records"],
+        ],
+        ["nothing to search", () => search({ total: 9 }, { value: '""' }), ["", ""]],
+        [
+          "a rotation filter with pages left",
+          () => filter(search({ total: 9, bins: ["H"], totalPages: 2 }, { value: "stereolab" }), { tags: ["H"] }),
+          [reads("stereolab"), "1 record so far"],
+        ],
+        [
+          "a rotation filter with no match yet",
+          () => {
+            server.use(
+              http.get(QUERY_URL, async ({ request }) => {
+                if (new URL(request.url).searchParams.get("page") !== "0") {
+                  await new Promise(() => {});
+                }
+                return answer({ total: 100, rows: 3, totalPages: 2 });
+              }),
+            );
+            const store = makeStore();
+            filter(store, { tags: ["H"] });
+            type(store, { value: "stereolab" });
+            renderStatus(store);
+          },
+          ["", "Searching…"],
+        ],
+        [
+          "a rotation filter with every page read",
+          () => filter(search({ total: 9 }, { value: "stereolab" }), { tags: ["H"] }),
+          [reads("stereolab"), "No records"],
+        ],
+      ])("says what the line shows with %s", async (_state, arrange, shows) => {
+        await arrange();
+        await expectLine(...shows);
         await wait(PAST_REST_MS);
 
-        expect(spoken()).toBe(message);
+        expect(line()).toEqual(shows);
+        expect(spoken()).toBe(heard(shows));
       });
 
-      it("says the reading alone when the request fails", async () => {
-        serve(() => HttpResponse.json({}, { status: 500 }));
-        const store = renderStatus();
+      it("empties the region a while after it has spoken", async () => {
+        await announced();
 
+        await wait(PAST_CLEAR_MS);
+
+        expect(spoken()).toBe("");
+        expect(line()).toEqual([reads("stereolab"), "9 records"]);
+      });
+
+      it("empties the region at once when the hint replaces the line", async () => {
+        const store = await announced();
+
+        type(store, { value: "s" });
+
+        expect(line()[0]).toBe(HINT);
+        expect(spoken()).toBe("");
+      });
+
+      it("does not say an unchanged line again once the region is emptied", async () => {
+        const store = await announced();
+        await wait(PAST_CLEAR_MS);
+        const said = announcements();
+
+        type(store, { value: "s" });
+        await wait(PAST_REST_MS);
         type(store, { value: "stereolab" });
-        await expectLine(reads("stereolab"), "");
+        await expectLine(reads("stereolab"), "9 records");
         await wait(PAST_REST_MS);
 
-        expect(spoken()).toBe(reads("stereolab"));
+        expect(said).toEqual([]);
+        expect(spoken()).toBe("");
+      });
+
+      it("says the next line after the region is emptied", async () => {
+        const store = await announced();
+        await wait(PAST_CLEAR_MS);
+
+        type(store, { value: "cat power" });
+        await expectLine(reads("cat and power"), "9 records");
+        await wait(PAST_REST_MS);
+
+        expect(spoken()).toBe(`${reads("cat and power")}. 9 records`);
       });
 
       it("says it is searching when the first page is slow", async () => {
@@ -484,7 +625,7 @@ describe("CatalogSearchStatus", () => {
         held.release();
         await expectLine(reads("stereolab"), "9 records");
         await wait(PAST_REST_MS);
-        expect(spoken()).toBe(answered);
+        expect(spoken()).toBe(`${reads("stereolab")}. 9 records`);
       });
 
       it("never says the two-character hint", async () => {
