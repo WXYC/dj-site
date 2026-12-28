@@ -15,6 +15,8 @@ describe("splitLeadingFieldPrefix", () => {
     ["label:sonamos ", moved("label", "sonamos ")],
     ["track:paradoja ", moved("track", "paradoja ")],
     ["artist: juana ", moved("artist", "juana ")],
+    ["artist:DJ ", moved("artist", "DJ ")],
+    ['artist:"DJ"', moved("artist", '"DJ"')],
     ['artist:"cat power"', moved("artist", '"cat power"')],
     ['artist:"cat power" ', moved("artist", '"cat power" ')],
     ["artist:NOT stereolab ", moved("artist", "NOT stereolab ")],
@@ -26,7 +28,7 @@ describe("splitLeadingFieldPrefix", () => {
   it.each<[string, Split]>([
     ["artist:stereolab", moved("artist", "stereolab")],
     ["track:paradoja", moved("track", "paradoja")],
-    ["artist:s", moved("artist", "s")],
+    ["artist:DJ", moved("artist", "DJ")],
     ['artist:"cat pow', moved("artist", '"cat pow')],
   ])("moves the prefix of %j on Enter only", (value, expected) => {
     expect(splitLeadingFieldPrefix(value)).toBeNull();
@@ -50,6 +52,12 @@ describe("splitLeadingFieldPrefix", () => {
     ["a prefix straight after the first", "artist:label:sonamos "],
     ["a second word", "artist:juana molina "],
     ["a second term after OR", 'artist:stereolab OR "cat power"'],
+    ["a one-character word", "artist:x "],
+    ["a one-character word after a space", "artist: x  "],
+    ["a one-character phrase", 'artist:"x" '],
+    ["a one-character phrase padded with spaces", 'artist:" x "'],
+    ["a one-character unclosed quote", 'artist:"x'],
+    ["an empty phrase", 'artist:""'],
   ])("leaves %s as typed, Enter or not", (_why, value) => {
     expect(splitLeadingFieldPrefix(value)).toBeNull();
     expect(splitLeadingFieldPrefix(value, { enter: true })).toBeNull();
@@ -80,7 +88,7 @@ describe("the search before and after a prefix moves", () => {
     'artist:"cat power"',
     'artist:"cat pow',
     "artist:NOT stereolab ",
-    "artist:& ",
+    "artist:&& ",
     "label:4AD",
   ];
 
