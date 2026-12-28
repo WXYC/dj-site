@@ -138,7 +138,8 @@ function termRowText(row: CatalogSearchRow, negated: boolean): string {
  * parser will reparse.
  */
 export function buildCatalogQuery(rows: CatalogSearchRow[]): string {
-  const rowText = isCatalogSearchHelpEnabled() ? termRowText : typedRowText;
+  const searchHelp = isCatalogSearchHelpEnabled();
+  const rowText = searchHelp ? termRowText : typedRowText;
   const parts: string[] = [];
   for (let i = 0; i < rows.length; i++) {
     const row = rows[i];
@@ -148,7 +149,9 @@ export function buildCatalogQuery(rows: CatalogSearchRow[]): string {
     if (!term) {
       continue;
     }
-    parts.push(i === 0 ? term : `${row.operator} ${term}`);
+    // The backend ranks names against the raw text, so with search help on no AND or OR may lead it.
+    const leading = searchHelp && parts.length === 0 && row.operator !== "NOT";
+    parts.push(i === 0 || leading ? term : `${row.operator} ${term}`);
   }
   return parts.join(" ");
 }
