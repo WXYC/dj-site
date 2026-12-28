@@ -213,7 +213,7 @@ describe("useCatalogScopedTotals", () => {
     expect(initiated(store)).toEqual([]);
   });
 
-  it.each(["OR", "NOT", "AND OR", "artist:", "NOT label:", "&&", "- &", "OR &"])(
+  it.each(["OR", "NOT", "AND OR", "artist:", "NOT label:", "track:&&"])(
     "sends nothing when the row reads %s, alone or beside another row",
     (value) => {
       const store = makeStoreWith(value);
@@ -222,10 +222,33 @@ describe("useCatalogScopedTotals", () => {
       expect(alone.result.current).toEqual({});
 
       act(() => {
-        addRow(store, { value: "Stereolab" });
+        addRow(store, { field: "all", value: "Stereolab" });
       });
       expect(alone.result.current).toEqual({});
       expect(initiated(store)).toEqual([]);
+    },
+  );
+
+  // The backend searches bare symbols in a name, and ignores them in songs.
+  it.each([
+    ["!!!", "artist", ["artist:!!! AND Stereolab"]],
+    ["!!!", "album", ["album:!!! AND Stereolab"]],
+    ["!!!", "label", ["label:!!! AND Stereolab"]],
+    ["!!!", "track", []],
+    ["- &", "artist", ["artist:- artist:& AND Stereolab"]],
+    ["- &", "track", []],
+  ] as const)(
+    "counts the bare symbols %s by %s with these requests: %j",
+    async (value, field, queries) => {
+      const requests = mockCounts();
+      const store = makeStoreWith(value);
+      addRow(store, { field: "all", value: "Stereolab" });
+
+      const { result } = render(store, { fields: [field] });
+
+      expect(initiated(store)).toHaveLength(queries.length);
+      expect(Object.keys(result.current)).toHaveLength(queries.length);
+      await waitFor(() => expect(sent(requests)).toEqual(queries));
     },
   );
 

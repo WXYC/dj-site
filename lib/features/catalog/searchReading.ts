@@ -102,15 +102,20 @@ export function rowTokens(row: CatalogSearchRow, negated: boolean): QueryToken[]
 }
 
 /**
- * Whether the row is sent with a term to search for: a phrase, or a word with a
- * letter or digit. A row of operators, prefixes or bare symbols only has none.
+ * Whether the row is sent with a term the backend searches: a phrase, a word
+ * with a letter or digit, or bare symbols under an artist, album or label field,
+ * which it looks for in that name. Without a field or in songs it ignores bare
+ * symbols, and a row of operators or prefixes only has no term at all.
  */
 export function hasSearchableTerm(row: CatalogSearchRow, negated: boolean): boolean {
   return (
     !hasUnclosedQuote(row.value) &&
-    rowTokens(row, negated).some(
-      ({ kind, text }) => kind === "phrase" || (kind === "word" && HAS_LETTER_OR_DIGIT.test(text)),
-    )
+    rowTokens(row, negated).some(({ kind, text, field = row.field }) => {
+      if (kind !== "word") {
+        return kind === "phrase";
+      }
+      return HAS_LETTER_OR_DIGIT.test(text) || (field !== "all" && field !== "track");
+    })
   );
 }
 
