@@ -1,17 +1,17 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { screen, waitFor } from "@testing-library/react";
 import { renderWithProviders } from "@/tests/helpers";
 
 // Search and results aren't under test here; this page's own responsibility is
-// which controls it offers in its header.
+// which controls it offers in its header and where it puts the status slot.
 vi.mock("@/src/components/experiences/modern/catalog/Search/MobileSearchBar", () => ({
   default: () => null,
 }));
 vi.mock("@/src/components/experiences/modern/catalog/Search/SearchBar", () => ({
-  default: () => null,
+  default: () => <div data-testid="search-bar" />,
 }));
 vi.mock("@/src/components/experiences/modern/catalog/Results/Results", () => ({
-  default: () => null,
+  default: () => <div data-testid="results" />,
 }));
 
 vi.mock("@/lib/features/authentication/client", () => ({
@@ -57,6 +57,29 @@ describe("catalog page", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockUseSession.mockReturnValue(session());
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it("puts the status slot between the search box and the results when search help is on", () => {
+    vi.stubEnv("NEXT_PUBLIC_CATALOG_SEARCH_HELP_ENABLED", "true");
+    mockFetchOrgRole.mockResolvedValue("dj");
+    renderWithProviders(<CatalogPage />);
+
+    const slot = screen.getByTestId("catalog-search-status");
+    expect(screen.getByTestId("search-bar").nextElementSibling).toBe(slot);
+    expect(slot.nextElementSibling).toBe(screen.getByTestId("results"));
+  });
+
+  it("has no status slot when search help is off", () => {
+    vi.stubEnv("NEXT_PUBLIC_CATALOG_SEARCH_HELP_ENABLED", "");
+    mockFetchOrgRole.mockResolvedValue("dj");
+    renderWithProviders(<CatalogPage />);
+
+    expect(screen.queryByTestId("catalog-search-status")).not.toBeInTheDocument();
+    expect(screen.getByTestId("search-bar").nextElementSibling).toBe(screen.getByTestId("results"));
   });
 
   // Both write surfaces have to be reachable from this page, and neither

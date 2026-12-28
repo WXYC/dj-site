@@ -24,7 +24,7 @@ export type ReadingPart = { text: string; strong?: true };
 
 export type CatalogSearchReading = {
   lead: "Records with";
-  /** Everything after the lead. */
+  /** Everything after the lead; empty when the rows' text holds nothing to search. */
   parts: ReadingPart[];
   /** 1-based positions of the rows left out for an unclosed quote. */
   unusedRows: number[];
@@ -45,12 +45,20 @@ const FIELD_PHRASES: Record<CatalogSearchField, string> = {
   track: "in a song",
 };
 
+// The backend looks inside names, the only place a label is read, for words of
+// this length and up.
+const MIN_LABEL_WORD_LENGTH = 3;
+
+// The backend searches only the last words of a longer search of plain words.
+const MAX_PLAIN_WORDS = 16;
+
 // One alternative per token type, tried in the parser's order. An operator must
 // end at a space or the end of the text; a quote opens a phrase only where a
 // term starts, so the one in `12"` is part of its word.
 const TOKEN = /\s*(?:(AND|OR|NOT)(?=\s|$)|(artist|album|label|track):|"([^"]*)("?)|(\S+))/gy;
 
 const HAS_LETTER_OR_DIGIT = /[\p{L}\p{N}]/u;
+const HAS_PUNCTUATION_OR_SYMBOL = /[\p{P}\p{S}]/u;
 
 /** Splits one row's text into terms the way the backend parser does. */
 export function tokenizeRowValue(value: string): QueryToken[] {
@@ -87,7 +95,8 @@ function rowTokens(row: CatalogSearchRow, negated: boolean): QueryToken[] {
   }
   const tokens = tokenizeRowValue(row.value);
   if (negated && tokens.length > 1 && tokens.every((t) => t.kind === "word" && !t.field)) {
-    return [{ kind: "phrase", text: tokens.map((t) => t.text).join(" ") }];
+    // A phrase cannot hold a quote mark, so those inside the words are dropped.
+    return [{ kind: "phrase", text: tokens.map((t) => t.text.replaceAll('"', "")).join(" ") }];
   }
   return tokens;
 }
@@ -160,8 +169,50 @@ function searchedTerms(alternatives: Term[][]): Term[][] {
     .filter((terms) => terms.length > 0);
 }
 
+/** The last distinct words of a search of plain words that is too long; any other search as it is. */
+function cutPlainWords(alternatives: Term[][]): Term[][] {
+  const [terms, ...others] = alternatives;
+  const plain = others.length === 0 && terms?.every((t) => t.field === "all" && !t.phrase && !t.negated);
+  if (!plain || terms.length <= MAX_PLAIN_WORDS) {
+    return alternatives;
+  }
+  const seen = new Set<string>();
+  const distinct = terms.filter((t) => {
+    const key = t.text.toLowerCase();
+    const repeat = seen.has(key);
+    seen.add(key);
+    return !repeat;
+  });
+  return [distinct.slice(-MAX_PLAIN_WORDS)];
+}
+
+/** A word too short to be looked for in a label, counted as the backend counts it. */
+function isShortWord({ text, phrase }: Term): boolean {
+  if (phrase || !HAS_LETTER_OR_DIGIT.test(text)) {
+    return false;
+  }
+  const counted = HAS_PUNCTUATION_OR_SYMBOL.test(text)
+    ? [...text.normalize("NFC")]
+    : (text.match(/[\p{L}\p{N}]/gu) ?? []);
+  return counted.length < MIN_LABEL_WORD_LENGTH;
+}
+
+/** The phrase that follows a run of terms sharing one field. */
+function fieldPhrase(run: Term[]): string {
+  const [{ field }] = run;
+  // Each term of a run is matched on its own, so they need not share a song.
+  if (field === "track" && run.length > 1) {
+    return "in its songs";
+  }
+  if (field === "all" && run.every(isShortWord)) {
+    return "in an artist, album or song";
+  }
+  return FIELD_PHRASES[field];
+}
+
 /** Terms joined, each run of one field followed by its phrase. */
 function writeTerms(terms: Term[], joiner: "and" | "or", nameAllField: boolean): ReadingPart[] {
+  let runStart = 0;
   return terms.flatMap((term, index) => {
     const parts: ReadingPart[] = [];
     if (index > 0) {
@@ -171,27 +222,36 @@ function writeTerms(terms: Term[], joiner: "and" | "or", nameAllField: boolean):
       parts.push({ text: /\s/.test(term.text) ? "the exact words " : "the exact word " });
     }
     parts.push({ text: term.text, strong: true });
-    if (terms[index + 1]?.field !== term.field && (term.field !== "all" || nameAllField)) {
-      parts.push({ text: ` ${FIELD_PHRASES[term.field]}` });
+    const next = terms[index + 1];
+    if (next?.field !== term.field) {
+      // Left unnamed before a fielded run, an All run would read as part of that field.
+      if (term.field !== "all" || nameAllField || next) {
+        parts.push({ text: ` ${fieldPhrase(terms.slice(runStart, index + 1))}` });
+      }
+      runStart = index + 1;
     }
     return parts;
   });
 }
 
-/** The search as a sentence in parts, or `null` when no row has usable text. */
+const hasExclusion = (terms: Term[]) => terms.some((t) => t.negated);
+
+/** The search as a sentence in parts, or `null` when no row has any text. */
 export function readCatalogSearch(rows: CatalogSearchRow[]): CatalogSearchReading | null {
-  const { alternatives, unusedRows } = parseRows(rows);
-  const searched = searchedTerms(alternatives);
-  if (searched.length === 0) {
+  if (rows.every((row) => !row.value.trim())) {
     return null;
   }
-  const nameAllField = searched.length === 1 && searched[0].every((t) => !t.negated);
+  const { alternatives, unusedRows } = parseRows(rows);
+  const searched = cutPlainWords(searchedTerms(alternatives));
+  const nameAllField = searched.length === 1 && !hasExclusion(searched[0]);
 
   const parts = searched.flatMap((terms, index) => {
     const wanted = terms.filter((t) => !t.negated);
     const unwanted = terms.filter((t) => t.negated);
+    // A new clause after an exclusion, or the alternative would read as excluded too.
+    const joiner = searched.slice(0, index).some(hasExclusion) ? "; or records with " : ", or with ";
     return [
-      ...(index > 0 ? [{ text: ", or with " }] : []),
+      ...(index > 0 ? [{ text: joiner }] : []),
       ...(wanted.length > 0 ? writeTerms(wanted, "and", nameAllField) : [{ text: "anything" }]),
       ...(unwanted.length > 0
         ? [{ text: ", leaving out any with " }, ...writeTerms(unwanted, "or", false)]
@@ -219,11 +279,11 @@ export function unusedRowsSentence(unusedRows: number[]): string {
   return named ? `The ${listed(rows)} rows are not being used.` : `Rows ${listed(rows)} are not being used.`;
 }
 
-/** The reading as a plain string; `short` drops the lead. */
+/** The reading as a plain string, empty when it has no parts; `short` drops the lead. */
 export function readingText(
   reading: CatalogSearchReading,
   { short = false }: { short?: boolean } = {},
 ): string {
   const text = reading.parts.map((part) => part.text).join("");
-  return short ? text : `${reading.lead} ${text}`;
+  return short || !text ? text : `${reading.lead} ${text}`;
 }
