@@ -244,12 +244,13 @@ export function readCatalogSearch(rows: CatalogSearchRow[]): CatalogSearchReadin
   const { alternatives, unusedRows } = parseRows(rows);
   const searched = cutPlainWords(searchedTerms(alternatives));
   const nameAllField = searched.length === 1 && !hasExclusion(searched[0]);
+  // An exclusion holds in its own alternative only, so each one is set apart as
+  // a clause: after a comma it would seem to reach the others.
+  const joiner = searched.some(hasExclusion) ? "; or records with " : ", or with ";
 
   const parts = searched.flatMap((terms, index) => {
     const wanted = terms.filter((t) => !t.negated);
     const unwanted = terms.filter((t) => t.negated);
-    // A new clause after an exclusion, or the alternative would read as excluded too.
-    const joiner = searched.slice(0, index).some(hasExclusion) ? "; or records with " : ", or with ";
     return [
       ...(index > 0 ? [{ text: joiner }] : []),
       ...(wanted.length > 0 ? writeTerms(wanted, "and", nameAllField) : [{ text: "anything" }]),
