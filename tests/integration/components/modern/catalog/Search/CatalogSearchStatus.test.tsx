@@ -1,21 +1,145 @@
-import { describe, it, expect, vi, afterEach } from "vitest";
-import { screen } from "@testing-library/react";
+import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
+import { http, HttpResponse } from "msw";
+import { Authorization } from "@/lib/features/admin/types";
+import { catalogSlice } from "@/lib/features/catalog/frontend";
+import type { CatalogSearchRow } from "@/lib/features/catalog/types";
+import type { Rotation } from "@/lib/features/rotation/types";
+import { makeStore, type AppStore } from "@/lib/store";
 import CatalogSearchStatus from "@/src/components/experiences/modern/catalog/Search/CatalogSearchStatus";
-import { renderWithProviders } from "@/tests/helpers";
+import { useCatalogQueryResults } from "@/src/hooks/catalogHooks";
+import {
+  createTestAlbumSearchResult,
+  holdResponse,
+  renderedFrame,
+  renderWithProviders,
+  server,
+  TEST_BACKEND_URL,
+} from "@/tests/helpers";
+
+const mockAuth = vi.hoisted(() => ({ id: "dj-me", authority: 1 as number }));
+vi.mock("@/src/hooks/authenticationHooks", async () => {
+  const { createAuthenticationHookMock } = await import("@/tests/helpers/auth-hook-mock");
+  return createAuthenticationHookMock(mockAuth);
+});
 
 const FLAG_KEY = "NEXT_PUBLIC_CATALOG_SEARCH_HELP_ENABLED";
+const QUERY_URL = `${TEST_BACKEND_URL}/library/query`;
+const ALL_FIELDS = "in an artist, album, label or song";
+
+type Answer = {
+  total: number;
+  /** Rows in the page; the whole total by default. */
+  rows?: number;
+  page?: number;
+  totalPages?: number;
+  bins?: Rotation[];
+};
+
+function answer({ total, rows = total, page = 0, totalPages = 1, bins = [] }: Answer) {
+  return HttpResponse.json({
+    results: Array.from({ length: rows }, (_, index) =>
+      createTestAlbumSearchResult({ id: page * 50 + index + 1, rotation_bin: bins[index] }),
+    ),
+    total,
+    page,
+    totalPages,
+  });
+}
+
+/** Answers each search from `respond`, and records the requests made. */
+function serve(respond: (params: URLSearchParams) => Response) {
+  const requests: URLSearchParams[] = [];
+  server.use(
+    http.get(QUERY_URL, ({ request }) => {
+      const params = new URL(request.url).searchParams;
+      requests.push(params);
+      return respond(params);
+    }),
+  );
+  return requests;
+}
+
+/** One entry per row; the first is the primary row. */
+function type(store: AppStore, ...rows: Partial<CatalogSearchRow>[]) {
+  act(() => {
+    rows.forEach((updates, index) => {
+      if (!store.getState().catalog.rows[index]) {
+        store.dispatch(catalogSlice.actions.addRow());
+      }
+      const { id } = store.getState().catalog.rows[index];
+      store.dispatch(catalogSlice.actions.updateRow({ id, updates: { field: "all", ...updates } }));
+    });
+  });
+}
+
+function filter(store: AppStore, filters: { genres?: string[]; tags?: string[] }) {
+  act(() => {
+    store.dispatch(catalogSlice.actions.setFilter(filters));
+  });
+}
+
+/** The results list's own use of the search, which the status line sits beside. */
+function ResultsSubscriber() {
+  const { results, fetchNextPage } = useCatalogQueryResults();
+  return (
+    <button type="button" data-testid="shown" onClick={() => void fetchNextPage()}>
+      {results.length}
+    </button>
+  );
+}
+
+function renderStatus(store: AppStore = makeStore()) {
+  renderWithProviders(
+    <>
+      <CatalogSearchStatus />
+      <ResultsSubscriber />
+    </>,
+    { store },
+  );
+  return store;
+}
+
+/** What the two slots say, left then right. */
+function line(): [string, string] {
+  const [left, right] = screen.getByRole("status").children;
+  return [left.textContent ?? "", right.textContent ?? ""];
+}
+
+const expectLine = (left: string, right: string) =>
+  waitFor(() => expect(line()).toEqual([left, right]));
+
+const reads = (words: string) => `Records with ${words} ${ALL_FIELDS}`;
 
 describe("CatalogSearchStatus", () => {
+  beforeEach(() => {
+    mockAuth.authority = Authorization.DJ;
+  });
+
   afterEach(() => {
     vi.unstubAllEnvs();
   });
 
-  it.each(["", "false"])("renders nothing when the flag is %j", (flag) => {
+  it.each(["", "false"])("renders nothing when the flag is %j", async (flag) => {
     vi.stubEnv(FLAG_KEY, flag);
-    renderWithProviders(<CatalogSearchStatus />);
+    const store = makeStore();
+    type(store, { value: "stereolab" });
+    renderWithProviders(<CatalogSearchStatus />, { store });
+    await renderedFrame();
 
     expect(screen.queryByTestId("catalog-search-status")).not.toBeInTheDocument();
     expect(screen.queryByRole("status")).not.toBeInTheDocument();
+  });
+
+  it("sends no search of its own when the flag is off", async () => {
+    vi.stubEnv(FLAG_KEY, "");
+    const requests = serve(() => answer({ total: 1 }));
+    const store = makeStore();
+    type(store, { value: "stereolab" });
+    renderWithProviders(<CatalogSearchStatus />, { store });
+    await renderedFrame();
+
+    expect(requests).toHaveLength(0);
   });
 
   it("renders an empty polite live region with two slots when the flag is on", () => {
@@ -27,5 +151,246 @@ describe("CatalogSearchStatus", () => {
     expect(region).toHaveAttribute("aria-live", "polite");
     expect(region.children).toHaveLength(2);
     expect(region.textContent).toBe("");
+  });
+
+  describe("with the flag on", () => {
+    beforeEach(() => {
+      vi.stubEnv(FLAG_KEY, "true");
+    });
+
+    it.each<[string, Answer, string]>([
+      ["no records", { total: 0 }, "No records"],
+      ["one record", { total: 1 }, "1 record"],
+      ["all on screen", { total: 9 }, "9 records"],
+      ["more than are on screen", { total: 82, rows: 50, totalPages: 2 }, "82 records, 50 shown"],
+      ["a count in thousands", { total: 12345, rows: 50, totalPages: 247 }, "12,345 records, 50 shown"],
+    ])("counts %s", async (_name, response, count) => {
+      serve(() => answer(response));
+      const store = renderStatus();
+
+      type(store, { value: "stereolab" });
+
+      await expectLine(reads("stereolab"), count);
+    });
+
+    it.each<[string, Partial<CatalogSearchRow>[], Answer, string]>([
+      [
+        "two words",
+        [{ value: "jungle lion" }],
+        { total: 82, rows: 50, totalPages: 2 },
+        reads("jungle and lion"),
+      ],
+      [
+        "a row that is not being used",
+        [{ value: "stereolab", field: "artist" }, { value: '"peng', field: "album", operator: "NOT" }],
+        { total: 31 },
+        "Records with stereolab in the artist. The second row is not being used.",
+      ],
+    ])("reads back %s", async (_name, rows, response, left) => {
+      serve(() => answer(response));
+      const store = renderStatus();
+
+      type(store, ...rows);
+
+      await waitFor(() => expect(line()[0]).toBe(left));
+      await waitFor(() => expect(line()[1]).toMatch(/^\d+ records/));
+    });
+
+    it("emphasises the typed words and nothing else", async () => {
+      serve(() => answer({ total: 2 }));
+      const store = renderStatus();
+
+      type(store, { value: "jungle lion" });
+      await expectLine(reads("jungle and lion"), "2 records");
+
+      const emphasised = screen.getByRole("status").querySelectorAll("strong");
+      expect([...emphasised].map((node) => node.textContent)).toEqual(["jungle", "lion"]);
+    });
+
+    it("is empty when no row has text, though a filter is producing results", async () => {
+      const requests = serve(() => answer({ total: 9 }));
+      const store = renderStatus();
+
+      filter(store, { genres: ["Rock"] });
+      await waitFor(() => expect(screen.getByTestId("shown")).toHaveTextContent("9"));
+
+      expect(requests).toHaveLength(1);
+      expect(line()).toEqual(["", ""]);
+    });
+
+    it.each<[string, Partial<CatalogSearchRow>[], string]>([
+      ["a single character", [{ value: "j" }], "Type at least 2 characters to search."],
+      [
+        "a single character in a later row",
+        [{ value: "stereolab" }, { value: "p" }],
+        "Type at least 2 characters to search.",
+      ],
+      ["a lone quote mark", [{ value: '"' }], "Type at least 2 characters to search."],
+      ["only an unusable row", [{ value: '"peng' }], "The first row is not being used."],
+      ["text with nothing to search", [{ value: '""' }], ""],
+    ])("sends no search and shows no count for %s", async (_name, rows, left) => {
+      const requests = serve(() => answer({ total: 9 }));
+      const store = makeStore();
+      type(store, ...rows);
+      renderStatus(store);
+      await renderedFrame();
+
+      expect(line()).toEqual([left, ""]);
+      expect(requests).toHaveLength(0);
+    });
+
+    it("counts what the filters found when the only row is unusable", async () => {
+      serve(() => answer({ total: 9 }));
+      const store = renderStatus();
+
+      filter(store, { genres: ["Rock"] });
+      type(store, { value: '"peng' });
+
+      await expectLine("The first row is not being used.", "9 records");
+    });
+
+    it("leaves the count empty when the request fails", async () => {
+      serve(() => HttpResponse.json({ message: "boom" }, { status: 500 }));
+      const store = renderStatus();
+
+      type(store, { value: "stereolab" });
+
+      await expectLine(reads("stereolab"), "");
+    });
+
+    it("says only that it is searching while the first page loads", async () => {
+      const held = holdResponse("get", QUERY_URL, () => answer({ total: 1 }));
+      const store = renderStatus();
+
+      type(store, { value: "stereolab" });
+      await waitFor(() => expect(held.calls.count).toBe(1));
+      expect(line()).toEqual(["", "Searching…"]);
+
+      held.release();
+      await expectLine(reads("stereolab"), "1 record");
+    });
+
+    it.each<[string, () => Response, string]>([
+      ["answer", () => answer({ total: 1 }), "1 record"],
+      ["failure", () => HttpResponse.json({}, { status: 500 }), ""],
+    ])("keeps the last answered line until the next search's %s", async (_name, next, count) => {
+      serve(() => answer({ total: 9 }));
+      const store = renderStatus();
+      type(store, { value: "stereolab" });
+      await expectLine(reads("stereolab"), "9 records");
+
+      const held = holdResponse("get", QUERY_URL, next);
+      type(store, { value: "cat power" });
+      expect(line()).toEqual([reads("stereolab"), "9 records"]);
+      await waitFor(() => expect(held.calls.count).toBe(1));
+      expect(line()).toEqual([reads("stereolab"), "9 records"]);
+
+      held.release();
+      await expectLine(reads("cat and power"), count);
+    });
+
+    it("drops the two-character hint as soon as a search is sent", async () => {
+      serve(() => answer({ total: 9 }));
+      const store = renderStatus();
+      type(store, { value: "stereolab" });
+      await expectLine(reads("stereolab"), "9 records");
+      type(store, { value: "s" });
+      expect(line()).toEqual(["Type at least 2 characters to search.", ""]);
+
+      const held = holdResponse("get", QUERY_URL, () => answer({ total: 3 }));
+      type(store, { value: "sun" });
+      expect(line()).toEqual(["", "Searching…"]);
+
+      held.release();
+      await expectLine(reads("sun"), "3 records");
+    });
+
+    it("keeps the count while the next page loads, then says how many are shown", async () => {
+      serve(() => answer({ total: 82, rows: 50, totalPages: 2 }));
+      const store = renderStatus();
+      type(store, { value: "stereolab" });
+      await expectLine(reads("stereolab"), "82 records, 50 shown");
+
+      const held = holdResponse("get", QUERY_URL, () =>
+        answer({ total: 82, rows: 32, page: 1, totalPages: 2 }),
+      );
+      fireEvent.click(screen.getByTestId("shown"));
+      await waitFor(() => expect(held.calls.count).toBe(1));
+      expect(line()).toEqual([reads("stereolab"), "82 records, 50 shown"]);
+
+      held.release();
+      await expectLine(reads("stereolab"), "82 records");
+    });
+
+    it.each<[string, number, Rotation[], string]>([
+      ["several matches and more pages", 2, ["H", "H"], "2 records so far"],
+      ["one match and more pages", 2, ["H"], "1 record so far"],
+      ["every page read", 1, ["H", "H"], "2 records"],
+      ["no match on any page", 1, [], "No records"],
+    ])("counts what a rotation filter leaves, with %s", async (_name, totalPages, bins, count) => {
+      serve(() => answer({ total: 100, rows: 3, totalPages, bins }));
+      const store = renderStatus();
+
+      filter(store, { tags: ["H"] });
+      type(store, { value: "stereolab" });
+
+      await expectLine(reads("stereolab"), count);
+    });
+
+    it("keeps searching, and requests each page once, until a rotation match turns up", async () => {
+      let release!: () => void;
+      const secondPage = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      const pages: string[] = [];
+      server.use(
+        http.get(QUERY_URL, async ({ request }) => {
+          const page = Number(new URL(request.url).searchParams.get("page"));
+          pages.push(String(page));
+          if (page === 0) {
+            return answer({ total: 100, rows: 3, totalPages: 2 });
+          }
+          await secondPage;
+          return answer({ total: 100, rows: 1, page, totalPages: 2, bins: ["H"] });
+        }),
+      );
+      const store = makeStore();
+      filter(store, { tags: ["H"] });
+      type(store, { value: "stereolab" });
+
+      renderStatus(store);
+      await waitFor(() => expect(pages).toEqual(["0", "1"]));
+      expect(line()).toEqual(["", "Searching…"]);
+
+      release();
+      await expectLine(reads("stereolab"), "1 record");
+      expect(pages).toEqual(["0", "1"]);
+    });
+
+    it("drops a count that the list no longer matches while a rotation filter is applied", async () => {
+      serve(() => answer({ total: 3, bins: ["H"] }));
+      const store = renderStatus();
+      type(store, { value: "stereolab" });
+      await expectLine(reads("stereolab"), "3 records");
+
+      const held = holdResponse("get", QUERY_URL, () => answer({ total: 1, bins: ["H"] }));
+      filter(store, { tags: ["H"] });
+      expect(screen.getByTestId("shown")).toHaveTextContent("1");
+      expect(line()).toEqual(["", "Searching…"]);
+
+      held.release();
+      await expectLine(reads("stereolab"), "1 record");
+    });
+
+    it("empties the line when the text is cleared", async () => {
+      serve(() => answer({ total: 9 }));
+      const store = renderStatus();
+      type(store, { value: "stereolab" });
+      await expectLine(reads("stereolab"), "9 records");
+
+      type(store, { value: "" });
+
+      expect(line()).toEqual(["", ""]);
+    });
   });
 });

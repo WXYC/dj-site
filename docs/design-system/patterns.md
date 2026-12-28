@@ -104,7 +104,7 @@ Destructive actions use `warning`, not a panic color. There is no red on The Sta
 | A button's own write | Joy `loading` on that button |
 | A batch with known size | A determinate `LinearProgress` (e.g. "4 / 6" in its aria-label) |
 
-- **No visible status text, ever.** No "Searching…", "Loading…" or "Checking rotation status…". A few older strings remain; don't add more, and replace them when you touch them.
+- **No visible status text, ever.** No "Searching…", "Loading…" or "Checking rotation status…". A few older strings remain; don't add more, and replace them when you touch them. The one exception is the catalog search status line (`CatalogSearchStatus`): it is visible text in its own live region, so it says "Searching…" while the first page of a search loads.
 - **Always pair a loading state with screen-reader words.** Mount one `StatusRegion` per surface unconditionally and vary only its `message` ("Loading rotation" → "36 active records"). Set `aria-busy` on the region being updated.
 - **Never render an empty state before the read settles.** Treat absence of data, not the `isError` flag, as an outage: a failed background refetch must not blank a list that is already showing.
 
