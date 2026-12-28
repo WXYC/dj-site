@@ -1,10 +1,14 @@
-import { describe, it, expect } from "vitest";
+import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
 import {
   buildCatalogQuery,
   dedupeAlbumEntriesById,
   toLibraryQueryParams,
 } from "@/src/hooks/catalogHooks";
 import { createTestAlbum } from "@/tests/fixtures/fixtures";
+import {
+  hasUnclosedQuote,
+  readCatalogSearch,
+} from "@/lib/features/catalog/searchReading";
 import type {
   CatalogFilters,
   CatalogSearchRow,
@@ -142,6 +146,90 @@ describe("buildCatalogQuery", () => {
   it("drops rows whose inner term is empty after quote stripping", () => {
     expect(buildCatalogQuery([row({ value: '""', exact: true })])).toBe("");
     expect(buildCatalogQuery([row({ value: '"', exact: true })])).toBe("");
+  });
+});
+
+describe("buildCatalogQuery with search help off and on", () => {
+  const SEARCH_HELP_ENV_KEY = "NEXT_PUBLIC_CATALOG_SEARCH_HELP_ENABLED";
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  type Field = CatalogSearchRow["field"];
+  type Operator = CatalogSearchRow["operator"];
+  // `exact` mirrors what the input sets for a value starting and ending with a quote.
+  const typed = (value: string, field: Field = "all", operator: Operator = "AND") =>
+    row({
+      id: `${field}-${operator}-${value}`,
+      field,
+      operator,
+      value,
+      exact: value.trim().length >= 2 && value.trim().startsWith('"') && value.trim().endsWith('"'),
+    });
+
+  it.each<[string, CatalogSearchRow[], string, string]>([
+    ["a phrase after OR", [typed('stereolab OR "cat power"')], "", 'stereolab OR "cat power"'],
+    ["a wholly quoted row", [typed('"cat power"')], '"cat power"', '"cat power"'],
+    ["several artist words", [typed("juana molina", "artist")], "artist:juana artist:molina", "artist:juana artist:molina"],
+    ["a typed operator in a field row", [typed("stereolab NOT peng", "artist")], "artist:stereolab NOT peng", "artist:stereolab NOT artist:peng"],
+    ["a phrase and a word in a field row", [typed('"cat power" moon', "artist")], "", 'artist:"cat power" artist:moon'],
+    ["a typed prefix", [typed("label:matador")], "label:matador", "label:matador"],
+    ["a typed prefix in a field row", [typed("label:matador pavement", "artist")], "artist:label:matador artist:pavement", "label:matador artist:pavement"],
+    ["a several-word NOT field row", [typed("stereolab", "artist"), typed("peng dots", "album", "NOT")], 'artist:stereolab NOT album:"peng dots"', 'artist:stereolab NOT album:"peng dots"'],
+    ["a several-word NOT All row", [typed("stereolab"), typed("juana molina", "all", "NOT")], "stereolab NOT juana molina", 'stereolab NOT "juana molina"'],
+    ["a NOT row with a quote mark in a word", [typed("stereolab"), typed('12" vinyl', "all", "NOT")], "stereolab", 'stereolab NOT "12 vinyl"'],
+    ["a one-word NOT row with a quote mark", [typed("stereolab"), typed('12"', "all", "NOT")], "stereolab", 'stereolab NOT 12"'],
+    ["a NOT row with a typed operator", [typed("stereolab"), typed("juana OR molina", "all", "NOT")], "stereolab NOT juana OR molina", "stereolab NOT juana OR molina"],
+    ["a first row whose hidden operator is NOT", [typed("juana molina", "all", "NOT")], "juana molina", "juana molina"],
+    ["an unclosed NOT row", [typed("stereolab", "artist"), typed('"peng', "album", "NOT")], "artist:stereolab", "artist:stereolab"],
+    ["an unclosed first row", [typed('"peng'), typed("cat power", "all", "OR")], "OR cat power", "OR cat power"],
+    ["a quote inside a word", [typed('12" upsetters')], "", '12" upsetters'],
+    ["a quoted phrase joined to a quoted phrase", [typed('"cat power" OR "jessica pratt"', "artist")], 'artist:"cat power" OR "jessica pratt"', 'artist:"cat power" OR artist:"jessica pratt"'],
+    ["an empty phrase beside a word", [typed('"" stereolab')], "", "stereolab"],
+    ["a prefix with nothing after it", [typed("artist:"), typed("stereolab")], "artist: AND stereolab", "AND stereolab"],
+    ["extra spaces in an All row", [typed("  cat   power ")], "cat   power", "cat power"],
+    ["only a pair of quotes", [typed('""')], "", ""],
+    ["only one quote", [typed('"')], "", ""],
+    ["a blank row", [typed("   ")], "", ""],
+    ["an exact value without quote marks", [{ ...typed("cat power", "artist"), exact: true }], 'artist:"cat power"', 'artist:"cat power"'],
+  ])("sends %s", (_case, rows, off, on) => {
+    vi.stubEnv(SEARCH_HELP_ENV_KEY, "false");
+    expect(buildCatalogQuery(rows)).toBe(off);
+    vi.stubEnv(SEARCH_HELP_ENV_KEY, "true");
+    expect(buildCatalogQuery(rows)).toBe(on);
+  });
+
+  describe("with search help on", () => {
+    beforeEach(() => {
+      vi.stubEnv(SEARCH_HELP_ENV_KEY, "true");
+    });
+
+    it.each([
+      'stereolab OR "cat power"',
+      '"cat power" stereolab',
+      '"juana molina" AND "cat power"',
+      'artist:"cat power" NOT moon',
+      '12" upsetters',
+      '"" jessica',
+    ])("keeps the row %j, whose quotes are balanced", (value) => {
+      expect(buildCatalogQuery([typed(value)])).not.toBe("");
+    });
+
+    it.each([
+      '"peng',
+      'stereolab "peng',
+      '"cat power" "peng',
+      'label:"drag city',
+      "stereolab",
+      '"cat power"',
+      '12"',
+    ])("leaves out the row %j exactly when the reading calls it unused", (value) => {
+      const rows = [typed("stereolab"), typed(value, "all", "OR")];
+      const unused = hasUnclosedQuote(value);
+      expect(readCatalogSearch(rows)?.unusedRows).toEqual(unused ? [2] : []);
+      expect(buildCatalogQuery(rows) === "stereolab").toBe(unused);
+    });
   });
 });
 

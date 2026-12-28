@@ -10,8 +10,13 @@ import {
   CATALOG_QUERY_MAX_LIMIT,
   CATALOG_QUERY_PAGE_LIMIT,
 } from "@/lib/features/catalog/constants";
+import { isCatalogSearchHelpEnabled } from "@/lib/features/catalog/flags";
 import { catalogSlice } from "@/lib/features/catalog/frontend";
 import { isCompilationArtistName } from "@/lib/features/catalog/is-compilation-artist";
+import {
+  hasUnclosedQuote,
+  rowTokens,
+} from "@/lib/features/catalog/searchReading";
 import {
   AlbumEntry,
   ArtistInGenreOption,
@@ -96,26 +101,54 @@ function fieldedTerm(prefix: string, value: string, negated: boolean): string {
     : words.map((w) => `${prefix}${w}`).join(" ");
 }
 
+/** A row's query text from the value as a whole: any quote mark that does not wrap it empties the row. */
+function typedRowText(row: CatalogSearchRow, negated: boolean): string {
+  if (!row.value.trim()) {
+    return "";
+  }
+  const inner = queryTermInnerValue(row.value);
+  if (!inner) {
+    return "";
+  }
+  const prefix = CATALOG_FIELD_PREFIXES[row.field] ?? "";
+  if (row.exact) {
+    return `${prefix}"${inner}"`;
+  }
+  return prefix ? fieldedTerm(prefix, inner, negated) : inner;
+}
+
+/** A row's query text from its terms, the row's field on each word and phrase with none typed. */
+function termRowText(row: CatalogSearchRow, negated: boolean): string {
+  if (hasUnclosedQuote(row.value)) {
+    return "";
+  }
+  return rowTokens(row, negated)
+    .map(({ kind, text, field }) => {
+      if (kind === "operator") {
+        return text;
+      }
+      const prefix = CATALOG_FIELD_PREFIXES[field ?? row.field] ?? "";
+      return kind === "phrase" ? `${prefix}"${text}"` : `${prefix}${text}`;
+    })
+    .join(" ");
+}
+
 /**
  * Render the query-builder rows back to the query string that the backend
  * parser will reparse.
  */
 export function buildCatalogQuery(rows: CatalogSearchRow[]): string {
+  const rowText = isCatalogSearchHelpEnabled() ? termRowText : typedRowText;
   const parts: string[] = [];
   for (let i = 0; i < rows.length; i++) {
     const row = rows[i];
-    if (!row.value.trim()) continue;
-    const inner = queryTermInnerValue(row.value);
-    if (!inner) continue;
-    const prefix = CATALOG_FIELD_PREFIXES[row.field] ?? "";
     // The first row's operator is never written, so it cannot negate.
     const negated = i > 0 && row.operator === "NOT";
-    const fullTerm = row.exact
-      ? `${prefix}"${inner}"`
-      : prefix
-        ? fieldedTerm(prefix, inner, negated)
-        : inner;
-    parts.push(i === 0 ? fullTerm : `${row.operator} ${fullTerm}`);
+    const term = rowText(row, negated);
+    if (!term) {
+      continue;
+    }
+    parts.push(i === 0 ? term : `${row.operator} ${term}`);
   }
   return parts.join(" ");
 }
