@@ -14,6 +14,9 @@ import {
   Sheet,
   Typography,
 } from "@mui/joy";
+import type { ReactNode } from "react";
+import { PhoneSearchHelp, PhoneSearchSummary } from "./CatalogSearchPhone";
+import { useIsPhoneSearchHelp } from "./CatalogSearchStatus";
 import { catalogFiltersActive } from "./Filters";
 import QueryBuilder from "./QueryBuilder";
 
@@ -26,9 +29,32 @@ export default function MobileSearchBar({
     useCatalogQuerySearch();
   const isOpen = useAppSelector(catalogSlice.selectors.isMobileSearchOpen);
   const filtersActive = catalogFiltersActive(filters);
-  const preview =
-    effectiveQuery.trim() ||
-    (filtersActive ? "Filters active" : "Search the catalog");
+  const fallback = filtersActive ? "Filters active" : "Search the catalog";
+  const isPhoneHelp = useIsPhoneSearchHelp();
+
+  const openButton = (label: ReactNode, name?: string) => (
+    <Button
+      size="sm"
+      variant="outlined"
+      color={color ?? "primary"}
+      aria-label={name}
+      sx={{
+        flexGrow: 1,
+        justifyContent: "flex-start",
+        gap: 1,
+        fontWeight: "normal",
+        color: effectiveQuery.trim() ? "text.primary" : "text.tertiary",
+        // A long reading on one line would otherwise widen the page.
+        ...(isPhoneHelp && { minWidth: 0 }),
+      }}
+      onClick={openMobileSearch}
+      startDecorator={<Troubleshoot />}
+    >
+      <Typography level="body-sm" noWrap sx={{ flex: 1, textAlign: "left" }}>
+        {label}
+      </Typography>
+    </Button>
+  );
 
   return (
     <Sheet
@@ -40,32 +66,22 @@ export default function MobileSearchBar({
           sm: "none",
         },
         my: 1,
+        ...(isPhoneHelp && { flexDirection: "column", gap: 0.5 }),
       }}
     >
-      <Button
-        size="sm"
-        variant="outlined"
-        color={color ?? "primary"}
-        sx={{
-          flexGrow: 1,
-          justifyContent: "flex-start",
-          gap: 1,
-          fontWeight: "normal",
-          color: effectiveQuery.trim() ? "text.primary" : "text.tertiary",
-        }}
-        onClick={openMobileSearch}
-        startDecorator={<Troubleshoot />}
-      >
-        <Typography level="body-sm" noWrap sx={{ flex: 1, textAlign: "left" }}>
-          {preview}
-        </Typography>
-      </Button>
+      {isPhoneHelp ? (
+        <PhoneSearchSummary fallback={fallback}>{openButton}</PhoneSearchSummary>
+      ) : (
+        openButton(effectiveQuery.trim() || fallback)
+      )}
       <Modal open={isOpen} onClose={closeMobileSearch}>
         <ModalDialog
           aria-labelledby="catalog-search-modal"
           layout="fullscreen"
           sx={{
             paddingTop: "7rem",
+            // The sentence and examples can run past a short screen, and Done has to stay reachable.
+            ...(isPhoneHelp && { overflowY: "auto" }),
           }}
         >
           <ModalClose
@@ -75,7 +91,10 @@ export default function MobileSearchBar({
           />
           <Sheet sx={{ display: "flex", flexDirection: "column", gap: 2 }}>
             <Box sx={{ flexGrow: 1, minWidth: 0 }}>
-              <QueryBuilder color={color} />
+              <QueryBuilder
+                color={color}
+                below={isPhoneHelp ? (pickExample) => <PhoneSearchHelp onPick={pickExample} /> : undefined}
+              />
             </Box>
             <Button color={color ?? "primary"} onClick={closeMobileSearch}>
               Done

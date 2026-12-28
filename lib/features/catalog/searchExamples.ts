@@ -16,6 +16,8 @@ export const CATALOG_SEARCH_EXAMPLES: readonly (CatalogSearchExample & {
   needsTrackSearch?: true;
   /** Said in place of `description` when song search is off. */
   withoutTrackSearch?: string;
+  /** Not offered on a phone, which has room for fewer. */
+  wideOnly?: true;
 })[] = [
   {
     text: "la paradoja",
@@ -24,7 +26,7 @@ export const CATALOG_SEARCH_EXAMPLES: readonly (CatalogSearchExample & {
   },
   { text: '"cat power"', description: "Quotes keep whole words together, in that order", tag: "Exact" },
   { text: "stereolab NOT peng", description: "Leave something out. NOT and OR are written in capitals" },
-  { text: 'stereolab OR "cat power"', description: "Either one" },
+  { text: 'stereolab OR "cat power"', description: "Either one", wideOnly: true },
   {
     text: "label:matador",
     description: "The same as picking Labels from the menu; artist:, album: and track: work too",
@@ -32,10 +34,12 @@ export const CATALOG_SEARCH_EXAMPLES: readonly (CatalogSearchExample & {
   },
 ];
 
-/** The examples that are true of this build. */
-export function catalogSearchExamples(): CatalogSearchExample[] {
+/** The examples that are true of this build, or those of them a phone offers. */
+export function catalogSearchExamples({ phone = false }: { phone?: boolean } = {}): CatalogSearchExample[] {
   const tracks = isCatalogTrackSearchUiEnabled();
-  return CATALOG_SEARCH_EXAMPLES.filter((example) => tracks || !example.needsTrackSearch).map(
+  return CATALOG_SEARCH_EXAMPLES.filter(
+    (example) => (tracks || !example.needsTrackSearch) && !(phone && example.wideOnly),
+  ).map(
     ({ text, tag, description, withoutTrackSearch }) => ({
       text,
       description: (!tracks && withoutTrackSearch) || description,
