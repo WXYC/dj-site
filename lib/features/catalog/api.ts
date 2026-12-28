@@ -78,6 +78,8 @@ export type LibraryQueryResult = {
   total: number;
   page: number;
   totalPages: number;
+  /** Set on a count read the backend did not answer, whose `total` means nothing. */
+  unanswered?: true;
 };
 
 /**
@@ -89,6 +91,13 @@ export type CatalogInfiniteQueryArg = Omit<
   "page" | "limit" | "sort"
 > &
   Required<Pick<LibraryQueryParams, "sort">>;
+
+/**
+ * A one-row read is asked only for its `total`, shown beside another control
+ * that leaves the number out when it fails. So a failure is neither toasted nor
+ * reported, and a body that is not JSON must not read as a total of zero.
+ */
+const isCountRead = ({ limit }: LibraryQueryParams) => limit === 1;
 
 function transformLibraryQueryResponse(
   response: LibraryQueryResponseJSON | null,
@@ -175,8 +184,18 @@ export const catalogApi = createApi({
         url: "/query",
         params,
       }),
-      transformResponse: (response: LibraryQueryResponseJSON | null) =>
-        transformLibraryQueryResponse(response),
+      transformResponse: (
+        response: LibraryQueryResponseJSON | null,
+        _meta,
+        params,
+      ) => ({
+        ...transformLibraryQueryResponse(response),
+        ...(response === null && isCountRead(params)
+          ? { unanswered: true as const }
+          : {}),
+      }),
+      transformErrorResponse: (error: FetchBaseQueryError, _meta, params) =>
+        isCountRead(params) ? { ...error, expected: true } : error,
       // Per-row AlbumDetail tags on top of the list tag. This endpoint serves
       // status-filtered views (`missing: true`) whose membership a single-row
       // PATCH changes, and — unlike its infinite sibling —

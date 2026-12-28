@@ -16,6 +16,19 @@ describe("useDebouncedValue", () => {
     expect(result.current).toBe("hello");
   });
 
+  it("holds an initial value until the first delay passes", () => {
+    const { result } = renderHook(() =>
+      useDebouncedValue<string | null>("hello", 150, undefined, null)
+    );
+    expect(result.current).toBeNull();
+
+    act(() => {
+      vi.advanceTimersByTime(150);
+    });
+
+    expect(result.current).toBe("hello");
+  });
+
   it("does not update before delay", () => {
     const { result, rerender } = renderHook(
       ({ value }) => useDebouncedValue(value, 150),
