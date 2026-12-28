@@ -1,3 +1,4 @@
+import { tabularNumsSx } from "@/src/utilities/modern/recordTableSx";
 import type { SxProps } from "@mui/joy/styles/types";
 
 /**
@@ -65,6 +66,15 @@ export const catalogSearchHelpOptionSx = {
   px: 1.5,
   py: 0.5,
   '&[aria-selected="true"]': { bgcolor: "primary.softBg" },
+} as const;
+
+/** Wide enough for the longest count, so that one arriving moves nothing. */
+export const catalogSearchHelpCountSx = {
+  ...tabularNumsSx,
+  flexShrink: 0,
+  minWidth: "15ch",
+  textAlign: "right",
+  whiteSpace: "nowrap",
 } as const;
 
 export const catalogSearchHelpKeyCapSx = {

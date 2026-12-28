@@ -12,6 +12,7 @@ import type { SxProps } from "@mui/joy/styles/types";
 import { useRef, type ReactNode } from "react";
 import { Transition } from "react-transition-group";
 import {
+  catalogSearchHelpCountSx,
   catalogSearchHelpKeyCapSx,
   catalogSearchHelpOptionSx,
   catalogSearchJoinedBorder,
@@ -19,14 +20,16 @@ import {
 
 export type CatalogSearchPanelOption = {
   text: string;
-  description: ReactNode;
+  description?: ReactNode;
   tag?: string;
+  /** Said at the right; empty holds the column for a count that is not known. */
+  count?: string;
 };
 
 type Props = {
   open: boolean;
   anchorEl: HTMLElement | null;
-  heading: string;
+  heading: ReactNode;
   id: string;
   listboxId: string;
   optionId: (index: number) => string;
@@ -104,7 +107,12 @@ export default function CatalogSearchPanel({
                   onMouseDown={(event) => event.preventDefault()}
                   sx={{ ...(entryPanelSx(catalogSearchJoinedBorder) as object), overflowY: "auto" } as SxProps}
                 >
-                  <Typography id={headingId} level="body-xs" textColor="text.tertiary" sx={{ px: 1.5, pt: 1 }}>
+                  <Typography
+                    id={headingId}
+                    level="body-xs"
+                    textColor="text.tertiary"
+                    sx={{ px: 1.5, pt: 1, overflowWrap: "anywhere" }}
+                  >
                     {heading}
                   </Typography>
                   <Box id={listboxId} role="listbox" aria-labelledby={headingId} sx={{ py: 0.5, flexShrink: 0 }}>
@@ -118,17 +126,36 @@ export default function CatalogSearchPanel({
                         aria-selected={index === highlighted}
                         tabIndex={-1}
                         onMouseMove={() => onHighlight(index)}
-                        onClick={() => onPick(index)}
+                        // A later click of a double click never picks: the first one may have
+                        // swapped this option in under the pointer. A key press counts no clicks.
+                        onClick={(event) => {
+                          if (event.detail <= 1) {
+                            onPick(index);
+                          }
+                        }}
                         sx={catalogSearchHelpOptionSx}
                       >
                         <Box sx={{ minWidth: 0, flex: 1 }}>
                           <Typography component="span" level="body-sm" textColor="text.primary" fontWeight="md" data-example>
                             {option.text}
                           </Typography>
-                          <Typography component="span" level="body-xs" textColor="text.secondary" display="block">
-                            {option.description}
-                          </Typography>
+                          {option.description && (
+                            <Typography component="span" level="body-xs" textColor="text.secondary" display="block">
+                              {option.description}
+                            </Typography>
+                          )}
                         </Box>
+                        {option.count !== undefined && (
+                          <Typography
+                            component="span"
+                            level="body-xs"
+                            textColor="text.secondary"
+                            data-count
+                            sx={catalogSearchHelpCountSx}
+                          >
+                            {option.count}
+                          </Typography>
+                        )}
                         {option.tag && (
                           <Typography component="span" level="body-xs" sx={{ color: "primary.500", flexShrink: 0 }}>
                             {option.tag}

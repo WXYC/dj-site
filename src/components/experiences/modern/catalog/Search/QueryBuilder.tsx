@@ -151,8 +151,7 @@ function CatalogSearchRowSegment({
   onRemove: () => void;
   updateRow: (id: string, updates: Partial<CatalogSearchRow>) => void;
   prefixMove: ReturnType<typeof useFieldPrefixMove>;
-  /** Set on the row the help serves. */
-  help?: ReturnType<typeof useCatalogSearchHelp>;
+  help: ReturnType<typeof useCatalogSearchHelp>;
 }) {
   const hasValue = row.value !== "";
   const operatorCol = catalogSearchOperatorColWidth(multiRow);
@@ -206,7 +205,7 @@ function CatalogSearchRowSegment({
           ref={quote.inputRef}
           {...quote.inputProps}
           {...prefixMove.inputProps(change)}
-          {...help?.inputProps}
+          {...help.inputProps(row)}
           data-testid={isFirst ? "catalog-search-input" : undefined}
           type="text"
           placeholder={isFirst ? "Search the catalog" : undefined}
@@ -241,7 +240,7 @@ function CatalogSearchRowSegment({
           </IconButton>
         )}
 
-        {help && <CatalogSearchHelpButton help={help} />}
+        {isFirst && <CatalogSearchHelpButton help={help} />}
       </Box>
 
       <CatalogSearchInFieldCluster
@@ -340,7 +339,7 @@ export default function QueryBuilder({ color = "primary" }: QueryBuilderProps) {
                     onRemove={() => removeRow(row.id)}
                     updateRow={updateRow}
                     prefixMove={prefixMove}
-                    help={row.id === help.rowId ? help : undefined}
+                    help={help}
                   />
                 </Box>
               );
