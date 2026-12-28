@@ -60,8 +60,9 @@ test.describe("Catalog query builder", () => {
 
     await page.getByTestId("catalog-search-add-row").click();
 
-    const textboxes = page.getByRole("textbox");
-    const secondInput = textboxes.nth(1);
+    // By position among the box's text fields: only the first row's input has a
+    // test id, and that input's role depends on a build flag.
+    const secondInput = page.getByTestId("catalog-search-box").locator('input[type="text"]').nth(1);
     const row1FieldCombo = page
       .getByRole("combobox")
       .filter({ hasText: "Artists" })

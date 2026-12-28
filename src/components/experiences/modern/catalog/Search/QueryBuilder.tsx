@@ -1,6 +1,7 @@
 "use client";
 
 import { isCatalogTrackSearchUiEnabled } from "@/lib/features/catalog/flags";
+import { splitLeadingFieldPrefix } from "@/lib/features/catalog/searchReading";
 import type { CatalogSearchField, CatalogSearchRow } from "@/lib/features/catalog/types";
 import { useCatalogQuerySearch } from "@/src/hooks/catalogHooks";
 import { Add, Cancel, Remove, Troubleshoot } from "@mui/icons-material";
@@ -14,6 +15,7 @@ import {
   Sheet,
   Typography,
 } from "@mui/joy";
+import CatalogSearchHelp, { CatalogSearchHelpButton, useCatalogSearchHelp } from "./CatalogSearchHelp";
 import FieldPrefixNotice, { useFieldPrefixMove } from "./FieldPrefixNotice";
 import { Filters } from "./Filters";
 import SortBySelect from "./SortBySelect";
@@ -24,6 +26,7 @@ import {
   catalogInFieldClusterSx,
   catalogInLabelSx,
   catalogSearchActionSlotSx,
+  catalogSearchBoxJoinedSx,
   catalogSearchBoxSx,
   catalogSearchFiltersGutterSx,
   catalogSearchFiltersSlotSx,
@@ -137,6 +140,7 @@ function CatalogSearchRowSegment({
   onRemove,
   updateRow,
   prefixMove,
+  help,
 }: {
   row: CatalogSearchRow;
   isFirst: boolean;
@@ -147,6 +151,8 @@ function CatalogSearchRowSegment({
   onRemove: () => void;
   updateRow: (id: string, updates: Partial<CatalogSearchRow>) => void;
   prefixMove: ReturnType<typeof useFieldPrefixMove>;
+  /** Set on the row the help serves. */
+  help?: ReturnType<typeof useCatalogSearchHelp>;
 }) {
   const hasValue = row.value !== "";
   const operatorCol = catalogSearchOperatorColWidth(multiRow);
@@ -200,6 +206,7 @@ function CatalogSearchRowSegment({
           ref={quote.inputRef}
           {...quote.inputProps}
           {...prefixMove.inputProps(change)}
+          {...help?.inputProps}
           data-testid={isFirst ? "catalog-search-input" : undefined}
           type="text"
           placeholder={isFirst ? "Search the catalog" : undefined}
@@ -233,6 +240,8 @@ function CatalogSearchRowSegment({
             <Cancel fontSize="small" />
           </IconButton>
         )}
+
+        {help && <CatalogSearchHelpButton help={help} />}
       </Box>
 
       <CatalogSearchInFieldCluster
@@ -290,50 +299,64 @@ export default function QueryBuilder({ color = "primary" }: QueryBuilderProps) {
   const prefixMove = useFieldPrefixMove(rows, updateRow);
   const multiRow = rows.length > 1;
 
+  /** Replaces every row with one holding an example, taken in as the same text typed would be. */
+  function pickExample(text: string) {
+    const split = splitLeadingFieldPrefix(text, { enter: true });
+    const [first, ...others] = rows;
+    others.forEach((row) => removeRow(row.id));
+    handleValueChange(first, split?.rest ?? text, updateRow, split?.field ?? "all");
+    prefixMove.reset();
+  }
+  const help = useCatalogSearchHelp(rows[0].id, pickExample);
+
   return (
     <Box sx={{ py: 0.5, flexShrink: 0, minWidth: 0 }}>
-      <Sheet
-        variant="outlined"
-        data-testid="catalog-search-box"
-        sx={{
-          ...catalogSearchBoxSx,
-        }}
-        suppressHydrationWarning
-      >
-        <Box sx={catalogSearchRowsAnimatedSx(rows.length)}>
-          {rows.map((row, index) => {
-            const isFirst = index === 0;
-            return (
-              <Box
-                key={row.id}
-                sx={index > 0 ? catalogSearchRowRevealSx : undefined}
-              >
-                {index > 0 && <Divider sx={{ my: 0.25 }} />}
-                <CatalogSearchRowSegment
-                  row={row}
-                  isFirst={isFirst}
-                  multiRow={multiRow}
-                  showAdd={isFirst}
-                  showRemove={!isFirst}
-                  onAdd={addRow}
-                  onRemove={() => removeRow(row.id)}
-                  updateRow={updateRow}
-                  prefixMove={prefixMove}
-                />
-              </Box>
-            );
-          })}
-        </Box>
-        <Divider sx={{ my: 0.25 }} />
-        <Box sx={catalogSearchFiltersGutterSx}>
-          <Box sx={catalogSearchFiltersSlotSx}>
-            <Filters />
+      <CatalogSearchHelp help={help}>
+        <Sheet
+          variant="outlined"
+          data-testid="catalog-search-box"
+          sx={{
+            ...catalogSearchBoxSx,
+            ...(help.open && catalogSearchBoxJoinedSx),
+          }}
+          suppressHydrationWarning
+        >
+          <Box sx={catalogSearchRowsAnimatedSx(rows.length)}>
+            {rows.map((row, index) => {
+              const isFirst = index === 0;
+              return (
+                <Box
+                  key={row.id}
+                  sx={index > 0 ? catalogSearchRowRevealSx : undefined}
+                >
+                  {index > 0 && <Divider sx={{ my: 0.25 }} />}
+                  <CatalogSearchRowSegment
+                    row={row}
+                    isFirst={isFirst}
+                    multiRow={multiRow}
+                    showAdd={isFirst}
+                    showRemove={!isFirst}
+                    onAdd={addRow}
+                    onRemove={() => removeRow(row.id)}
+                    updateRow={updateRow}
+                    prefixMove={prefixMove}
+                    help={row.id === help.rowId ? help : undefined}
+                  />
+                </Box>
+              );
+            })}
           </Box>
-          <Box sx={catalogSearchSortSlotSx}>
-            <SortBySelect />
+          <Divider sx={{ my: 0.25 }} />
+          <Box sx={catalogSearchFiltersGutterSx}>
+            <Box sx={catalogSearchFiltersSlotSx}>
+              <Filters />
+            </Box>
+            <Box sx={catalogSearchSortSlotSx}>
+              <SortBySelect />
+            </Box>
           </Box>
-        </Box>
-      </Sheet>
+        </Sheet>
+      </CatalogSearchHelp>
       <FieldPrefixNotice move={prefixMove} />
     </Box>
   );

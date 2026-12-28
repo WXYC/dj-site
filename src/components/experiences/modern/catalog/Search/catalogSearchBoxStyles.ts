@@ -35,6 +35,48 @@ export const catalogSearchBoxSx: SxProps = {
   },
 };
 
+/** The outline shared by the box and the panel open under it. */
+export const catalogSearchJoinedBorder = "primary.300";
+
+/** Squares the box's bottom and hides that edge, so its outline runs on into the panel. */
+export const catalogSearchBoxJoinedSx = {
+  borderBottomLeftRadius: 0,
+  borderBottomRightRadius: 0,
+  borderColor: catalogSearchJoinedBorder,
+  borderBottomColor: "transparent",
+  // The focus ring would draw across the seam.
+  "&:focus-within": {
+    borderColor: "var(--wxyc-palette-primary-300)",
+    borderBottomColor: "transparent",
+    boxShadow: "none",
+  },
+} as const;
+
+export const catalogSearchHelpOptionSx = {
+  display: "flex",
+  alignItems: "center",
+  gap: 1,
+  width: "100%",
+  border: 0,
+  background: "transparent",
+  font: "inherit",
+  textAlign: "left",
+  cursor: "pointer",
+  px: 1.5,
+  py: 0.5,
+  '&[aria-selected="true"]': { bgcolor: "primary.softBg" },
+} as const;
+
+export const catalogSearchHelpKeyCapSx = {
+  display: "inline-block",
+  px: 0.5,
+  border: "1px solid",
+  borderColor: "neutral.outlinedBorder",
+  borderRadius: "xs",
+  bgcolor: "background.level1",
+  fontFamily: "inherit",
+} as const;
+
 export const catalogSearchRowsSx: SxProps = {
   pl: 0.75,
   pr: 0.5,
