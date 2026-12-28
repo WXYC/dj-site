@@ -152,7 +152,8 @@ export default function SearchForm() {
             <ul>
               <li>
                 Results must match every word you type, unless you use{" "}
-                <b>OR</b> or <b>NOT</b>.
+                <b>OR</b> or <b>NOT</b>. Records by an artist whose other name is
+                close to what you typed can show up too.
               </li>
               <li>
                 Words match the start of a word in an artist name or album
@@ -174,7 +175,7 @@ export default function SearchForm() {
                 <em>artist:&quot;juana molina&quot;</em>.
               </li>
               <li>
-                Quotes search for words together, in that order:{" "}
+                Quotes search for whole words together, in that order:{" "}
                 <em>&quot;cat power&quot;</em>.
               </li>
               <li>
@@ -186,8 +187,8 @@ export default function SearchForm() {
               {/* The backend reads `track:` as a plain word while track search is off. */}
               {isCatalogTrackSearchUiEnabled() && (
                 <li>
-                  Plain words also find song titles and credits. <b>track:</b>{" "}
-                  searches only those, as in{" "}
+                  Plain words and quoted phrases also find song titles and
+                  credits. <b>track:</b> searches only those, as in{" "}
                   <em>track:&quot;la paradoja&quot;</em>.
                 </li>
               )}
