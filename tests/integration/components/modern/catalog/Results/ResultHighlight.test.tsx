@@ -1,0 +1,220 @@
+import { describe, it, expect, vi, afterEach } from "vitest";
+import { screen } from "@testing-library/react";
+import { createTestAlbum, createTestArtist } from "@/tests/helpers";
+import type { AlbumEntry, CatalogSearchRow } from "@/lib/features/catalog/types";
+
+vi.mock("next/font/google", () => ({
+  Kanit: () => ({ style: { fontFamily: "Kanit, sans-serif" } }),
+}));
+vi.mock("next/font/local", () => ({
+  default: () => ({ style: { fontFamily: "Minbus, sans-serif" } }),
+}));
+
+import { renderWithModernTheme } from "@/tests/helpers/renderModern";
+
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }),
+  usePathname: () => "/dashboard/catalog",
+}));
+
+vi.mock("next/link", () => ({
+  default: ({ children, href }: { children: React.ReactNode; href: string }) => <a href={href}>{children}</a>,
+}));
+
+vi.mock("@/src/hooks/flowsheetHooks", () => ({
+  useLiveStatus: () => ({ live: false }),
+  useQueue: () => ({ addToQueue: vi.fn() }),
+}));
+
+vi.mock("@/lib/features/authentication/client", async () => {
+  const { createAuthClientModuleMock } = await import("@/tests/helpers/auth-client-mock");
+  return createAuthClientModuleMock();
+});
+
+vi.mock("@/src/components/experiences/modern/catalog/Results/ResultsContainer", () => ({
+  default: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
+}));
+
+const search = vi.hoisted(() => ({ rows: [] as unknown[], results: [] as unknown[], mobile: false }));
+
+vi.mock("@/src/hooks/catalogHooks", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/src/hooks/catalogHooks")>()),
+  useCatalogQuerySearch: () => ({
+    rows: search.rows,
+    selected: [],
+    setSelection: vi.fn(),
+    sortBy: "album",
+    sortOrder: "asc",
+  }),
+  useCatalogQueryResults: () => ({
+    results: search.results,
+    isLoadingInitial: false,
+    hasNextPage: false,
+    fetchNextPage: vi.fn(),
+    isFetchingMore: false,
+  }),
+}));
+
+vi.mock("@/src/hooks/useMediaQuery", () => ({
+  useMediaQuery: () => search.mobile,
+}));
+
+import { highlightTerms } from "@/lib/features/catalog/searchHighlight";
+import Results from "@/src/components/experiences/modern/catalog/Results/Results";
+import { buildCatalogQuery } from "@/src/hooks/catalogHooks";
+
+type RowSpec = [field: CatalogSearchRow["field"], value: string, operator?: CatalogSearchRow["operator"]];
+
+const moon = createTestAlbum({
+  id: 1,
+  title: "Moon Pix",
+  label: "Moon Records",
+  artist: createTestArtist({ name: "Moon Duo" }),
+  alternate_artist: "Moon Alternate",
+  matched_via: [{ source: "cta", title: "Moonshiner" }],
+});
+
+const toRows = (specs: RowSpec[]): CatalogSearchRow[] =>
+  specs.map(([field, value, operator = "AND"], index) => ({
+    id: String(index),
+    field,
+    value,
+    operator,
+    exact: value.startsWith('"') && value.endsWith('"'),
+  }));
+
+function renderResults(specs: RowSpec[], album: AlbumEntry = moon) {
+  search.rows = toRows(specs);
+  search.results = [album];
+  return renderWithModernTheme(<Results color="primary" />);
+}
+
+const marks = (container: HTMLElement) => [...container.querySelectorAll("mark")].map((mark) => mark.textContent);
+
+/** The elements whose own text holds a mark, by their whole text. */
+const tintedTexts = (container: HTMLElement) => [
+  ...new Set([...container.querySelectorAll("mark")].map((mark) => mark.parentElement?.textContent)),
+];
+
+/** The row or card markup less the ids React numbers per render. */
+const markup = (container: HTMLElement) => container.innerHTML.replace(/ (id|for|aria-[a-z]+by)="[^"]*"/g, "");
+
+// The tint reads the rows, so it has to find in them what the query sends.
+describe("the tinted terms and the query sent", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it.each<[RowSpec[]]>([
+    [[["all", "stereolab"], ["all", "juana molina", "NOT"]]],
+    [[["artist", "juana molina"], ["album", "moon pix", "NOT"]]],
+    [[["all", "stereolab"], ["all", '12" vinyl', "NOT"]]],
+    [[["all", "stereolab"], ["all", '"cat power" moon', "NOT"]]],
+    [[["all", "stereolab"], ["all", "peng OR cat", "NOT"]]],
+    [[["artist", "stereolab NOT peng"]]],
+    [[["artist", '"cat power" moon'], ["all", "label:matador", "OR"]]],
+    [[["all", '"peng'], ["all", "moon", "OR"], ["track", "pix", "AND"]]],
+    [[["all", "stereolab OR"], ["all", "moon", "AND"]]],
+    [[["artist", "   "], ["album", "dots", "NOT"]]],
+    [[["all", '"cat power"']]],
+  ])("agree for %j", (specs) => {
+    vi.stubEnv("NEXT_PUBLIC_CATALOG_SEARCH_HELP_ENABLED", "true");
+    const rows = toRows(specs);
+
+    expect(highlightTerms(rows)).toEqual(highlightTerms(toRows([["all", buildCatalogQuery(rows)]])));
+  });
+});
+
+describe.each([
+  ["table", false, "Moon Records"],
+  // The card holds the label in one line with the call number and plays.
+  ["phone cards", true, "Moon Records"],
+])("tinting the matched words in the %s", (_layout, mobile, labelText) => {
+  const setUp = (help: boolean) => {
+    search.mobile = mobile;
+    vi.stubEnv("NEXT_PUBLIC_CATALOG_SEARCH_HELP_ENABLED", String(help));
+    vi.stubEnv("NEXT_PUBLIC_CATALOG_TRACK_SEARCH_UI_ENABLED", "true");
+  };
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it("tints the album title, artist, label and chip title for an All search", () => {
+    setUp(true);
+    const { container } = renderResults([["all", "moon"]]);
+
+    const texts = tintedTexts(container);
+    expect(texts).toContain("Moon Pix");
+    expect(texts).toContain("Moon Duo");
+    expect(texts).toContain("matched on track: Moonshiner");
+    expect(texts.some((text) => text?.includes(labelText))).toBe(true);
+    expect(texts).not.toContain("Moon Alternate");
+    expect(new Set(marks(container))).toEqual(new Set(["Moon"]));
+  });
+
+  it("tints only the artist for an Artists search", () => {
+    setUp(true);
+    const { container } = renderResults([["artist", "moon"]]);
+
+    expect(tintedTexts(container)).toEqual(["Moon Duo"]);
+  });
+
+  it("keeps the full text in the title attributes and the chip's name", () => {
+    setUp(true);
+    renderResults([["all", "moon"]]);
+
+    expect(screen.getAllByTitle("Moon Pix").length).toBeGreaterThan(0);
+    expect(screen.getByLabelText("matched on track: Moonshiner")).toBeDefined();
+  });
+
+  it("does not tint the Various Artists name", () => {
+    setUp(true);
+    const compilation = createTestAlbum({
+      id: 2,
+      title: "Dub",
+      artist: createTestArtist({ name: "Various Artists", lettercode: "V/A", numbercode: 0 }),
+    });
+    const { container } = renderResults([["all", "various"]], compilation);
+
+    expect(marks(container)).toEqual([]);
+  });
+
+  it.each<[string, RowSpec[], string[]]>([
+    ["nothing of a NOT row of several words", [["all", "stereolab"], ["all", "moon duo", "NOT"]], []],
+    ["nothing of a NOT row that follows an unused row", [["all", '"peng'], ["all", "moon", "NOT"]], []],
+    ["the word a NOT row still requires", [["all", "stereolab"], ["all", '"pix" duo', "NOT"]], ["duo"]],
+    ["the terms of a row with quotes inside it", [["all", 'stereolab OR "moon duo"']], ["Moon Duo"]],
+  ])("tints %s", (_name, rows, expected) => {
+    setUp(true);
+    const { container } = renderResults(rows);
+
+    expect([...new Set(marks(container))].map((mark) => mark?.toLowerCase())).toEqual(
+      expected.map((mark) => mark.toLowerCase()),
+    );
+  });
+
+  it("renders no mark and the same markup as a search with nothing to tint, with the flag off", () => {
+    setUp(false);
+    const matching = renderResults([["all", "moon"]]);
+    expect(marks(matching.container)).toEqual([]);
+    const off = markup(matching.container);
+    matching.unmount();
+
+    setUp(true);
+    const unmatched = renderResults([["all", "stereolab"]]);
+    expect(markup(unmatched.container)).toBe(off);
+  });
+
+  it("leaves each cell a single run of text with the flag off", () => {
+    setUp(false);
+    renderResults([["all", "moon"]]);
+
+    for (const element of screen.getAllByTitle("Moon Pix")) {
+      if (element.tagName !== "IMG") {
+        expect(element.childNodes).toHaveLength(1);
+      }
+    }
+    expect(screen.getByText("matched on track: Moonshiner").childNodes).toHaveLength(1);
+  });
+});

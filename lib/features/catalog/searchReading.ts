@@ -30,7 +30,7 @@ export type CatalogSearchReading = {
   unusedRows: number[];
 };
 
-type Term = {
+export type Term = {
   text: string;
   phrase: boolean;
   field: CatalogSearchField;
@@ -57,7 +57,7 @@ const MAX_PLAIN_WORDS = 16;
 // term starts, so the one in `12"` is part of its word.
 const TOKEN = /\s*(?:(AND|OR|NOT)(?=\s|$)|(artist|album|label|track):|"([^"]*)("?)|(\S+))/gy;
 
-const HAS_LETTER_OR_DIGIT = /[\p{L}\p{N}]/u;
+export const HAS_LETTER_OR_DIGIT = /[\p{L}\p{N}]/u;
 const HAS_PUNCTUATION_OR_SYMBOL = /[\p{P}\p{S}]/u;
 
 /** Splits one row's text into terms the way the backend parser does. */
@@ -236,8 +236,13 @@ function cutPlainWords(alternatives: Term[][]): Term[][] {
   return [distinct.slice(-MAX_PLAIN_WORDS)];
 }
 
+/** The terms the backend searches for, from every `OR` alternative. */
+export function searchedCatalogTerms(rows: CatalogSearchRow[]): Term[] {
+  return cutPlainWords(searchedTerms(parseRows(rows).alternatives)).flat();
+}
+
 /** A word too short to be looked for in a label, counted as the backend counts it. */
-function isShortWord({ text, phrase }: Term): boolean {
+export function isShortWord({ text, phrase }: Term): boolean {
   if (phrase || !HAS_LETTER_OR_DIGIT.test(text)) {
     return false;
   }
