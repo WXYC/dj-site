@@ -88,6 +88,31 @@ export function hasUnclosedQuote(value: string): boolean {
   return tokenizeRowValue(value).some((token) => token.kind === "unclosed");
 }
 
+/**
+ * The field a row's text opens with and what follows the prefix, once that is
+ * one complete term: a word with a space after it, a closed phrase, or with
+ * `enter` anything at all. `null` when the text does not open with a prefix, or
+ * holds a second prefix or term, which the row's menu could not stand for.
+ */
+export function splitLeadingFieldPrefix(
+  value: string,
+  { enter = false }: { enter?: boolean } = {},
+): { field: TypedField; rest: string } | null {
+  const [first, ...others] = value.matchAll(TOKEN);
+  const prefix = first?.[2];
+  if (!prefix || first[0] !== `${prefix}:`) {
+    return null;
+  }
+  const rest = value.slice(first[0].length).trimStart();
+  const terms = others.filter(([, operator]) => !operator);
+  if (!rest || terms.length > 1 || terms.some(([, , second]) => second)) {
+    return null;
+  }
+  const [, , , quoted, closing, word] = terms[0] ?? [];
+  const complete = (closing && quoted.trim()) || (word && /\s$/.test(value));
+  return enter || complete ? { field: prefix as TypedField, rest } : null;
+}
+
 /** A row's tokens as the row is sent: some rows go as one phrase. */
 export function rowTokens(row: CatalogSearchRow, negated: boolean): QueryToken[] {
   if (row.exact && !row.value.includes('"') && row.value.trim()) {

@@ -14,6 +14,7 @@ import {
   Sheet,
   Typography,
 } from "@mui/joy";
+import FieldPrefixNotice, { useFieldPrefixMove } from "./FieldPrefixNotice";
 import { Filters } from "./Filters";
 import SortBySelect from "./SortBySelect";
 import UnclosedQuoteRow, { useUnclosedQuote } from "./UnclosedQuoteRow";
@@ -57,6 +58,7 @@ function handleValueChange(
   row: CatalogSearchRow,
   next: string,
   updateRow: (id: string, updates: Partial<CatalogSearchRow>) => void,
+  field?: CatalogSearchField,
 ) {
   const trimmed = next.trim();
   const exact =
@@ -64,6 +66,7 @@ function handleValueChange(
   updateRow(row.id, {
     value: next,
     exact,
+    ...(field && { field }),
   });
 }
 
@@ -133,6 +136,7 @@ function CatalogSearchRowSegment({
   onAdd,
   onRemove,
   updateRow,
+  prefixMove,
 }: {
   row: CatalogSearchRow;
   isFirst: boolean;
@@ -142,10 +146,16 @@ function CatalogSearchRowSegment({
   onAdd: () => void;
   onRemove: () => void;
   updateRow: (id: string, updates: Partial<CatalogSearchRow>) => void;
+  prefixMove: ReturnType<typeof useFieldPrefixMove>;
 }) {
   const hasValue = row.value !== "";
   const operatorCol = catalogSearchOperatorColWidth(multiRow);
-  const quote = useUnclosedQuote(row.value, (next) => handleValueChange(row, next, updateRow));
+  const quote = useUnclosedQuote(row.value, (next) => change(next));
+
+  function change(next: string, typing?: { enter?: boolean; composing?: boolean }) {
+    const move = prefixMove.take(row, next, quote.inputRef.current, typing);
+    handleValueChange(row, move?.rest ?? next, updateRow, move?.field);
+  }
 
   return (
     <UnclosedQuoteRow
@@ -189,12 +199,15 @@ function CatalogSearchRowSegment({
         <input
           ref={quote.inputRef}
           {...quote.inputProps}
+          {...prefixMove.inputProps(change)}
           data-testid={isFirst ? "catalog-search-input" : undefined}
           type="text"
           placeholder={isFirst ? "Search the catalog" : undefined}
           value={row.value}
           autoComplete="off"
-          onChange={(e) => handleValueChange(row, e.target.value, updateRow)}
+          onChange={(e) =>
+            change(e.target.value, { composing: (e.nativeEvent as InputEvent).isComposing })
+          }
           onClick={(e) => e.stopPropagation()}
         />
 
@@ -274,6 +287,7 @@ export type QueryBuilderProps = {
 export default function QueryBuilder({ color = "primary" }: QueryBuilderProps) {
   const { rows, addRow, removeRow, updateRow } = useCatalogQuerySearch();
 
+  const prefixMove = useFieldPrefixMove(rows, updateRow);
   const multiRow = rows.length > 1;
 
   return (
@@ -304,6 +318,7 @@ export default function QueryBuilder({ color = "primary" }: QueryBuilderProps) {
                   onAdd={addRow}
                   onRemove={() => removeRow(row.id)}
                   updateRow={updateRow}
+                  prefixMove={prefixMove}
                 />
               </Box>
             );
@@ -319,6 +334,7 @@ export default function QueryBuilder({ color = "primary" }: QueryBuilderProps) {
           </Box>
         </Box>
       </Sheet>
+      <FieldPrefixNotice move={prefixMove} />
     </Box>
   );
 }
