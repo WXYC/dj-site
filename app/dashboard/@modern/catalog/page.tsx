@@ -1,5 +1,6 @@
 
 import PageHeader from "@/src/components/experiences/modern/Header/PageHeader";
+import CatalogSearchStatus from "@/src/components/experiences/modern/catalog/Search/CatalogSearchStatus";
 import MobileSearchBar from "@/src/components/experiences/modern/catalog/Search/MobileSearchBar";
 import SearchBar from "@/src/components/experiences/modern/catalog/Search/SearchBar";
 import Results from "@/src/components/experiences/modern/catalog/Results/Results";
@@ -22,6 +23,7 @@ export default function CatalogPage() {
       <>
         <MobileSearchBar color="primary" />
         <SearchBar color="primary" />
+        <CatalogSearchStatus />
         <Results color="primary" />
       </>
     </>
