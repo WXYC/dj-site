@@ -38,6 +38,7 @@ import { useAppDispatch, useAppSelector } from "@/lib/hooks";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAuthentication } from "./authenticationHooks";
 import { useDebouncedValue } from "./useDebouncedValue";
+import { useListingRetry } from "./useListingRetry";
 import { filterBySearchTerms } from "@/src/utilities/filterBySearchTerms";
 import {
   catalogTagsToQueryFlags,
@@ -364,6 +365,9 @@ export function useCatalogQueryResults() {
 
   const queryEnabled = ready && hasActiveQuery && !hasPartialRow;
 
+  const listing = useSearchLibraryQueryInfiniteQuery(queryArg, {
+    skip: !queryEnabled,
+  });
   const {
     data,
     currentData,
@@ -371,9 +375,10 @@ export function useCatalogQueryResults() {
     isError,
     hasNextPage,
     fetchNextPage,
-  } = useSearchLibraryQueryInfiniteQuery(queryArg, {
-    skip: !queryEnabled,
-  });
+    refetch,
+  } = listing;
+  // RTK sets this on the result but leaves it out of the hook's type.
+  const { isFetchNextPageError } = listing as { isFetchNextPageError?: boolean };
 
   // RTK keeps the last search's `data` while another loads, is skipped or fails.
   const dataAnswersSearch = data !== undefined && data === currentData;
@@ -441,6 +446,17 @@ export function useCatalogQueryResults() {
     dataAnswersSearch &&
     !(hasRotationClientFilter && rtkHasNextPage && results.length === 0);
 
+  const { failedPage, isRetrying, failedRetries, retry } = useListingRetry({
+    key: JSON.stringify(queryArg),
+    isFetching,
+    isError,
+    hasAnyPages: (currentData?.pages.length ?? 0) > 0,
+    hasNextPage,
+    refetch,
+    // A failed refresh of loaded pages is no next page to ask for again.
+    fetchNextPage: isFetchNextPageError ? fetchNextPage : refetch,
+  });
+
   return {
     results,
     total,
@@ -457,6 +473,11 @@ export function useCatalogQueryResults() {
     fetchNextPage,
     /** The rows of the search that `results` answers; absent until one has been seen. */
     answeredRows,
+    failedPage,
+    isRetrying,
+    failedRetries,
+    /** Sends the failed request again. */
+    retry,
   };
 }
 
