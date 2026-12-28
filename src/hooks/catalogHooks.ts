@@ -35,7 +35,7 @@ import {
 import { flowsheetSlice } from "@/lib/features/flowsheet/frontend";
 import { useGetRotationQuery } from "@/lib/features/rotation/api";
 import { useAppDispatch, useAppSelector } from "@/lib/hooks";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAuthentication } from "./authenticationHooks";
 import { useDebouncedValue } from "./useDebouncedValue";
 import { filterBySearchTerms } from "@/src/utilities/filterBySearchTerms";
@@ -399,17 +399,28 @@ export function useCatalogQueryResults() {
   const hasRotationClientFilter = rotationFilterBins.length > 0;
   const rtkHasNextPage = hasNextPage ?? false;
 
+  // The search this caller last asked a page of. A failure leaves every condition
+  // below met, so asking again would never stop; but RTK keeps a failure with its
+  // cached search, so `isError` alone would also block a return to that search.
+  const askedQueryArg = useRef(queryArg);
+
   useEffect(() => {
     if (!queryEnabled || !hasRotationClientFilter) return;
     if (isFetching || !rtkHasNextPage) return;
     if (results.length > 0) return;
+    if (isError && askedQueryArg.current === queryArg) {
+      return;
+    }
+    askedQueryArg.current = queryArg;
     void fetchNextPage();
   }, [
     queryEnabled,
     hasRotationClientFilter,
+    isError,
     isFetching,
     rtkHasNextPage,
     results.length,
+    queryArg,
     fetchNextPage,
   ]);
 
