@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  useCountLibraryQueryQuery,
   useSearchCatalogQuery,
   useSearchLibraryQueryInfiniteQuery,
   useSearchLibraryQueryQuery,
@@ -426,18 +427,17 @@ function useScopedTotal(
   params: LibraryQueryParams,
   skip: boolean,
 ): CatalogScopedTotal | undefined {
-  const { currentData, isFetching, isError } = useSearchLibraryQueryQuery(
+  const { currentData, isFetching, isError } = useCountLibraryQueryQuery(
     params,
     { skip },
   );
   if (skip) {
     return undefined;
   }
-  const failed = isError || currentData?.unanswered === true;
   return {
-    total: failed ? undefined : currentData?.total,
+    total: isError ? undefined : (currentData ?? undefined),
     isFetching,
-    isError: failed,
+    isError,
   };
 }
 
@@ -490,16 +490,14 @@ export function useCatalogScopedTotals({
     !hasUnclosedQuote(row.value) &&
     buildCatalogQuery([row]) !== "";
 
-  const paramsFor = (field: CatalogSearchField): LibraryQueryParams => ({
-    ...toLibraryQueryParams(
+  const paramsFor = (field: CatalogSearchField) =>
+    toLibraryQueryParams(
       rows.map((r) => (r.id === rowId ? { ...r, field } : r)),
       filters,
       0,
       sortBy,
       sortOrder,
-    ),
-    limit: 1,
-  });
+    );
   const skips = (field: CatalogSearchField) =>
     !countable || !fields.includes(field);
 

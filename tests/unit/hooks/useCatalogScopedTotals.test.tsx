@@ -4,6 +4,7 @@ import { http, HttpResponse } from "msw";
 import type { PropsWithChildren } from "react";
 import { Provider } from "react-redux";
 import { toast } from "sonner";
+import { safeCaptureException } from "@/lib/error-reporting";
 import { makeStore } from "@/lib/store";
 import { catalogApi } from "@/lib/features/catalog/api";
 import { catalogSlice } from "@/lib/features/catalog/frontend";
@@ -22,6 +23,11 @@ vi.mock("@/lib/features/authentication/client", async () => {
 
 vi.mock("sonner", () => ({
   toast: { error: vi.fn(), success: vi.fn() },
+}));
+
+vi.mock("@/lib/error-reporting", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/error-reporting")>()),
+  safeCaptureException: vi.fn(),
 }));
 
 let authState = { authenticating: false, authenticated: true };
@@ -89,6 +95,9 @@ function render(store: Store, args: Partial<Args> = {}) {
   });
 }
 
+const notHtml = () =>
+  new HttpResponse("<!DOCTYPE html>", { status: 502 });
+
 const initiated = (store: Store) =>
   Object.keys(store.getState().catalogApi.queries);
 
@@ -100,6 +109,7 @@ describe("useCatalogScopedTotals", () => {
     authState = { authenticating: false, authenticated: true };
     vi.stubEnv("NEXT_PUBLIC_CATALOG_SEARCH_HELP_ENABLED", "true");
     vi.mocked(toast.error).mockClear();
+    vi.mocked(safeCaptureException).mockClear();
   });
 
   afterEach(() => {
@@ -271,11 +281,12 @@ describe("useCatalogScopedTotals", () => {
   });
 
   it.each([
-    ["an error status", () => HttpResponse.json({ message: "Query has too many terms" }, { status: 400 })],
-    ["a page that is not JSON", () => new HttpResponse("<!DOCTYPE html>", { status: 502 })],
+    ["a JSON 500", () => HttpResponse.json({ message: "Search failed" }, { status: 500 })],
+    ["a JSON 400", () => HttpResponse.json({ message: "Query has too many terms" }, { status: 400 })],
+    ["a non-JSON 502", notHtml],
+    ["a non-JSON 200", () => new HttpResponse("<!DOCTYPE html>")],
     ["no answer", () => HttpResponse.error()],
-  ])("reports %s as isError, without a toast", async (_, answer) => {
-    vi.spyOn(console, "warn").mockImplementation(() => {});
+  ])("reports %s as isError, with no toast and no error report", async (_, answer) => {
     server.use(http.get(`${TEST_BACKEND_URL}/library/query`, answer));
     const store = makeStoreWith("Juana Molina");
 
@@ -284,19 +295,24 @@ describe("useCatalogScopedTotals", () => {
     await waitFor(() => expect(result.current.artist?.isError).toBe(true));
     expect(result.current.artist?.total).toBeUndefined();
     expect(toast.error).not.toHaveBeenCalled();
+    expect(safeCaptureException).not.toHaveBeenCalled();
   });
 
-  it("leaves a failed read of a full page to the global toast", async () => {
-    server.use(
-      http.get(`${TEST_BACKEND_URL}/library/query`, () =>
-        HttpResponse.json({ message: "Search failed" }, { status: 500 }),
-      ),
-    );
+  it.each([1, 50])(
+    "leaves a failed searchLibraryQuery read of %i rows to the global toast and report",
+    async (limit) => {
+      server.use(
+        http.get(`${TEST_BACKEND_URL}/library/query`, () =>
+          HttpResponse.json({ message: "Search failed" }, { status: 500 }),
+        ),
+      );
 
-    await makeStore().dispatch(
-      catalogApi.endpoints.searchLibraryQuery.initiate({ q: "Stereolab", limit: 50 }),
-    );
+      await makeStore().dispatch(
+        catalogApi.endpoints.searchLibraryQuery.initiate({ q: "Stereolab", limit }),
+      );
 
-    expect(toast.error).toHaveBeenCalledWith("Search failed");
-  });
+      expect(toast.error).toHaveBeenCalledWith("Search failed");
+      expect(safeCaptureException).toHaveBeenCalled();
+    },
+  );
 });

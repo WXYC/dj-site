@@ -78,8 +78,6 @@ export type LibraryQueryResult = {
   total: number;
   page: number;
   totalPages: number;
-  /** Set on a count read the backend did not answer, whose `total` means nothing. */
-  unanswered?: true;
 };
 
 /**
@@ -91,13 +89,6 @@ export type CatalogInfiniteQueryArg = Omit<
   "page" | "limit" | "sort"
 > &
   Required<Pick<LibraryQueryParams, "sort">>;
-
-/**
- * A one-row read is asked only for its `total`, shown beside another control
- * that leaves the number out when it fails. So a failure is neither toasted nor
- * reported, and a body that is not JSON must not read as a total of zero.
- */
-const isCountRead = ({ limit }: LibraryQueryParams) => limit === 1;
 
 function transformLibraryQueryResponse(
   response: LibraryQueryResponseJSON | null,
@@ -184,18 +175,8 @@ export const catalogApi = createApi({
         url: "/query",
         params,
       }),
-      transformResponse: (
-        response: LibraryQueryResponseJSON | null,
-        _meta,
-        params,
-      ) => ({
-        ...transformLibraryQueryResponse(response),
-        ...(response === null && isCountRead(params)
-          ? { unanswered: true as const }
-          : {}),
-      }),
-      transformErrorResponse: (error: FetchBaseQueryError, _meta, params) =>
-        isCountRead(params) ? { ...error, expected: true } : error,
+      transformResponse: (response: LibraryQueryResponseJSON | null) =>
+        transformLibraryQueryResponse(response),
       // Per-row AlbumDetail tags on top of the list tag. This endpoint serves
       // status-filtered views (`missing: true`) whose membership a single-row
       // PATCH changes, and — unlike its infinite sibling —
@@ -213,6 +194,26 @@ export const catalogApi = createApi({
             : [],
         ),
       ],
+    }),
+    // The `total` of a search, shown beside another control that leaves the
+    // number out when the read fails, so a failure is neither toasted nor
+    // reported.
+    countLibraryQuery: builder.query<number | null, LibraryQueryParams>({
+      query: (params) => ({
+        url: "/query",
+        params: { ...params, limit: 1 },
+      }),
+      // The default soft-fail reports a body that is not JSON and resolves it,
+      // which would read as a count.
+      extraOptions: { surfaceNonJsonAsError: true },
+      // `null` for the one soft-fail left, a request this client aborted.
+      transformResponse: (response: LibraryQueryResponseJSON | null) =>
+        response?.total ?? null,
+      transformErrorResponse: (error: FetchBaseQueryError) => ({
+        ...error,
+        expected: true,
+      }),
+      providesTags: [{ type: "CatalogList", id: "LIST" }],
     }),
     searchLibraryQueryInfinite: builder.infiniteQuery<
       LibraryQueryResult,
@@ -1442,6 +1443,7 @@ export const {
   useRestoreDeletedBatchMutation,
   useLazySearchLibraryQueryQuery,
   useSearchLibraryQueryQuery,
+  useCountLibraryQueryQuery,
   useSearchLibraryQueryInfiniteInfiniteQuery,
   useAddAlbumMutation,
   useUpdateAlbumMutation,
