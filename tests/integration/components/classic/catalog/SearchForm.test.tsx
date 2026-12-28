@@ -143,7 +143,10 @@ describe("Classic catalog SearchForm — search tips modal", () => {
   };
 
   it.each([
-    ["plain words", "Results must match every word you type, unless you use OR or NOT."],
+    [
+      "plain words and artists' other names",
+      "Results must match every word you type, unless you use OR or NOT. Records by an artist whose other name is close to what you typed can show up too.",
+    ],
     ["word starts", "Words match the start of a word in an artist name or album title. Example: stereola finds Stereolab."],
     ["matches inside a word", "Words of three letters or more also match inside a word, and in labels."],
     [
@@ -154,7 +157,7 @@ describe("Classic catalog SearchForm — search tips modal", () => {
       "field terms",
       'artist:, album: or label: (in lower case) searches only there, as in artist:stereolab. It applies to one word; use quotes for more: artist:"juana molina".',
     ],
-    ["quotes", 'Quotes search for words together, in that order: "cat power".'],
+    ["quotes", 'Quotes search for whole words together, in that order: "cat power".'],
     [
       "OR and NOT",
       'OR finds either side, as in stereolab OR "cat power". NOT leaves out the next word or quoted phrase, as in stereolab NOT peng. Both must be in capitals.',
@@ -179,7 +182,7 @@ describe("Classic catalog SearchForm — search tips modal", () => {
     const trackLines = openTips().filter((line) => line?.includes("track:"));
     expect(trackLines).toEqual(
       shown
-        ? ['Plain words also find song titles and credits. track: searches only those, as in track:"la paradoja".']
+        ? ['Plain words and quoted phrases also find song titles and credits. track: searches only those, as in track:"la paradoja".']
         : []
     );
   });
