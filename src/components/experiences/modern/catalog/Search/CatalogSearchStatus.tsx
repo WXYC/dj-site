@@ -3,13 +3,19 @@
 import { isCatalogSearchHelpEnabled } from "@/lib/features/catalog/flags";
 import {
   readCatalogSearch,
+  readingText,
   unusedRowsSentence,
   type CatalogSearchReading,
 } from "@/lib/features/catalog/searchReading";
+import StatusRegion from "@/src/components/experiences/modern/StatusRegion";
 import { useCatalogQueryResults, useCatalogQuerySearch } from "@/src/hooks/catalogHooks";
+import { useDebouncedValue } from "@/src/hooks/useDebouncedValue";
 import { tabularNumsSx } from "@/src/utilities/modern/recordTableSx";
 import { Box, Typography } from "@mui/joy";
 import { useMemo, useState, type ReactNode } from "react";
+
+/** Longer than the pause between keystrokes, so that typing is not read out. */
+const ANNOUNCE_REST_MS = 1000;
 
 const formatted = (value: number) => value.toLocaleString("en-US");
 
@@ -56,19 +62,26 @@ function readingLine({ lead, parts, unusedRows }: CatalogSearchReading): ReactNo
   );
 }
 
+/** The line as a screen reader is to hear it: the sentence, then the count. */
+function spokenLine(sentence: string, count: string): string {
+  return sentence && count ? `${sentence.replace(/\.$/, "")}. ${count}` : sentence || count;
+}
+
 type Line = {
   left: ReactNode;
   right: string;
+  /** What to announce; unset to leave the announcement as it is. */
+  spoken?: string;
   /** How many rows an answered search has on screen; unset on any other line. */
   shown?: number;
 };
 
-const EMPTY_LINE: Line = { left: null, right: "" };
-const SEARCHING_LINE: Line = { left: null, right: STATUS_COPY.searching };
+const EMPTY_LINE: Line = { left: null, right: "", spoken: "" };
+const SEARCHING_LINE: Line = { left: null, right: STATUS_COPY.searching, spoken: STATUS_COPY.searching };
 
 /**
  * What the line says now. While a search is in flight the last answered line
- * stays, so long as the list it counted is still on screen: the region changes
+ * stays, so long as the list it counted is still on screen: the line changes
  * once per settled search, and never describes a search not yet answered.
  */
 function useStatusLine(): Line {
@@ -86,10 +99,15 @@ function useStatusLine(): Line {
       return { left: STATUS_COPY.partialRow, right: "" };
     }
     const left = readingLine(reading);
+    const sentence = [readingText(reading), unusedRowsSentence(reading.unusedRows)].filter(Boolean).join(". ");
     if (!hasActiveQuery || isError) {
-      return { left, right: "" };
+      return { left, right: "", spoken: sentence };
     }
-    return isAnswered ? { left, right: countText(total, shown, isTotalPartial), shown } : null;
+    if (!isAnswered) {
+      return null;
+    }
+    const right = countText(total, shown, isTotalPartial);
+    return { left, right, spoken: spokenLine(sentence, right), shown };
   }, [rows, hasActiveQuery, hasPartialRow, isError, isAnswered, total, shown, isTotalPartial]);
 
   const [last, setLast] = useState(settled);
@@ -100,13 +118,25 @@ function useStatusLine(): Line {
   return settled ?? (last?.shown === shown ? last : SEARCHING_LINE);
 }
 
+/**
+ * The line's text once it has rested. A line with nothing to say leaves the last
+ * message in place, so returning to the same text is not read out again.
+ */
+function useAnnouncement(spoken: string | undefined): string {
+  const rested = useDebouncedValue(spoken, ANNOUNCE_REST_MS);
+  const [message, setMessage] = useState("");
+  if (rested !== undefined && rested !== message) {
+    setMessage(rested);
+  }
+  return message;
+}
+
 function StatusLine() {
-  const { left, right } = useStatusLine();
+  const { left, right, spoken } = useStatusLine();
+  const message = useAnnouncement(spoken);
 
   return (
     <Box
-      role="status"
-      aria-live="polite"
       data-testid="catalog-search-status"
       sx={{
         display: { xs: "none", sm: "flex" },
@@ -134,15 +164,16 @@ function StatusLine() {
       >
         {right}
       </Typography>
+      <StatusRegion message={message} />
     </Box>
   );
 }
 
 /**
- * The status line under the desktop catalog search box: a polite live region
- * that reads the search back on the left and counts its records on the right.
- * Hidden below `sm`, as the search box is. The region stays mounted while empty,
- * since a live region added together with its text is not announced.
+ * The status line under the desktop catalog search box: it reads the search back
+ * on the left and counts its records on the right. The visible text follows the
+ * rows at once and is not live; a hidden polite region announces it once it has
+ * rested. Hidden below `sm`, as the search box is.
  */
 export default function CatalogSearchStatus() {
   if (!isCatalogSearchHelpEnabled()) {

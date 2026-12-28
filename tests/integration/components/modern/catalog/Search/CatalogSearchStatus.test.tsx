@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
+import { describe, it, expect, vi, afterEach, beforeEach, onTestFinished } from "vitest";
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { Authorization } from "@/lib/features/admin/types";
@@ -100,16 +100,19 @@ function renderStatus(store: AppStore = makeStore()) {
   return store;
 }
 
+const visibleLine = () => screen.getByTestId("catalog-search-status");
+
 /** What the two slots say, left then right. */
 function line(): [string, string] {
-  const [left, right] = screen.getByRole("status").children;
+  const [left, right] = visibleLine().children;
   return [left.textContent ?? "", right.textContent ?? ""];
 }
 
 const expectLine = (left: string, right: string) =>
   waitFor(() => expect(line()).toEqual([left, right]));
 
-const reads = (words: string) => `Records with ${words} ${ALL_FIELDS}`;
+const reads = (words: string) =>
+  `Records with ${words} ${words.length < 3 ? "in an artist, album or song" : ALL_FIELDS}`;
 
 describe("CatalogSearchStatus", () => {
   beforeEach(() => {
@@ -142,15 +145,19 @@ describe("CatalogSearchStatus", () => {
     expect(requests).toHaveLength(0);
   });
 
-  it("renders an empty polite live region with two slots when the flag is on", () => {
+  it("renders two empty slots and an empty hidden polite region when the flag is on", () => {
     vi.stubEnv(FLAG_KEY, "true");
     renderWithProviders(<CatalogSearchStatus />);
 
     const region = screen.getByRole("status");
-    expect(region).toHaveAttribute("data-testid", "catalog-search-status");
     expect(region).toHaveAttribute("aria-live", "polite");
-    expect(region.children).toHaveLength(2);
-    expect(region.textContent).toBe("");
+    expect(region).toHaveStyle({ position: "absolute", width: "1px", height: "1px" });
+    // Inside the line, so that it is out of the accessibility tree wherever the line is hidden.
+    expect(region.parentElement).toBe(visibleLine());
+    expect(visibleLine()).not.toHaveAttribute("role");
+    expect(visibleLine()).not.toHaveAttribute("aria-live");
+    expect(visibleLine().children).toHaveLength(3);
+    expect(visibleLine().textContent).toBe("");
   });
 
   describe("with the flag on", () => {
@@ -203,7 +210,7 @@ describe("CatalogSearchStatus", () => {
       type(store, { value: "jungle lion" });
       await expectLine(reads("jungle and lion"), "2 records");
 
-      const emphasised = screen.getByRole("status").querySelectorAll("strong");
+      const emphasised = visibleLine().querySelectorAll("strong");
       expect([...emphasised].map((node) => node.textContent)).toEqual(["jungle", "lion"]);
     });
 
@@ -380,6 +387,143 @@ describe("CatalogSearchStatus", () => {
 
       held.release();
       await expectLine(reads("stereolab"), "1 record");
+    });
+
+    describe("announcements", () => {
+      /** Longer than the rest the line waits for before it is announced. */
+      const PAST_REST_MS = 1100;
+
+      beforeEach(() => {
+        vi.useFakeTimers({ shouldAdvanceTime: true });
+      });
+
+      afterEach(() => {
+        vi.useRealTimers();
+      });
+
+      const wait = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+      const spoken = () => screen.getByRole("status").textContent;
+
+      /** Every text the hidden region takes from here on. */
+      function announcements() {
+        const said: string[] = [];
+        const region = screen.getByRole("status");
+        const observer = new MutationObserver(() => said.push(region.textContent ?? ""));
+        observer.observe(region, { childList: true, characterData: true, subtree: true });
+        onTestFinished(() => observer.disconnect());
+        return said;
+      }
+
+      const answered = `${reads("stereolab")}. 9 records`;
+
+      async function announced() {
+        serve(() => answer({ total: 9 }));
+        const store = renderStatus();
+        type(store, { value: "stereolab" });
+        await expectLine(reads("stereolab"), "9 records");
+        await wait(PAST_REST_MS);
+        expect(spoken()).toBe(answered);
+        return store;
+      }
+
+      it("says the line only once it has rested", async () => {
+        serve(() => answer({ total: 9 }));
+        const store = renderStatus();
+        const said = announcements();
+
+        for (const value of ["st", "ste", "ster", "stere"]) {
+          type(store, { value });
+          await expectLine(reads(value), "9 records");
+          await wait(400);
+        }
+        expect(said).toEqual([]);
+
+        await wait(PAST_REST_MS);
+        expect(said).toEqual([`${reads("stere")}. 9 records`]);
+      });
+
+      it.each<[string, Partial<CatalogSearchRow>[], Answer, string]>([
+        [
+          "a row that is not being used",
+          [{ value: "stereolab", field: "artist" }, { value: '"peng', field: "album" }],
+          { total: 31 },
+          "Records with stereolab in the artist. The second row is not being used. 31 records",
+        ],
+        ["a count of none", [{ value: "stereolab" }], { total: 0 }, `${reads("stereolab")}. No records`],
+        ["only an unusable row", [{ value: '"peng' }], { total: 9 }, "The first row is not being used."],
+      ])("says %s", async (_name, rows, response, message) => {
+        serve(() => answer(response));
+        const store = renderStatus();
+
+        type(store, ...rows);
+        await waitFor(() => expect(line().join("")).not.toMatch(/^(Searching…)?$/));
+        await wait(PAST_REST_MS);
+
+        expect(spoken()).toBe(message);
+      });
+
+      it("says the reading alone when the request fails", async () => {
+        serve(() => HttpResponse.json({}, { status: 500 }));
+        const store = renderStatus();
+
+        type(store, { value: "stereolab" });
+        await expectLine(reads("stereolab"), "");
+        await wait(PAST_REST_MS);
+
+        expect(spoken()).toBe(reads("stereolab"));
+      });
+
+      it("says it is searching when the first page is slow", async () => {
+        const held = holdResponse("get", QUERY_URL, () => answer({ total: 9 }));
+        const store = renderStatus();
+
+        type(store, { value: "stereolab" });
+        await wait(PAST_REST_MS);
+        expect(spoken()).toBe("Searching…");
+
+        held.release();
+        await expectLine(reads("stereolab"), "9 records");
+        await wait(PAST_REST_MS);
+        expect(spoken()).toBe(answered);
+      });
+
+      it("never says the two-character hint", async () => {
+        serve(() => answer({ total: 9 }));
+        const store = renderStatus();
+        const said = announcements();
+
+        type(store, { value: "s" });
+        await wait(PAST_REST_MS);
+
+        expect(line()[0]).toBe("Type at least 2 characters to search.");
+        expect(said).toEqual([]);
+      });
+
+      it("does not say the same line again after the hint", async () => {
+        const store = await announced();
+        const said = announcements();
+
+        type(store, { value: "s" });
+        await wait(PAST_REST_MS);
+        type(store, { value: "stereolab" });
+        await expectLine(reads("stereolab"), "9 records");
+        await wait(PAST_REST_MS);
+
+        expect(said).toEqual([]);
+      });
+
+      it("drops a line that the hint replaced before it rested", async () => {
+        serve(() => answer({ total: 9 }));
+        const store = renderStatus();
+        const said = announcements();
+
+        type(store, { value: "st" });
+        await expectLine(reads("st"), "9 records");
+        type(store, { value: "s" });
+        await wait(PAST_REST_MS);
+
+        expect(said).toEqual([]);
+      });
     });
 
     it("empties the line when the text is cleared", async () => {
