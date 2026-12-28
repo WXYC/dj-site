@@ -20,6 +20,18 @@ export function isCatalogTrackSearchUiEnabled(): boolean {
 }
 
 /**
+ * Gates the help around the modern catalog search box: the status line under it
+ * and what is built on that. With the flag off the page is unchanged.
+ *
+ * Defaults to OFF; flip on by setting NEXT_PUBLIC_CATALOG_SEARCH_HELP_ENABLED
+ * to "true" (or "1").
+ */
+export function isCatalogSearchHelpEnabled(): boolean {
+  const envValue = process.env.NEXT_PUBLIC_CATALOG_SEARCH_HELP_ENABLED;
+  return envValue === "true" || envValue === "1";
+}
+
+/**
  * Gates the librarian entries in the classic navigation bar.
  *
  * The screens themselves stay URL-reachable and server-gated whether or not
