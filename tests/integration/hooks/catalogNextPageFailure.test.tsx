@@ -36,11 +36,11 @@ const FAILURES: [string, Failure][] = [
 ];
 
 /**
- * Three pages: only the last holds a rotation-H row. Page 1 is answered by
- * `failure` while one is set.
+ * Three pages: only `matchPage`, the last unless moved, holds a rotation-H row.
+ * Page 1 is answered by `failure` while one is set.
  */
 function serve(failure: Failure) {
-  const api = { failure: failure as Failure | null, pages: [] as number[] };
+  const api = { failure: failure as Failure | null, matchPage: 2, pages: [] as number[] };
   server.use(
     http.get(`${TEST_BACKEND_URL}/library/query`, ({ request }) => {
       const page = Number(new URL(request.url).searchParams.get("page"));
@@ -52,7 +52,7 @@ function serve(failure: Failure) {
         results: [
           createTestAlbumSearchResult({
             id: page + 1,
-            rotation_bin: page === 2 ? "H" : "M",
+            rotation_bin: page === api.matchPage ? "H" : "M",
           }),
         ],
         total: 3,
@@ -64,21 +64,23 @@ function serve(failure: Failure) {
   return api;
 }
 
-/** Two callers, as the results list and the status line are on the page. */
+/** Two callers in one commit, as the results list and the status line are on the page. */
 function mountFiltered() {
   const store = createTestStore();
   store.dispatch(catalogSlice.actions.engageBrowse());
   store.dispatch(catalogSlice.actions.setFilter({ tags: ["H"] }));
   const wrapper = ({ children }: { children: ReactNode }) =>
     createElement(Provider, { store, children });
-  const { result } = renderHook(
-    () => {
-      useCatalogQueryResults();
-      return useCatalogQueryResults();
-    },
-    { wrapper },
-  );
-  return { store, result, wrapper };
+  const mount = () =>
+    renderHook(
+      () => {
+        useCatalogQueryResults();
+        return useCatalogQueryResults();
+      },
+      { wrapper },
+    );
+  const { result, unmount } = mount();
+  return { store, result, unmount, mount, wrapper };
 }
 
 /** Long enough for an automatic repeat to have reached the server many times. */
@@ -156,15 +158,38 @@ describe("catalog search: a failed next page under a rotation filter", () => {
     expect(api.pages).toEqual([1]);
   });
 
-  it("sends nothing more when another caller mounts after the failure", async () => {
+  it("asks at most once more when another caller mounts after the failure", async () => {
     const api = serve(FAILURES[0][1]);
     const { result, wrapper } = mountFiltered();
     await waitFor(() => expect(result.current.isError).toBe(true));
 
     renderHook(() => useCatalogQueryResults(), { wrapper });
+    await waitFor(() => expect(api.pages).toHaveLength(3));
     await timePasses();
 
-    expect(api.pages).toEqual([0, 1]);
+    expect(api.pages).toEqual([0, 1, 1]);
+    expect(toast.error).toHaveBeenCalledTimes(2);
+  });
+
+  // The failure is still cached against the search when the catalog is opened again.
+  it.each<[string, Failure | null, number]>([
+    ["shows the rows once the endpoint has recovered", null, 1],
+    ["stops again while the endpoint still fails", FAILURES[0][1], 0],
+  ])("asks once on return after leaving the catalog, and %s", async (_name, failure, rows) => {
+    const api = serve(FAILURES[0][1]);
+    const { result, unmount, mount } = mountFiltered();
+    await waitFor(() => expect(result.current.isError).toBe(true));
+    unmount();
+
+    api.failure = failure;
+    api.matchPage = 1;
+    api.pages.length = 0;
+    const returned = mount();
+    await waitFor(() => expect(api.pages).toHaveLength(1));
+    await timePasses();
+
+    expect(api.pages).toEqual([1]);
+    expect(returned.result.current.results).toHaveLength(rows);
   });
 
   it("carries on to the following page when a deliberate retry succeeds", async () => {
