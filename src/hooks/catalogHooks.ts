@@ -327,6 +327,24 @@ export function useCatalogQuerySearch() {
 }
 
 /**
+ * The search rows as they stood when `data` answered them. RTK keeps the last
+ * answer while the next search is pending, skipped or failed, so the rows now
+ * in the form are not always the ones that produced what is on screen.
+ */
+function useAnsweredRows<T>(
+  rows: CatalogSearchRow[],
+  data: T | undefined,
+  currentData: T | undefined,
+) {
+  const [answer, setAnswer] = useState<{ data: T; rows: CatalogSearchRow[] }>();
+  if (data !== undefined && data === currentData && (answer?.data !== data || answer.rows !== rows)) {
+    setAnswer({ data, rows });
+    return rows;
+  }
+  return answer && answer.data === data ? answer.rows : undefined;
+}
+
+/**
  * Data-fetching hook for the catalog query builder. Uses RTK infinite query
  * on `/library/query` (same pattern as flowsheet `getInfiniteEntries`).
  */
@@ -356,6 +374,8 @@ export function useCatalogQueryResults() {
   } = useSearchLibraryQueryInfiniteQuery(queryArg, {
     skip: !queryEnabled,
   });
+
+  const answeredRows = useAnsweredRows(rows, data, currentData);
 
   const rotationFilterBins = useMemo(
     () => catalogTagsToRotationBins(filters.tags),
@@ -423,6 +443,8 @@ export function useCatalogQueryResults() {
     isFetchingMore,
     isError,
     fetchNextPage,
+    /** The rows of the search that `results` answers; absent until one has been seen. */
+    answeredRows,
   };
 }
 

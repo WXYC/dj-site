@@ -1,8 +1,10 @@
 import { describe, it, expect } from "vitest";
+import { createTestAlbum, createTestArtist } from "@/tests/fixtures/fixtures";
 
 import {
   highlightRanges,
   highlightTerms,
+  termsForRow,
   type HighlightColumn,
 } from "@/lib/features/catalog/searchHighlight";
 import type {
@@ -24,9 +26,20 @@ const toRows = (specs: RowSpec[]): CatalogSearchRow[] =>
 
 const COLUMNS: HighlightColumn[] = ["album", "artist", "label", "song"];
 
-/** The text with each tinted run in brackets. */
-function tinted(rows: RowSpec[], column: HighlightColumn, text: string): string {
-  return highlightRanges(text, highlightTerms(toRows(rows)), column).reduceRight(
+type Held = { album?: string; artist?: string; alternate?: string; label?: string; song?: string };
+
+const record = ({ album = "", artist = "", alternate, label = "", song }: Held) =>
+  createTestAlbum({
+    title: album,
+    artist: createTestArtist({ name: artist }),
+    alternate_artist: alternate,
+    label,
+    matched_via: song ? [{ source: "cta", title: song }] : undefined,
+  });
+
+/** The text with each tinted run in brackets, in a row holding `held`; by default, a row holding only the text. */
+function tinted(rows: RowSpec[], column: HighlightColumn, text: string, held: Held = { [column]: text }): string {
+  return highlightRanges(text, termsForRow(highlightTerms(toRows(rows)), record(held)), column).reduceRight(
     (marked, [start, end]) =>
       `${marked.slice(0, start)}[${marked.slice(start, end)}]${marked.slice(end)}`,
     text,
@@ -157,6 +170,46 @@ describe("highlightRanges", () => {
     ])("%s", (_name, rows, columns) => {
       const hits = COLUMNS.filter((column) => tinted(rows, column, text) === "[Matador]");
       expect(hits).toEqual(columns);
+    });
+  });
+
+  // A row in the results satisfied one alternative or another, not all of them.
+  describe("with OR alternatives", () => {
+    const stereolab: Held = { artist: "Stereolab", album: "Dots and Loops", label: "Duophonic", song: "Cat Songs" };
+    const catPower: Held = { artist: "Cat Power", album: "Moon Pix" };
+    const either = all("stereolab OR cat power");
+
+    it.each<[rows: RowSpec[], held: Held, column: HighlightColumn, expected: string]>([
+      [either, stereolab, "artist", "[Stereolab]"],
+      [either, stereolab, "song", "Cat Songs"],
+      [either, catPower, "artist", "[Cat] [Power]"],
+      [either, { artist: "Stereolab", album: "Cat Power" }, "artist", "[Stereolab]"],
+      [either, { artist: "Stereolab", album: "Cat Power" }, "album", "[Cat] [Power]"],
+      [all("cat moon OR juana"), catPower, "artist", "[Cat] Power"],
+      [all("cat moon OR juana"), catPower, "album", "[Moon] Pix"],
+      [[["all", "stereolab"], ["all", "juana", "OR"]], stereolab, "artist", "[Stereolab]"],
+      [all("stereolab NOT loops OR dots"), stereolab, "artist", "Stereolab"],
+      [all("stereolab NOT loops OR dots"), stereolab, "album", "[Dots] and Loops"],
+      // The server matches and excludes a long word anywhere in a name, though only a word start is tinted.
+      [all("stereolab NOT oops OR dots"), stereolab, "artist", "Stereolab"],
+      [all("stereolab ereo OR juana"), stereolab, "artist", "[Stereolab]"],
+      [all("cat moon OR juana"), { alternate: "Cat Power", album: "Moon Pix" }, "album", "[Moon] Pix"],
+      [[["artist", "cat moon"], ["all", "juana", "OR"]], { alternate: "Cat Power", album: "Moon Pix" }, "album", "Moon Pix"],
+      [all('"cat power" moon OR juana'), catPower, "album", "[Moon] Pix"],
+      [all('"power cat" moon OR juana'), catPower, "album", "Moon Pix"],
+      [all("label:duophonic dots OR juana"), stereolab, "album", "[Dots] and Loops"],
+      [all("label:dots stereolab OR juana"), stereolab, "artist", "Stereolab"],
+      [all("du dots OR juana"), stereolab, "album", "Dots and Loops"],
+    ])("%j in %j tints %s", (rows, held, column, expected) => {
+      expect(tinted(rows, column, expected.replace(/[[\]]/g, ""), held)).toBe(expected);
+    });
+
+    it("leaves the chip of the reported record untinted", () => {
+      expect(tinted(either, "album", "Cat Songs", { artist: "Stereolab", album: "Cat Songs" })).toBe("Cat Songs");
+    });
+
+    it("tints every required term of a search with no OR, whatever the row holds", () => {
+      expect(tinted(all("stereolab cat"), "artist", "Cat Power", {})).toBe("[Cat] Power");
     });
   });
 

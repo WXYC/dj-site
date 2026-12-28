@@ -167,6 +167,7 @@ export function convertToAlbumEntry(
     date_found: isSearchResult(response) ? (response as Record<string, unknown>).date_found as string | null | undefined : undefined,
     artwork_url: isSearchResult(response) ? (response as Record<string, unknown>).artwork_url as string | null | undefined : undefined,
     matched_via: isSearchResult(response) ? response.matched_via : undefined,
+    matched_via_alias: isSearchResult(response) ? response.matched_via_alias : undefined,
     artist_id: isSearchResult(response)
       ? (response as Record<string, unknown>).artist_id as number | undefined
       : undefined,

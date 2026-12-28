@@ -49,9 +49,7 @@ export default function Results({
 }: {
   color: ColorPaletteProp | undefined;
 }) {
-  const { rows, selected, setSelection, sortBy, sortOrder } = useCatalogQuerySearch();
-
-  const terms = useMemo(() => (isCatalogSearchHelpEnabled() ? highlightTerms(rows) : undefined), [rows]);
+  const { selected, setSelection, sortBy, sortOrder } = useCatalogQuerySearch();
 
   const ariaSort = (field: string) =>
     sortBy === field
@@ -66,7 +64,13 @@ export default function Results({
     hasNextPage,
     fetchNextPage,
     isFetchingMore,
+    answeredRows,
   } = useCatalogQueryResults();
+  // The rows on screen are tinted with the search that found them, which is not always the one in the form.
+  const terms = useMemo(
+    () => (answeredRows && isCatalogSearchHelpEnabled() ? highlightTerms(answeredRows) : undefined),
+    [answeredRows],
+  );
   const loading = isLoadingInitial;
   const hasMore = hasNextPage;
   const loadNextPage = fetchNextPage;

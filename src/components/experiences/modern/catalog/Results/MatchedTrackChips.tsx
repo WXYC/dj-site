@@ -64,7 +64,6 @@ export function MatchedTrackChips({
                 text={hint.title}
                 column="song"
                 terms={terms}
-                onSoftFill
               />
             </Chip>
           </Tooltip>

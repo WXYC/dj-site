@@ -52,6 +52,7 @@ vi.mock("@/src/hooks/catalogHooks", async (importOriginal) => ({
     hasNextPage: false,
     fetchNextPage: vi.fn(),
     isFetchingMore: false,
+    answeredRows: search.rows,
   }),
 }));
 
@@ -178,6 +179,27 @@ describe.each([
     const { container } = renderResults([["all", "various"]], compilation);
 
     expect(marks(container)).toEqual([]);
+  });
+
+  it("tints only the alternative the row itself satisfies", () => {
+    setUp(true);
+    const { container } = renderResults([["all", "duo OR shiner alternate"]]);
+
+    expect(tintedTexts(container)).toEqual(["Moon Duo"]);
+  });
+
+  it("does not tint the artist of a row that matched through an alias", () => {
+    setUp(true);
+    const { container } = renderResults([["all", "moon"]], {
+      ...moon,
+      matched_via_alias: [{ matched_variant: "Moon Duo Band", source: "discogs_alias" }],
+    });
+
+    const texts = tintedTexts(container);
+    expect(texts).not.toContain("Moon Duo");
+    expect(texts).toContain("Moon Pix");
+    expect(texts).toContain("matched on track: Moonshiner");
+    expect(texts.some((text) => text?.includes(labelText))).toBe(true);
   });
 
   it.each<[string, RowSpec[], string[]]>([
