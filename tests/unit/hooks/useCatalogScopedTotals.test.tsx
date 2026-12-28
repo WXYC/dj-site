@@ -213,6 +213,37 @@ describe("useCatalogScopedTotals", () => {
     expect(initiated(store)).toEqual([]);
   });
 
+  it.each(["OR", "NOT", "AND OR", "artist:", "NOT label:", "&&", "- &", "OR &"])(
+    "sends nothing when the row reads %s, alone or beside another row",
+    (value) => {
+      const store = makeStoreWith(value);
+
+      const alone = render(store);
+      expect(alone.result.current).toEqual({});
+
+      act(() => {
+        addRow(store, { value: "Stereolab" });
+      });
+      expect(alone.result.current).toEqual({});
+      expect(initiated(store)).toEqual([]);
+    },
+  );
+
+  it.each([
+    ['stereolab OR "cat power"', 'artist:stereolab OR artist:"cat power"'],
+    ["Jessica NOT Pratt", "artist:Jessica NOT artist:Pratt"],
+    ['"!!!"', 'artist:"!!!"'],
+    ["Juana &", "artist:Juana artist:&"],
+  ])("counts %s from the row's terms", async (value, q) => {
+    const requests = mockCounts();
+    const store = makeStoreWith(value);
+
+    const { result } = render(store, { fields: ["artist"] });
+
+    await waitFor(() => expect(result.current.artist?.total).toBe(4));
+    expect(sent(requests)).toEqual([q]);
+  });
+
   it("skips track while the track search UI is off", async () => {
     vi.stubEnv("NEXT_PUBLIC_CATALOG_TRACK_SEARCH_UI_ENABLED", "");
     const requests = mockCounts();

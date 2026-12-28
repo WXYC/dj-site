@@ -101,6 +101,19 @@ export function rowTokens(row: CatalogSearchRow, negated: boolean): QueryToken[]
   return tokens;
 }
 
+/**
+ * Whether the row is sent with a term to search for: a phrase, or a word with a
+ * letter or digit. A row of operators, prefixes or bare symbols only has none.
+ */
+export function hasSearchableTerm(row: CatalogSearchRow, negated: boolean): boolean {
+  return (
+    !hasUnclosedQuote(row.value) &&
+    rowTokens(row, negated).some(
+      ({ kind, text }) => kind === "phrase" || (kind === "word" && HAS_LETTER_OR_DIGIT.test(text)),
+    )
+  );
+}
+
 /** The rows' terms as `OR` alternatives, with every term the rows hold. */
 function parseRows(rows: CatalogSearchRow[]) {
   const alternatives: Term[][] = [[]];
