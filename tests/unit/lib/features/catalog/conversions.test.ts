@@ -607,6 +607,14 @@ describe("catalog conversions", () => {
     // cannot tell a read that resolves in the right space from one that
     // resolves in the wrong space, which is precisely the failure being
     // guarded against.
+    describe("matched_via_alias", () => {
+      it("keeps the alias a search row matched through", () => {
+        const matched_via_alias = [{ matched_variant: "Juana Molina y Su Grupo", source: "discogs_alias" as const }];
+
+        expect(convertToAlbumEntry({ ...linkedRow, matched_via_alias }).matched_via_alias).toEqual(matched_via_alias);
+      });
+    });
+
     describe("legacy_release_id rides alongside library.id", () => {
       it.each([
         [

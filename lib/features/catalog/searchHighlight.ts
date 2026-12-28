@@ -11,12 +11,25 @@ import {
   searchedCatalogTerms,
   type Term,
 } from "./searchReading";
-import type { CatalogSearchRow } from "./types";
+import type { AlbumEntry, CatalogSearchRow } from "./types";
 
-export type HighlightColumn = "album" | "artist" | "label" | "song";
+/** `alternate` is the alternate artist name, which the rows do not tint. */
+export type HighlightColumn = "album" | "artist" | "alternate" | "label" | "song";
 
 /** One term's pattern, to run over folded text, for each column it is looked for in. */
 export type HighlightTerm = Partial<Record<HighlightColumn, RegExp>>;
+
+/** One `OR` alternative of a search. */
+type HighlightAlternative = {
+  /** What a record must hold: `held` as the server finds it, `tint` where it is marked. */
+  required: { tint: HighlightTerm; held: HighlightTerm }[];
+  /** What it must not hold. */
+  excluded: HighlightTerm[];
+};
+
+export type HighlightSearch = HighlightAlternative[];
+
+type RowTexts = Pick<AlbumEntry, "title" | "artist" | "alternate_artist" | "label" | "matched_via">;
 
 /** `[start, end)` offsets into the text as given. */
 export type HighlightRange = [start: number, end: number];
@@ -86,7 +99,13 @@ function phrasePatterns(text: string): HighlightTerm {
     const gap = typed.slice(previous.index + previous[0].length, run.index);
     return `${body}(?:${escaped(gap)}|${NOT_LETTER}*\\s${NOT_LETTER}*)${escaped(run[0])}`;
   }, "");
-  return { album: inNames, artist: inNames, label: inNames, song: pattern(INDEXED_START, inSongs, INDEXED_END) };
+  return {
+    album: inNames,
+    artist: inNames,
+    alternate: inNames,
+    label: inNames,
+    song: pattern(INDEXED_START, inSongs, INDEXED_END),
+  };
 }
 
 /** A song title holds a word of one or two letters and digits only whole, and a longer one at its start too. */
@@ -95,8 +114,16 @@ function songWordPattern(word: string): RegExp {
   return pattern(INDEXED_START, escaped(fold(word).folded), short ? INDEXED_END : "");
 }
 
-function termPatterns(term: Term): HighlightTerm {
+/**
+ * `start` is what may come before a word found inside a name: the server takes
+ * anything, and only a word start is tinted.
+ */
+function termPatterns(term: Term, start: string): HighlightTerm {
   const { text, phrase, field } = term;
+  // Nothing here can be sure where the server found punctuation alone.
+  if (!HAS_LETTER_OR_DIGIT.test(text)) {
+    return {};
+  }
   if (phrase) {
     const patterns = phrasePatterns(text);
     if (field === "all") {
@@ -109,7 +136,7 @@ function termPatterns(term: Term): HighlightTerm {
     return { song: songWordPattern(text) };
   }
   const word = escaped(fold(text).folded);
-  const anywhere = pattern(WORD_START, word);
+  const anywhere = pattern(start, word);
   // A field's word is looked for inside its column, however short it is.
   if (field !== "all") {
     return { [field]: anywhere };
@@ -117,16 +144,45 @@ function termPatterns(term: Term): HighlightTerm {
   const song = songWordPattern(text);
   if (isShortWord(term)) {
     const indexed = pattern(INDEXED_START, word);
-    return { album: indexed, artist: indexed, song };
+    return { album: indexed, artist: indexed, alternate: indexed, song };
   }
-  return { album: anywhere, artist: anywhere, label: anywhere, song };
+  return { album: anywhere, artist: anywhere, alternate: anywhere, label: anywhere, song };
 }
 
-/** The terms to tint for a search: those the backend looks for and does not exclude. */
-export function highlightTerms(rows: CatalogSearchRow[]): HighlightTerm[] {
-  return searchedCatalogTerms(rows)
-    .filter((term) => !term.negated && HAS_LETTER_OR_DIGIT.test(term.text))
-    .map(termPatterns);
+/** What a search's rows are read against: the terms the backend looks for, alternative by alternative. */
+export function highlightTerms(rows: CatalogSearchRow[]): HighlightSearch {
+  return searchedCatalogTerms(rows).map((terms) => ({
+    required: terms
+      .filter((term) => !term.negated)
+      .map((term) => ({ tint: termPatterns(term, WORD_START), held: termPatterns(term, "") })),
+    excluded: terms.filter((term) => term.negated).map((term) => termPatterns(term, "")),
+  }));
+}
+
+/**
+ * The terms to tint in one row. A record needs to match only one `OR`
+ * alternative, so a term is tinted only when the row itself shows that its
+ * alternative matched: every required term, and no excluded one.
+ */
+export function termsForRow(search: HighlightSearch, row: RowTexts): HighlightTerm[] {
+  const texts: Record<HighlightColumn, string[]> = {
+    album: [row.title],
+    artist: [row.artist.name],
+    alternate: [row.alternate_artist ?? ""],
+    label: [row.label],
+    song: row.matched_via?.map((hint) => hint.title) ?? [],
+  };
+  const holds = (term: HighlightTerm) =>
+    (Object.keys(term) as HighlightColumn[]).some((column) =>
+      texts[column].some((text) => highlightRanges(text, [term], column).length > 0),
+    );
+  const matched =
+    search.length === 1
+      ? search
+      : search.filter(
+          ({ required, excluded }) => required.every(({ held }) => holds(held)) && !excluded.some(holds),
+        );
+  return matched.flatMap(({ required }) => required.map(({ tint }) => tint));
 }
 
 /** Where the terms looked for in `column` occur in `text`, in order and without overlaps. */

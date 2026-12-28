@@ -203,6 +203,14 @@ export const STATUS_CHIP_SX = {
   "--Chip-paddingInline": "6px",
 } as const;
 
+/**
+ * The mark over a searched word in a catalog result. One pair for every surface
+ * it sits on (row, hovered or selected row, phone card, track chip): the fill has
+ * to stand off all of them in every theme, and the text on it has to stay
+ * readable, which muted row text would not.
+ */
+export const SEARCH_MARK_SX = { bgcolor: "primary.softActiveBg", color: "text.primary" } as const;
+
 export type EntryRole =
   | "startShow"
   | "endShow"

@@ -22,7 +22,7 @@ import { HighlightedText } from "./HighlightedText";
 import { MatchedTrackChips } from "./MatchedTrackChips";
 import { ReleaseChips } from "./ReleaseChips";
 import { RotationLocationPill } from "./RotationLocationPill";
-import type { HighlightTerm } from "@/lib/features/catalog/searchHighlight";
+import { termsForRow, type HighlightSearch } from "@/lib/features/catalog/searchHighlight";
 import { convertBinToQueue } from "@/lib/features/bin/conversions";
 import { queueAdditionMessage } from "@/lib/features/flowsheet/various-artists-guard";
 import { toast } from "sonner";
@@ -43,8 +43,8 @@ function CatalogResult({
   live: boolean;
   addToQueue: (entry: FlowsheetQuery) => void;
   onContextMenu?: (album: AlbumEntry, event: React.MouseEvent) => void;
-  /** The searched words to tint; absent when nothing is tinted. */
-  terms?: HighlightTerm[];
+  /** The search that found these rows; absent when nothing is tinted. */
+  terms?: HighlightSearch;
 }) {
   const router = useRouter();
 
@@ -62,9 +62,15 @@ function CatalogResult({
   // librarian-written field, so it no longer implies a compilation.
   const various = isVariousArtists(album.artist.lettercode);
   const artistDisplay = various ? "Various Artists" : album.artist.name;
-  // "Various Artists" is this screen's name for the shelf, not text the search matched.
+  const rowTerms = terms && termsForRow(terms, album);
+  // "Various Artists" is this screen's name for the shelf, not text the search
+  // matched, and a row found through an alias did not match by its artist name.
   const artistText = (
-    <HighlightedText text={artistDisplay} column="artist" terms={various ? undefined : terms} />
+    <HighlightedText
+      text={artistDisplay}
+      column="artist"
+      terms={various || album.matched_via_alias?.length ? undefined : rowTerms}
+    />
   );
   const artistDetail = album.album_artist ?? album.alternate_artist;
 
@@ -125,7 +131,7 @@ function CatalogResult({
           title={album.title}
           sx={lineClampSx}
         >
-          <HighlightedText text={album.title} column="album" terms={terms} />
+          <HighlightedText text={album.title} column="album" terms={rowTerms} />
         </Typography>
         {/* Below xl the artist stacks under the album title in this single
             column; at xl it moves out to its own Artist column instead. */}
@@ -145,7 +151,7 @@ function CatalogResult({
             </Typography>
           )}
         </Box>
-        <MatchedTrackChips matched_via={album.matched_via} terms={terms} />
+        <MatchedTrackChips matched_via={album.matched_via} terms={rowTerms} />
       </td>
       <td className="col-artist">
         <Typography
@@ -210,7 +216,7 @@ function CatalogResult({
           title={album.label}
           sx={lineClampSx}
         >
-          <HighlightedText text={album.label || "—"} column="label" terms={terms} />
+          <HighlightedText text={album.label || "—"} column="label" terms={rowTerms} />
         </Typography>
       </td>
       {/* Zero-width sticky cell pinned to the scroll container's right edge,

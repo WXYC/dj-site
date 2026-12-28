@@ -2,6 +2,7 @@ import Box from "@mui/joy/Box";
 import { Fragment } from "react";
 
 import { highlightRanges, type HighlightColumn, type HighlightTerm } from "@/lib/features/catalog/searchHighlight";
+import { SEARCH_MARK_SX } from "@/lib/features/experiences/modern/tokens/roles";
 
 /**
  * `text` with the searched words in it marked. With no terms, or none found, it
@@ -12,26 +13,19 @@ export function HighlightedText({
   terms,
   column,
   before = "",
-  onSoftFill = false,
 }: {
   text: string | undefined;
   terms: HighlightTerm[] | undefined;
   column: HighlightColumn;
   /** Written ahead of `text` and never marked. */
   before?: string;
-  /** Set inside a soft primary fill, where the usual tint would not show. */
-  onSoftFill?: boolean;
 }) {
   const ranges = terms ? highlightRanges(text, terms, column) : [];
   if (ranges.length === 0) {
     return before + text;
   }
 
-  const sx = {
-    bgcolor: onSoftFill ? "primary.softHoverBg" : "primary.softBg",
-    color: "inherit",
-    borderRadius: "xs",
-  };
+  const sx = { ...SEARCH_MARK_SX, borderRadius: "xs" };
 
   return (
     <>

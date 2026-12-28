@@ -11,7 +11,7 @@ import Typography from "@mui/joy/Typography";
 import InfoOutlinedIcon from "@mui/icons-material/InfoOutlined";
 import { QueueMusic } from "@mui/icons-material";
 
-import type { HighlightTerm } from "@/lib/features/catalog/searchHighlight";
+import { termsForRow, type HighlightSearch } from "@/lib/features/catalog/searchHighlight";
 import { FlowsheetQuery } from "@/lib/features/flowsheet/types";
 import { useRouter } from "next/navigation";
 import { convertBinToQueue } from "@/lib/features/bin/conversions";
@@ -38,8 +38,8 @@ function CatalogMobileResult({
   album: AlbumEntry;
   live: boolean;
   addToQueue: (entry: FlowsheetQuery) => void;
-  /** The searched words to tint; absent when nothing is tinted. */
-  terms?: HighlightTerm[];
+  /** The search that found these rows; absent when nothing is tinted. */
+  terms?: HighlightSearch;
 }) {
   const router = useRouter();
 
@@ -47,6 +47,7 @@ function CatalogMobileResult({
   // librarian-written field, so it no longer implies a compilation.
   const various = isVariousArtists(album.artist.lettercode);
   const artistDisplay = various ? "Various Artists" : album.artist.name;
+  const rowTerms = terms && termsForRow(terms, album);
 
   // Rows without a library id have no album page to open.
   const openDetail = () => {
@@ -102,7 +103,7 @@ function CatalogMobileResult({
           title={album.title}
           sx={{ pr: actionClearance }}
         >
-          <HighlightedText text={album.title} column="album" terms={terms} />
+          <HighlightedText text={album.title} column="album" terms={rowTerms} />
         </Typography>
         <Typography
           level="body-sm"
@@ -111,10 +112,15 @@ function CatalogMobileResult({
           title={artistDisplay}
           sx={{ pr: actionClearance }}
         >
-          {/* "Various Artists" is this screen's name for the shelf, not text the search matched. */}
-          <HighlightedText text={artistDisplay} column="artist" terms={various ? undefined : terms} />
+          {/* "Various Artists" is this screen's name for the shelf, not text the search
+              matched, and a row found through an alias did not match by its artist name. */}
+          <HighlightedText
+            text={artistDisplay}
+            column="artist"
+            terms={various || album.matched_via_alias?.length ? undefined : rowTerms}
+          />
         </Typography>
-        <MatchedTrackChips matched_via={album.matched_via} terms={terms} />
+        <MatchedTrackChips matched_via={album.matched_via} terms={rowTerms} />
         {/* Pills share the metadata line with the call number / plays /
             label to keep the card compact. */}
         <Stack
@@ -140,7 +146,7 @@ function CatalogMobileResult({
                 before={meta.slice(0, meta.length - (album.label?.length ?? 0))}
                 text={album.label}
                 column="label"
-                terms={terms}
+                terms={rowTerms}
               />
             </Typography>
           )}

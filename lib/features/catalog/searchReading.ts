@@ -236,9 +236,9 @@ function cutPlainWords(alternatives: Term[][]): Term[][] {
   return [distinct.slice(-MAX_PLAIN_WORDS)];
 }
 
-/** The terms the backend searches for, from every `OR` alternative. */
-export function searchedCatalogTerms(rows: CatalogSearchRow[]): Term[] {
-  return cutPlainWords(searchedTerms(parseRows(rows).alternatives)).flat();
+/** The terms the backend searches for, as its `OR` alternatives. */
+export function searchedCatalogTerms(rows: CatalogSearchRow[]): Term[][] {
+  return cutPlainWords(searchedTerms(parseRows(rows).alternatives));
 }
 
 /** A word too short to be looked for in a label, counted as the backend counts it. */

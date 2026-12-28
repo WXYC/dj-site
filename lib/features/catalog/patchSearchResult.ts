@@ -62,6 +62,7 @@ export function mergeAlbumIntoSearchResult(
         ? existing.code_volume_letters
         : updated.code_volume_letters,
     matched_via: existing.matched_via,
+    matched_via_alias: existing.matched_via_alias,
     artwork_url: updated.artwork_url ?? existing.artwork_url,
     rotation_bin: existing.rotation_bin,
     rotation_id: existing.rotation_id,

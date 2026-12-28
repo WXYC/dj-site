@@ -700,6 +700,8 @@ export type AlbumEntry = {
   date_found?: string | null;
   artwork_url?: string | null;
   matched_via?: TrackMatchHint[];
+  /** Set on a search row that matched through an artist alias, not by its artist name. */
+  matched_via_alias?: AlbumSearchResultJSON["matched_via_alias"];
   /** Present on `/library/info` responses for catalog edit. */
   artist_id?: number;
   genre_id?: number;

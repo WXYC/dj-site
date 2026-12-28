@@ -13,6 +13,7 @@ describe("mergeAlbumIntoSearchResult", () => {
       entry: 3,
       plays: 12,
       matched_via: [{ source: "library_identity", title: "Old Title" }],
+      matched_via_alias: [{ matched_variant: "Old Name", source: "discogs_alias" }],
       artwork_url: "https://example.com/art.jpg",
       rotation_id: 99,
     });
@@ -23,6 +24,7 @@ describe("mergeAlbumIntoSearchResult", () => {
       entry: 99,
       plays: 0,
       matched_via: undefined,
+      matched_via_alias: undefined,
       artwork_url: null,
       rotation_id: undefined,
     });
@@ -37,6 +39,7 @@ describe("mergeAlbumIntoSearchResult", () => {
     expect(merged.entry).toBe(99);
     expect(merged.plays).toBe(12);
     expect(merged.matched_via).toEqual(existing.matched_via);
+    expect(merged.matched_via_alias).toEqual(existing.matched_via_alias);
     expect(merged.artwork_url).toBe("https://example.com/art.jpg");
     expect(merged.rotation_id).toBe(99);
   });
