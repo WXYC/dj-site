@@ -119,6 +119,10 @@ describe("Classic catalog SearchForm — Browse Exclusive Albums", () => {
 });
 
 describe("Classic catalog SearchForm — search tips modal", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
   it("does not render the tips modal initially", () => {
     renderWithProviders(<SearchForm />);
     expect(screen.queryByText(/search tips/i)).toBeNull();
@@ -128,25 +132,56 @@ describe("Classic catalog SearchForm — search tips modal", () => {
     renderWithProviders(<SearchForm />);
     fireEvent.click(screen.getByTitle(/search tips/i));
     expect(screen.getByText("Search Tips")).toBeDefined();
-    expect(screen.getByText(/matched as a prefix/i)).toBeDefined();
     fireEvent.click(screen.getByRole("button", { name: /close/i }));
     expect(screen.queryByText("Search Tips")).toBeNull();
   });
 
-  it("does not claim quotes, Boolean operators or the asterisk have special meaning", () => {
+  const openTips = () => {
     renderWithProviders(<SearchForm />);
     fireEvent.click(screen.getByTitle(/search tips/i));
-    expect(screen.queryByText(/exact phrase/i)).toBeNull();
-    expect(screen.queryByText(/wildcard matching/i)).toBeNull();
-    expect(screen.queryByText(/rolling not stones/i)).toBeNull();
+    return screen.getAllByRole("listitem").map((item) => item.textContent);
+  };
+
+  it.each([
+    ["plain words", "Results must match every word you type, unless you use OR or NOT."],
+    ["word starts", "Words match the start of a word in an artist name or album title. Example: stereola finds Stereolab."],
+    ["matches inside a word", "Words of three letters or more also match inside a word, and in labels."],
+    [
+      "ranking",
+      "For plain words, an artist or album named exactly what you typed comes first, then whole-word matches in artist names and album titles, then the rest.",
+    ],
+    [
+      "field terms",
+      'artist:, album: or label: (in lower case) searches only there, as in artist:stereolab. It applies to one word; use quotes for more: artist:"juana molina".',
+    ],
+    ["quotes", 'Quotes search for words together, in that order: "cat power".'],
+    [
+      "OR and NOT",
+      'OR finds either side, as in stereolab OR "cat power". NOT leaves out the next word or quoted phrase, as in stereolab NOT peng. Both must be in capitals.',
+    ],
+    ["characters with no meaning", "* and a leading - have no special meaning."],
+    [
+      "the term limit",
+      "A search using OR, NOT, quotes or a field such as artist: can have at most 16 words or terms.",
+    ],
+    ["close spellings", "If plain words find nothing, close spellings are tried, so small typos can still find results."],
+  ])("describes %s", (_topic, sentence) => {
+    expect(openTips()).toContain(sentence);
   });
 
-  it("describes AND-combination, the last-word prefix and whole-word ranking", () => {
-    renderWithProviders(<SearchForm />);
-    fireEvent.click(screen.getByTitle(/search tips/i));
-    expect(screen.getByText(/AND-combined/i)).toBeDefined();
-    expect(screen.getByText(/matched as a prefix/i)).toBeDefined();
-    expect(screen.getByText(/rank above prefix-only matches/i)).toBeDefined();
+  it.each([
+    ["true", true],
+    ["1", true],
+    ["false", false],
+    ["", false],
+  ])('with the track search flag "%s", shows the track: line: %s', (flag, shown) => {
+    vi.stubEnv("NEXT_PUBLIC_CATALOG_TRACK_SEARCH_UI_ENABLED", flag);
+    const trackLines = openTips().filter((line) => line?.includes("track:"));
+    expect(trackLines).toEqual(
+      shown
+        ? ['Plain words also find song titles and credits. track: searches only those, as in track:"la paradoja".']
+        : []
+    );
   });
 });
 

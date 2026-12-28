@@ -3,6 +3,7 @@
 import Image from "next/image";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import { isCatalogTrackSearchUiEnabled } from "@/lib/features/catalog/flags";
 
 export default function SearchForm() {
   const router = useRouter();
@@ -149,27 +150,57 @@ export default function SearchForm() {
             </button>
             <h3 className="modal-title">Search Tips</h3>
             <ul>
-              <li>Queries match against artist name and album/release title.</li>
               <li>
-                Multiple words are AND-combined &mdash; every word must
-                match.
+                Results must match every word you type, unless you use{" "}
+                <b>OR</b> or <b>NOT</b>.
               </li>
               <li>
-                The last word you type is matched as a prefix. <b>Example:</b>{" "}
-                <em>stereola</em> finds Stereolab. Earlier words must be
-                complete.
+                Words match the start of a word in an artist name or album
+                title. <b>Example:</b> <em>stereola</em> finds Stereolab.
               </li>
               <li>
-                Whole-word matches rank above prefix-only matches; ties break
-                by relevance.
+                Words of three letters or more also match inside a word, and in
+                labels.
               </li>
               <li>
-                Quotes, <b>AND</b>, <b>OR</b>, <b>NOT</b>, <b>*</b>, and a
-                leading <b>-</b> have no special meaning.
+                For plain words, an artist or album named exactly what you typed
+                comes first, then whole-word matches in artist names and album
+                titles, then the rest.
               </li>
               <li>
-                A search that doesn&rsquo;t match any word falls back to
-                fuzzy matching, so small typos still find results.
+                <b>artist:</b>, <b>album:</b> or <b>label:</b> (in lower case)
+                searches only there, as in <em>artist:stereolab</em>. It applies
+                to one word; use quotes for more:{" "}
+                <em>artist:&quot;juana molina&quot;</em>.
+              </li>
+              <li>
+                Quotes search for words together, in that order:{" "}
+                <em>&quot;cat power&quot;</em>.
+              </li>
+              <li>
+                <b>OR</b> finds either side, as in{" "}
+                <em>stereolab OR &quot;cat power&quot;</em>. <b>NOT</b> leaves
+                out the next word or quoted phrase, as in{" "}
+                <em>stereolab NOT peng</em>. Both must be in capitals.
+              </li>
+              {/* The backend reads `track:` as a plain word while track search is off. */}
+              {isCatalogTrackSearchUiEnabled() && (
+                <li>
+                  Plain words also find song titles and credits. <b>track:</b>{" "}
+                  searches only those, as in{" "}
+                  <em>track:&quot;la paradoja&quot;</em>.
+                </li>
+              )}
+              <li>
+                <b>*</b> and a leading <b>-</b> have no special meaning.
+              </li>
+              <li>
+                A search using <b>OR</b>, <b>NOT</b>, quotes or a field such as{" "}
+                <b>artist:</b> can have at most 16 words or terms.
+              </li>
+              <li>
+                If plain words find nothing, close spellings are tried, so small
+                typos can still find results.
               </li>
               <li>
                 Click <b>Browse Exclusive Albums</b> to discover releases not
