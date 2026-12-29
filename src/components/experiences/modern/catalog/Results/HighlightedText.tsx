@@ -25,15 +25,13 @@ export function HighlightedText({
     return before + text;
   }
 
-  const sx = { ...SEARCH_MARK_SX, borderRadius: "xs" };
-
   return (
     <>
       {before}
       {ranges.map(([start, end], i) => (
         <Fragment key={start}>
           {text.slice(i === 0 ? 0 : ranges[i - 1][1], start)}
-          <Box component="mark" sx={sx}>
+          <Box component="mark" sx={SEARCH_MARK_SX}>
             {text.slice(start, end)}
           </Box>
         </Fragment>

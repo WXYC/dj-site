@@ -216,6 +216,48 @@ describe.each([
     );
   });
 
+  const lions = (title: string) =>
+    createTestAlbum({
+      id: 3,
+      title,
+      label: "Trojan",
+      artist: createTestArtist({ name: "Upsetters" }),
+      matched_via: [{ source: "cta", title }],
+    });
+
+  it.each<[string, string[]]>([
+    ["Jungle Lion", ["Jungle Lion"]],
+    ["Lion Of The Jungle", ["Lion", "Jungle"]],
+  ])("marks each run of adjacent words in %j once, in the title and the chip", (title, runs) => {
+    setUp(true);
+    const { container } = renderResults([["all", "jungle lion"]], lions(title));
+
+    expect(marks(container)).toEqual([...runs, ...runs]);
+    expect(tintedTexts(container)).toEqual([title, `matched on track: ${title}`]);
+  });
+
+  // Anything that took room would move the letters of a marked line.
+  it("underlines a mark and sets nothing that takes room", () => {
+    setUp(true);
+    const { container } = renderResults([["all", "moon"]]);
+    const mark = container.querySelector("mark")!;
+
+    const declared = [...document.styleSheets]
+      .flatMap((sheet) => [...sheet.cssRules] as CSSStyleRule[])
+      .filter((rule) => [...mark.classList].some((name) => rule.selectorText === `.${name}`))
+      .flatMap((rule) => [...rule.style].map((property) => [property, rule.style.getPropertyValue(property)]));
+
+    expect(Object.fromEntries(declared)).toEqual({
+      "background-color": "transparent",
+      color: "inherit",
+      "text-decoration-line": "underline",
+      "text-decoration-color": "var(--wxyc-palette-primary-plainColor)",
+      "text-decoration-thickness": "2px",
+      "text-underline-offset": "0.2em",
+      "text-decoration-skip-ink": "auto",
+    });
+  });
+
   it("renders no mark and the same markup as a search with nothing to tint, with the flag off", () => {
     setUp(false);
     const matching = renderResults([["all", "moon"]]);

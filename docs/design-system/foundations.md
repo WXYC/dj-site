@@ -37,7 +37,7 @@ The slots are reused rather than replaced because Joy drops its global variants 
 | Rotation bin | `rotationBinSx(bin, "solid" \| "soft")` / `rotationBinColors(bin)`: the theme's `rotation` palette | `roles.ts` |
 | Flowsheet entry type | `ENTRY_TONES`: start show `success`, end show `primary`, talkset `danger`, breakpoint `warning`, who's on `neutral`, all `soft` | `roles.ts` |
 | Admin roles | `ADMIN_TONES` | `roles.ts` |
-| Searched word in a catalog result | `primary` `softActiveBg` fill with `text.primary`, on every surface | `SEARCH_MARK_SX` in `roles.ts` |
+| Searched word in a catalog result | 2px `primary` `plainColor` underline, no fill, in the line's own color and weight, on every surface | `SEARCH_MARK_SX` in `roles.ts` |
 | Now playing | `primary` `solid`, plus the downward row shadow | flowsheet |
 | Queued | `success` `soft` | flowsheet, bin |
 | MD write affordance (add, save, file, restore) | `success` | everywhere an MD writes |

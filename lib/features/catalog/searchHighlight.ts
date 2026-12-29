@@ -185,7 +185,10 @@ export function termsForRow(search: HighlightSearch, row: RowTexts): HighlightTe
   return matched.flatMap(({ required }) => required.map(({ tint }) => tint));
 }
 
-/** Where the terms looked for in `column` occur in `text`, in order and without overlaps. */
+/**
+ * Where the terms looked for in `column` occur in `text`, in order and without
+ * overlaps. Occurrences with only white space between them are one run.
+ */
 export function highlightRanges(text: string, terms: HighlightTerm[], column: HighlightColumn): HighlightRange[] {
   const patterns = terms.flatMap((term) => term[column] ?? []);
   if (patterns.length === 0) {
@@ -201,7 +204,8 @@ export function highlightRanges(text: string, terms: HighlightTerm[], column: Hi
   const merged: HighlightRange[] = [];
   for (const [start, end] of found) {
     const last = merged[merged.length - 1];
-    if (last && start <= last[1]) {
+    // The slice is empty for overlapping and touching occurrences.
+    if (last && !/\S/.test(text.slice(last[1], start))) {
       last[1] = Math.max(last[1], end);
     } else {
       merged.push([start, end]);
