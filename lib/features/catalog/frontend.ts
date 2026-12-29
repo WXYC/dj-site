@@ -33,6 +33,7 @@ export const defaultCatalogFrontendState: CatalogFrontendState = {
   lastPatchedSearchResult: null,
   rotationByAlbumId: {},
   resultContextMenu: null,
+  searchHelpOpen: false,
 };
 
 export const catalogSlice = createAppSlice({
@@ -87,6 +88,12 @@ export const catalogSlice = createAppSlice({
     closeMobileSearch: (state) => {
       state.mobileOpen = false;
     },
+    openSearchHelp: (state) => {
+      state.searchHelpOpen = true;
+    },
+    closeSearchHelp: (state) => {
+      state.searchHelpOpen = false;
+    },
     engageBrowse: (state) => {
       state.browseEngaged = true;
     },
@@ -121,6 +128,7 @@ export const catalogSlice = createAppSlice({
     getFilters: (state) => state.filters,
     getSelected: (state) => state.selected,
     isMobileSearchOpen: (state) => state.mobileOpen,
+    isSearchHelpOpen: (state) => state.searchHelpOpen,
     getBrowseEngaged: (state) => state.browseEngaged,
     getLastPatchedSearchResult: (state) => state.lastPatchedSearchResult,
     getAlbumRotation: (state, albumId: number) =>

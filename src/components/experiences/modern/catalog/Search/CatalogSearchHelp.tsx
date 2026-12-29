@@ -1,11 +1,13 @@
 "use client";
 
 import { isCatalogSearchHelpEnabled } from "@/lib/features/catalog/flags";
+import { catalogSlice } from "@/lib/features/catalog/frontend";
 import { catalogSearchExamples } from "@/lib/features/catalog/searchExamples";
 import type { CatalogSearchRow } from "@/lib/features/catalog/types";
+import { useAppDispatch, useAppSelector } from "@/lib/hooks";
 import { useMediaQuery } from "@/src/hooks/useMediaQuery";
 import { ClickAwayListener } from "@mui/base/ClickAwayListener";
-import { Box, IconButton, Typography } from "@mui/joy";
+import { Box, Link, Typography } from "@mui/joy";
 import {
   useCallback,
   useEffect,
@@ -17,48 +19,70 @@ import {
   type MouseEvent,
   type ReactNode,
 } from "react";
+import { catalogSearchHelpLinkSx } from "./catalogSearchBoxStyles";
 import CatalogSearchPanel, { KeyCap } from "./CatalogSearchPanel";
 
-/** The `sm` breakpoint; a phone has no button, keys or panel. */
+/** The `sm` breakpoint; a phone has no link, keys or panel. */
 const WIDE_QUERY = "(min-width: 600px)";
 const OPEN_KEYS = ["/", "?"];
 const TEXT_ENTRY = 'input, textarea, select, [contenteditable]:not([contenteditable="false"])';
 /** What is open over the page and keeps the keys to itself. */
 const OVERLAY = '[role="dialog"], [role="alertdialog"], [role="menu"]';
+/** Fixed, because the status line's link stands outside the box and each has to name the other's elements. */
+const INPUT_ID = "catalog-search-help-input";
+const LINK_ID = "catalog-search-help-link";
+const LISTBOX_ID = "catalog-search-help-listbox";
+
+const focusInput = () => document.getElementById(INPUT_ID)?.focus();
 
 /**
  * The state of the examples panel under the search box, worked from the input of
- * the row `rowId` as a combobox over a listbox. It is opened by the button and
- * by `/` or `?` from outside a text field.
+ * the row `rowId` as a combobox over a listbox. It is opened by the status
+ * line's link and by `/` or `?` from outside a text field.
+ *
+ * Only one box at a time may own the panel, since the ids and the key listener
+ * are single: the box in the phone's search sheet never does, though the sheet
+ * can still be open beside the other box once the window is widened.
  */
-export function useCatalogSearchHelp(rowId: string, onPick: (text: string) => void) {
+export function useCatalogSearchHelp(rowId: string, onPick: (text: string) => void, isInPhoneSheet: boolean) {
   const enabled = isCatalogSearchHelpEnabled();
-  const wide = useMediaQuery(enabled ? WIDE_QUERY : null);
+  const wide = useMediaQuery(enabled && !isInPhoneSheet ? WIDE_QUERY : null);
   const available = enabled && wide;
-  const [asked, setAsked] = useState(false);
+  const dispatch = useAppDispatch();
+  const asked = useAppSelector(catalogSlice.selectors.isSearchHelpOpen);
   const open = available && asked;
-  // Dropped, not only hidden: a screen made wide again must not bring the panel back.
-  if (asked && !open) {
-    setAsked(false);
-  }
   const [highlighted, setHighlighted] = useState(0);
+  // Each opening starts at the first example, whoever asked for it.
+  const [wasOpen, setWasOpen] = useState(open);
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    if (open) {
+      setHighlighted(0);
+    }
+  }
   const id = useId();
-  const inputId = `${id}-input`;
   const boxId = `${id}-box`;
-  const buttonId = `${id}-button`;
-  const listboxId = `${id}-listbox`;
   const panelId = `${id}-panel`;
-  const optionId = (index: number) => `${listboxId}-${index}`;
+  const optionId = (index: number) => `${LISTBOX_ID}-${index}`;
   const examples = available ? catalogSearchExamples() : [];
 
-  const focusInput = useCallback(() => document.getElementById(inputId)?.focus(), [inputId]);
-  const close = useCallback(() => setAsked(false), []);
+  const close = useCallback(() => {
+    dispatch(catalogSlice.actions.closeSearchHelp());
+  }, [dispatch]);
   const show = useCallback(() => {
     // Focus first: leaving another row's input closes what is open, which would take the examples with it.
     focusInput();
     setHighlighted(0);
-    setAsked(true);
-  }, [focusInput]);
+    dispatch(catalogSlice.actions.openSearchHelp());
+  }, [dispatch]);
+
+  // The open state is in the store and outlives the box, so it is dropped, not only
+  // hidden, once the box can no longer show the panel.
+  useEffect(() => {
+    if (available) {
+      return close;
+    }
+  }, [available, close]);
   const move = (index: number) => {
     setHighlighted(index);
     document.getElementById(optionId(index))?.scrollIntoView?.({ block: "nearest" });
@@ -74,7 +98,7 @@ export function useCatalogSearchHelp(rowId: string, onPick: (text: string) => vo
   };
   /** Whether an element is one the open panel is worked from. */
   const isOwn = (element: Element) =>
-    element.closest([inputId, buttonId, panelId].map((part) => `[id="${part}"]`).join(", "));
+    element.closest([INPUT_ID, LINK_ID, panelId].map((part) => `[id="${part}"]`).join(", "));
 
   useEffect(() => {
     if (!available) {
@@ -117,18 +141,15 @@ export function useCatalogSearchHelp(rowId: string, onPick: (text: string) => vo
     highlighted,
     setHighlighted,
     examples,
-    buttonId,
-    listboxId,
+    listboxId: LISTBOX_ID,
     panelId,
     optionId,
     close,
     pick,
-    toggle() {
-      if (open) {
+    /** The link stands outside the box, and a press on it is its own to act on. */
+    onClickAway(event: Event) {
+      if (!isOwn(event.target as Element)) {
         close();
-        focusInput();
-      } else {
-        show();
       }
     },
     /** What the input of the row the panel is worked from takes on. */
@@ -137,10 +158,10 @@ export function useCatalogSearchHelp(rowId: string, onPick: (text: string) => vo
         return {};
       }
       return {
-        id: inputId,
+        id: INPUT_ID,
         role: "combobox",
         "aria-expanded": open,
-        "aria-controls": open ? listboxId : undefined,
+        "aria-controls": open ? LISTBOX_ID : undefined,
         "aria-activedescendant": open ? optionId(highlighted) : undefined,
       };
     },
@@ -154,7 +175,7 @@ export function useCatalogSearchHelp(rowId: string, onPick: (text: string) => vo
           return;
         }
         const last = examples.length - 1;
-        const fromInput = (event.target as Element).id === inputId;
+        const fromInput = (event.target as Element).id === INPUT_ID;
         if (event.key === "Escape") {
           close();
         } else if (fromInput && event.key === "ArrowDown") {
@@ -177,7 +198,7 @@ export function useCatalogSearchHelp(rowId: string, onPick: (text: string) => vo
       },
       // Typed text takes the examples down, so that Enter cannot replace it with one.
       onChange(event: FormEvent<HTMLElement>) {
-        if ((event.target as Element).id === inputId) {
+        if ((event.target as Element).id === INPUT_ID) {
           close();
         }
       },
@@ -192,27 +213,35 @@ export function useCatalogSearchHelp(rowId: string, onPick: (text: string) => vo
 
 type Help = ReturnType<typeof useCatalogSearchHelp>;
 
-/** The round button at the end of the first row's text field. */
-export function CatalogSearchHelpButton({ help }: { help: Help }) {
-  if (!help.available) {
-    return null;
-  }
+/** The status line's opener for the panel, which the search box draws. */
+export function CatalogSearchHelpLink() {
+  const dispatch = useAppDispatch();
+  const open = useAppSelector(catalogSlice.selectors.isSearchHelpOpen);
 
   return (
-    <IconButton
-      id={help.buttonId}
-      variant="outlined"
-      color="neutral"
-      size="sm"
-      aria-label="Things to try"
-      aria-expanded={help.open}
-      aria-controls={help.open ? help.listboxId : undefined}
-      sx={{ "--IconButton-size": "1.5rem", borderRadius: "50%", flexShrink: 0 }}
+    <Link
+      component="button"
+      type="button"
+      id={LINK_ID}
+      level="body-sm"
+      underline="always"
+      aria-expanded={open}
+      aria-controls={open ? LISTBOX_ID : undefined}
+      sx={catalogSearchHelpLinkSx}
       onMouseDown={(event) => event.preventDefault()}
-      onClick={help.toggle}
+      onClick={() => {
+        focusInput();
+        dispatch(open ? catalogSlice.actions.closeSearchHelp() : catalogSlice.actions.openSearchHelp());
+      }}
+      // The box hears focus leave only from inside itself.
+      onBlur={(event) => {
+        if (event.relatedTarget && event.relatedTarget.id !== INPUT_ID) {
+          dispatch(catalogSlice.actions.closeSearchHelp());
+        }
+      }}
     >
-      ?
-    </IconButton>
+      Things to try
+    </Link>
   );
 }
 
@@ -246,7 +275,7 @@ export default function CatalogSearchHelp({ help, children }: { help: Help; chil
 
   return (
     // On the press itself, of any button: a right-click or a middle-click is no click.
-    <ClickAwayListener mouseEvent="onPointerDown" onClickAway={help.close}>
+    <ClickAwayListener mouseEvent="onPointerDown" onClickAway={help.onClickAway}>
       <Box ref={setAnchorEl} sx={{ position: "relative" }} {...help.boxProps}>
         {children}
         <CatalogSearchPanel

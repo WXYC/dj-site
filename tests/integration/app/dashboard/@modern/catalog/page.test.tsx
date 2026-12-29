@@ -71,6 +71,7 @@ describe("catalog page", () => {
     const slot = screen.getByTestId("catalog-search-status");
     expect(screen.getByTestId("search-bar").nextElementSibling).toBe(slot);
     expect(slot.nextElementSibling).toBe(screen.getByTestId("results"));
+    expect(slot).toContainElement(screen.getByRole("button", { name: "Things to try" }));
   });
 
   it("has no status slot when search help is off", () => {
@@ -79,6 +80,7 @@ describe("catalog page", () => {
     renderWithProviders(<CatalogPage />);
 
     expect(screen.queryByTestId("catalog-search-status")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Things to try" })).not.toBeInTheDocument();
     expect(screen.getByTestId("search-bar").nextElementSibling).toBe(screen.getByTestId("results"));
   });
 

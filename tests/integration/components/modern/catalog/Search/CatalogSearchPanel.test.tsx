@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { Authorization } from "@/lib/features/admin/types";
@@ -6,6 +6,7 @@ import { CATALOG_PRIMARY_ROW_ID, catalogSlice } from "@/lib/features/catalog/fro
 import { readCatalogSearch, readingText } from "@/lib/features/catalog/searchReading";
 import type { CatalogSearchField, CatalogSearchRow } from "@/lib/features/catalog/types";
 import CatalogResultContextMenu from "@/src/components/experiences/modern/catalog/Results/CatalogResultContextMenu";
+import CatalogSearchStatus from "@/src/components/experiences/modern/catalog/Search/CatalogSearchStatus";
 import QueryBuilder from "@/src/components/experiences/modern/catalog/Search/QueryBuilder";
 import { buildCatalogQuery, useCatalogQueryResults } from "@/src/hooks/catalogHooks";
 import {
@@ -44,15 +45,18 @@ const FLAG_KEY = "NEXT_PUBLIC_CATALOG_SEARCH_HELP_ENABLED";
 const TRACK_FLAG_KEY = "NEXT_PUBLIC_CATALOG_TRACK_SEARCH_UI_ENABLED";
 
 type Store = ReturnType<typeof renderWithProviders>["store"];
+type User = ReturnType<typeof renderWithProviders>["user"];
 
 const WIDE_QUERY = "(min-width: 600px)";
+const PHONE_QUERY = "(max-width: 599.95px)";
 const REDUCED_MOTION_QUERY = "(prefers-reduced-motion: reduce)";
 
-/** Answers the two media queries the box reads, and records which are listened to; jsdom lays nothing out. */
-function stubScreen({ wide }: { wide: boolean }) {
+/** Answers the media queries the search reads, and records which are listened to; jsdom lays nothing out. */
+function stubScreen({ wide, motion = false }: { wide: boolean; motion?: boolean }) {
   const listened: string[] = [];
+  const answers: Record<string, boolean> = { [WIDE_QUERY]: wide, [PHONE_QUERY]: !wide, [REDUCED_MOTION_QUERY]: !motion };
   vi.stubGlobal("matchMedia", (query: string) => ({
-    matches: query === WIDE_QUERY ? wide : query === REDUCED_MOTION_QUERY,
+    matches: answers[query] ?? false,
     media: query,
     addListener: () => listened.push(query),
     removeListener: () => {},
@@ -63,7 +67,8 @@ function stubScreen({ wide }: { wide: boolean }) {
 }
 
 const input = () => screen.getByTestId<HTMLInputElement>("catalog-search-input");
-const helpButton = () => screen.queryByRole("button", { name: "Things to try" });
+const helpLink = () => screen.queryByRole("button", { name: "Things to try" });
+const isOpenInStore = (store: Store) => catalogSlice.selectors.isSearchHelpOpen(store.getState());
 const panel = () => screen.queryByRole("listbox", { name: "Things to try" });
 const options = () => within(panel()!).getAllByRole("option");
 const rows = (store: Store) => catalogSlice.selectors.getRows(store.getState());
@@ -73,7 +78,7 @@ async function expectClosed() {
   await waitFor(() => expect(panel()).not.toBeInTheDocument());
   expect(input()).toHaveAttribute("aria-expanded", "false");
   expect(input()).not.toHaveAttribute("aria-activedescendant");
-  expect(helpButton()).toHaveAttribute("aria-expanded", "false");
+  expect(helpLink()).toHaveAttribute("aria-expanded", "false");
 }
 
 function expectOpen(highlighted = 0) {
@@ -85,14 +90,15 @@ function expectOpen(highlighted = 0) {
   expect(options().map((option) => option.getAttribute("aria-selected"))).toEqual(
     options().map((_, index) => String(index === highlighted)),
   );
-  expect(helpButton()).toHaveAttribute("aria-expanded", "true");
-  expect(helpButton()).toHaveAttribute("aria-controls", listbox.id);
+  expect(helpLink()).toHaveAttribute("aria-expanded", "true");
+  expect(helpLink()).toHaveAttribute("aria-controls", listbox.id);
 }
 
 function setUp() {
   const rendered = renderWithProviders(
     <>
       <QueryBuilder />
+      <CatalogSearchStatus />
       <ResultsSubscriber />
     </>,
   );
@@ -211,7 +217,7 @@ describe("the Things to try panel", () => {
     }
 
     expect(document.activeElement).toBe(document.body);
-    expect(helpButton()).not.toBeInTheDocument();
+    expect(helpLink()).not.toBeInTheDocument();
     expect(panel()).not.toBeInTheDocument();
     expect(input()).not.toHaveAttribute("role");
     expect(input()).not.toHaveAttribute("aria-expanded");
@@ -242,33 +248,133 @@ describe("the Things to try panel", () => {
       vi.stubEnv(FLAG_KEY, "true");
     });
 
-    it("opens and closes from the button, which hands the input the keyboard", async () => {
-      const { user } = setUp();
-      await expectClosed();
+    it("has no opener of its own in the box", () => {
+      renderWithProviders(<QueryBuilder />);
 
-      await user.click(helpButton()!);
-      expectOpen();
-      expect(input()).toHaveFocus();
-
-      await user.click(helpButton()!);
-      await expectClosed();
-      expect(input()).toHaveFocus();
+      const box = screen.getByTestId("catalog-search-box");
+      expect(within(box).queryByRole("button", { name: "Things to try" })).not.toBeInTheDocument();
+      expect(within(box).queryByText("?")).not.toBeInTheDocument();
     });
 
-    it("opens from the button pressed with the keyboard", async () => {
-      const { user } = setUp();
-      act(() => helpButton()!.focus());
+    describe.each([
+      ["reduced motion", false],
+      ["motion on", true],
+    ])("opened from the status line's link with %s", (_setting, motion) => {
+      beforeEach(() => {
+        stubScreen({ wide: true, motion });
+      });
 
-      await user.keyboard("{Enter}");
+      /** Every value the open state takes from here on. */
+      function openStates(store: Store) {
+        const states: boolean[] = [];
+        let last = isOpenInStore(store);
+        onTestFinished(
+          store.subscribe(() => {
+            if (isOpenInStore(store) !== last) {
+              last = isOpenInStore(store);
+              states.push(last);
+            }
+          }),
+        );
+        return states;
+      }
 
-      expectOpen();
-      expect(input()).toHaveFocus();
+      const presses: [string, (user: User) => Promise<void>][] = [
+        ["a click", (user) => user.click(helpLink()!)],
+        ...["{Enter}", " "].map((key): [string, (user: User) => Promise<void>] => [
+          `the ${key === " " ? "Space" : "Enter"} key`,
+          async (user) => {
+            act(() => helpLink()!.focus());
+            await user.keyboard(key);
+          },
+        ]),
+      ];
+
+      it.each(presses)("opens on %s and closes on the next, the input keeping the keys", async (_name, press) => {
+        const { user, store } = setUp();
+        const states = openStates(store);
+        await expectClosed();
+
+        await press(user);
+        expectOpen();
+        expect(input()).toHaveFocus();
+        expect(states).toEqual([true]);
+
+        await press(user);
+        await expectClosed();
+        await renderedFrame();
+        expect(input()).toHaveFocus();
+        expect(states).toEqual([true, false]);
+      });
+
+      it("does not take a press on the link for one outside", async () => {
+        const { user } = setUp();
+        await user.click(helpLink()!);
+
+        fireEvent.pointerDown(helpLink()!);
+        fireEvent.mouseDown(helpLink()!);
+        await renderedFrame();
+
+        expectOpen();
+      });
+
+      it("works the arrows and Enter as after the / key, and returns focus on a pick", async () => {
+        const { user, store } = setUp();
+        await user.click(helpLink()!);
+
+        await user.keyboard("{ArrowDown}{ArrowDown}{Enter}");
+
+        await expectClosed();
+        expect(input()).toHaveFocus();
+        expect(rows(store)[0].value).toBe("stereolab NOT peng");
+      });
+
+      it("returns focus to the input on Escape", async () => {
+        const { user } = setUp();
+        await user.click(helpLink()!);
+
+        await user.keyboard("{Escape}");
+
+        await expectClosed();
+        expect(input()).toHaveFocus();
+      });
+
+      it("starts at the first example each time", async () => {
+        const { user } = setUp();
+        await user.click(helpLink()!);
+        await user.keyboard("{ArrowDown}{Escape}");
+
+        await user.click(helpLink()!);
+
+        expectOpen(0);
+      });
+
+      it("takes focus from a second row's input to the first", async () => {
+        const { user } = setUp();
+        await user.click(screen.getByTestId("catalog-search-add-row"));
+        await user.click(screen.getAllByRole("textbox")[0]);
+
+        await user.click(helpLink()!);
+
+        expectOpen();
+        expect(input()).toHaveFocus();
+      });
     });
 
-    it("does nothing when the button is hovered or the input focused", async () => {
+    it("is not left open for the next time the box is shown", async () => {
+      const { user, store, unmount } = setUp();
+      await user.click(helpLink()!);
+      expect(isOpenInStore(store)).toBe(true);
+
+      unmount();
+
+      expect(isOpenInStore(store)).toBe(false);
+    });
+
+    it("does nothing when the link is hovered or the input focused", async () => {
       const { user } = setUp();
 
-      await user.hover(helpButton()!);
+      await user.hover(helpLink()!);
       await user.click(input());
       await renderedFrame();
 
@@ -292,7 +398,7 @@ describe("the Things to try panel", () => {
 
       expect(input()).toHaveValue(`AC${key}DC`);
       await waitFor(() => expect(panel()).not.toBeInTheDocument());
-      expect(helpButton()).toHaveAttribute("aria-expanded", "false");
+      expect(helpLink()).toHaveAttribute("aria-expanded", "false");
     });
 
     const outside = (markup: string) => () => {
@@ -327,6 +433,7 @@ describe("the Things to try panel", () => {
       renderWithProviders(
         <>
           <QueryBuilder />
+          <CatalogSearchStatus />
           <CatalogResultContextMenu menu={{ album: createTestAlbum(), top: 0, left: 0 }} onClose={vi.fn()} />
         </>,
       );
@@ -513,7 +620,7 @@ describe("the Things to try panel", () => {
       const { user, open } = setUp();
       await open();
       await user.keyboard("{ArrowDown}{Escape}");
-      await user.click(helpButton()!);
+      await user.click(helpLink()!);
 
       expectOpen(0);
     });
@@ -541,7 +648,7 @@ describe("the Things to try panel", () => {
 
     it.each([
       ["the input", () => input()],
-      ["the button", () => helpButton()!],
+      ["the link", () => helpLink()!],
     ])("closes on Escape with %s focused, leaving focus there", async (_name, target) => {
       const { user, open } = setUp();
       await open();
@@ -610,16 +717,34 @@ describe("the Things to try panel", () => {
       expect(input()).toHaveFocus();
     });
 
-    it("stays open while focus moves to the button, and closes when it leaves the search box", async () => {
+    it("stays open while focus moves to the link, and closes when it leaves the search", async () => {
+      const { open } = setUp();
+      await open();
+
+      act(() => helpLink()!.focus());
+      expectOpen();
+
+      act(() => screen.getByRole("button", { name: "elsewhere" }).focus());
+      await expectClosed();
+    });
+
+    it("closes when focus leaves the box from the input", async () => {
       const { user, open } = setUp();
       await open();
 
       await user.tab();
-      expect(helpButton()).toHaveFocus();
-      expectOpen();
 
-      await user.tab();
       await expectClosed();
+    });
+
+    it("closes on / typed into the input while open", async () => {
+      const { user, open } = setUp();
+      await open();
+
+      await user.keyboard("/");
+
+      await expectClosed();
+      expect(input()).toHaveValue("/");
     });
 
     it("closes when the row's text is changed, so Enter cannot replace it", async () => {

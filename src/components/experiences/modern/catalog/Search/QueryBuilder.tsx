@@ -17,7 +17,7 @@ import {
 } from "@mui/joy";
 import type { ReactNode } from "react";
 import { useCatalogFieldMenu, type CatalogFieldMenu } from "./CatalogFieldMenu";
-import CatalogSearchHelp, { CatalogSearchHelpButton, useCatalogSearchHelp } from "./CatalogSearchHelp";
+import CatalogSearchHelp, { useCatalogSearchHelp } from "./CatalogSearchHelp";
 import FieldPrefixNotice, { useFieldPrefixMove } from "./FieldPrefixNotice";
 import { Filters } from "./Filters";
 import SortBySelect from "./SortBySelect";
@@ -36,8 +36,8 @@ import {
   catalogInFieldClusterSx,
   catalogInLabelSx,
   catalogRowControlProps,
+  catalogRowFilledIndicatorSx,
   catalogRowIconButtonSx,
-  catalogRowOperatorIndicatorSx,
   catalogRowOperatorSx,
   catalogRowPlainIconButtonSx,
   catalogRowSelectIndicatorSx,
@@ -214,7 +214,7 @@ function CatalogSearchInFieldCluster({
         }}
         slotProps={{
           button: { sx: menu ? catalogFieldControlButtonSx : catalogFieldSelectButtonSx },
-          indicator: { sx: catalogRowSelectIndicatorSx },
+          indicator: { sx: menu ? catalogRowFilledIndicatorSx : catalogRowSelectIndicatorSx },
           listbox: {
             onClick: (e) => e.stopPropagation(),
             ...(menu && {
@@ -307,7 +307,7 @@ function CatalogSearchRowSegment({
                 onMouseDown: (e) => e.stopPropagation(),
                 ...(filled && { sx: catalogFieldControlButtonSx }),
               },
-              ...(filled && { indicator: { sx: catalogRowOperatorIndicatorSx } }),
+              ...(filled && { indicator: { sx: catalogRowFilledIndicatorSx } }),
               listbox: { onClick: (e) => e.stopPropagation() },
             }}
           >
@@ -364,8 +364,6 @@ function CatalogSearchRowSegment({
             <Cancel fontSize="small" />
           </IconButton>
         )}
-
-        {isFirst && <CatalogSearchHelpButton help={help} />}
       </Box>
 
       {help.enabled ? (
@@ -416,9 +414,11 @@ export type QueryBuilderProps = {
   color?: ColorPaletteProp;
   /** Drawn under the rows, and handed the pick that fills them with an example. */
   below?: (pickExample: (text: string) => void) => ReactNode;
+  /** The box in the phone's search sheet, which keeps the phone's controls at any width. */
+  isInPhoneSheet?: boolean;
 };
 
-export default function QueryBuilder({ color = "primary", below }: QueryBuilderProps) {
+export default function QueryBuilder({ color = "primary", below, isInPhoneSheet = false }: QueryBuilderProps) {
   const { rows, addRow, removeRow, updateRow } = useCatalogQuerySearch();
 
   const prefixMove = useFieldPrefixMove(rows, updateRow);
@@ -432,7 +432,7 @@ export default function QueryBuilder({ color = "primary", below }: QueryBuilderP
     handleValueChange(first, split?.rest ?? text, updateRow, split?.field ?? "all");
     prefixMove.reset();
   }
-  const help = useCatalogSearchHelp(rows[0].id, pickExample);
+  const help = useCatalogSearchHelp(rows[0].id, pickExample, isInPhoneSheet);
 
   return (
     <Box sx={{ py: 0.5, flexShrink: 0, minWidth: 0 }}>

@@ -162,15 +162,24 @@ function stateRules(element: Element, state: string): string {
 const background = (rules: string) => [...rules.matchAll(/background-color: ([^;]+);/g)].at(-1)?.[1];
 const textColor = (rules: string) => [...rules.matchAll(/(?<![\w-])color: ([^;]+);/g)].at(-1)?.[1];
 
-/** One declaration as it ends up at rest, under the pointer and pressed. */
-function states(element: Element, read: (rules: string) => string | undefined) {
-  // A state is written as a pseudo-class or a second class, so the resting rule is a single class.
-  const rest = rulesOf(element)
+/** An element's resting rules: a state is written as a pseudo-class or a second class. */
+const restRules = (element: Element) =>
+  rulesOf(element)
     .base.split("\n")
     .filter((rule) => /^\.[\w-]+ \{/.test(rule))
     .join("\n");
+
+/** A select's chevron at rest: what its icon is coloured by, and how strongly it is drawn. */
+function chevron(select: Element) {
+  const style = restRules(select.querySelector(".MuiSelect-indicator")!);
+  const last = (name: string) => [...style.matchAll(new RegExp(`(?<![\\w-])${name}: ([^;]+);`, "g"))].at(-1)?.[1];
+  return { color: last("--Icon-color"), opacity: last("opacity") };
+}
+
+/** One declaration as it ends up at rest, under the pointer and pressed. */
+function states(element: Element, read: (rules: string) => string | undefined) {
   return {
-    rest: read(rest),
+    rest: read(restRules(element)),
     hover: read(stateRules(element, ":hover")),
     pressed: read(stateRules(element, ":active")),
   };
@@ -204,14 +213,15 @@ describe.each(CONTROLS)("$name on a wide screen with search help on", ({ find, i
   });
 });
 
-describe("the AND, OR, NOT chevron on a wide screen with search help on", () => {
+describe.each([
+  ["the AND, OR, NOT menu", operatorSelect],
+  ["the field control", fieldSelect],
+])("the chevron of %s on a wide screen with search help on", (_name, find) => {
   it("is the colour of its words, at full strength", () => {
     const { store } = setUp("true", "wide");
     fillTwoRows(store);
 
-    const style = rulesOf(operatorSelect().querySelector(".MuiSelect-indicator")!).base;
-    expect([...style.matchAll(/--Icon-color: ([^;]+);/g)].at(-1)?.[1]).toBe("currentColor");
-    expect([...style.matchAll(/opacity: ([^;]+);/g)].at(-1)?.[1]).toBe("1");
+    expect(chevron(find())).toEqual({ color: "currentColor", opacity: "1" });
   });
 });
 
@@ -227,6 +237,15 @@ describe.each([
 
     expect(find().className).toContain("variantPlain");
     expect(find().className).not.toContain("variantSoft");
+  });
+
+  it("leaves the field menu's chevron faint", () => {
+    const { store } = setUp(flag, width);
+    fillTwoRows(store);
+
+    const { color, opacity } = chevron(fieldSelect());
+    expect(color).toContain("text-icon");
+    expect(opacity).toBe("0.65");
   });
 });
 

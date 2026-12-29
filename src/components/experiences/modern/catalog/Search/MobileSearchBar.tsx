@@ -1,5 +1,6 @@
 "use client";
 
+import { isCatalogSearchHelpEnabled } from "@/lib/features/catalog/flags";
 import { catalogSlice } from "@/lib/features/catalog/frontend";
 import { useAppSelector } from "@/lib/hooks";
 import { useCatalogQuerySearch } from "@/src/hooks/catalogHooks";
@@ -31,6 +32,8 @@ export default function MobileSearchBar({
   const filtersActive = catalogFiltersActive(filters);
   const fallback = filtersActive ? "Filters active" : "Search the catalog";
   const isPhoneHelp = useIsPhoneSearchHelp();
+  // Not by width: a sheet opened on a phone stays as it was when the window widens.
+  const isSheetHelp = isCatalogSearchHelpEnabled();
 
   const openButton = (label: ReactNode, name?: string) => (
     <Button
@@ -81,7 +84,7 @@ export default function MobileSearchBar({
           sx={{
             paddingTop: "7rem",
             // The sentence and examples can run past a short screen, and Done has to stay reachable.
-            ...(isPhoneHelp && { overflowY: "auto" }),
+            ...(isSheetHelp && { overflowY: "auto" }),
           }}
         >
           <ModalClose
@@ -93,7 +96,8 @@ export default function MobileSearchBar({
             <Box sx={{ flexGrow: 1, minWidth: 0 }}>
               <QueryBuilder
                 color={color}
-                below={isPhoneHelp ? (pickExample) => <PhoneSearchHelp onPick={pickExample} /> : undefined}
+                isInPhoneSheet
+                below={isSheetHelp ? (pickExample) => <PhoneSearchHelp onPick={pickExample} /> : undefined}
               />
             </Box>
             <Button color={color ?? "primary"} onClick={closeMobileSearch}>

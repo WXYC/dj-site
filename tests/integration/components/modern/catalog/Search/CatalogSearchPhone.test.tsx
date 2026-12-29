@@ -9,6 +9,7 @@ import catalogSearchOutcome from "@/src/components/experiences/modern/catalog/Re
 import CatalogSearchStatus from "@/src/components/experiences/modern/catalog/Search/CatalogSearchStatus";
 import MobileSearchBar from "@/src/components/experiences/modern/catalog/Search/MobileSearchBar";
 import QueryBuilder from "@/src/components/experiences/modern/catalog/Search/QueryBuilder";
+import SearchBar from "@/src/components/experiences/modern/catalog/Search/SearchBar";
 import { buildCatalogQuery, useCatalogQueryResults } from "@/src/hooks/catalogHooks";
 import {
   createTestAlbumSearchResult,
@@ -92,6 +93,33 @@ function type(store: AppStore, ...rows: Partial<CatalogSearchRow>[]) {
 function ResultsSubscriber() {
   useCatalogQueryResults();
   return null;
+}
+
+/** A window at a phone's width until the function returned widens it, as a rotated phone's does. */
+function stubWideningScreen({ motion }: { motion: boolean }) {
+  let isWide = false;
+  const listeners = new Map<(event: { matches: boolean }) => void, string>();
+  const matches = (query: string) => {
+    if (query === PHONE_QUERY) {
+      return !isWide;
+    }
+    if (query === WIDE_QUERY) {
+      return isWide;
+    }
+    return !motion && query === "(prefers-reduced-motion: reduce)";
+  };
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    matches: matches(query),
+    media: query,
+    addListener: () => {},
+    removeListener: () => {},
+    addEventListener: (_type: string, listener: (event: { matches: boolean }) => void) => listeners.set(listener, query),
+    removeEventListener: (_type: string, listener: (event: { matches: boolean }) => void) => listeners.delete(listener),
+  }));
+  return () => {
+    isWide = true;
+    act(() => listeners.forEach((query, listener) => listener({ matches: matches(query) })));
+  };
 }
 
 /** What the results area says about a search, beside its rows. */
@@ -416,7 +444,13 @@ describe("the phone search with search help on", () => {
     stubScreen("wide");
     const store = makeStore();
     type(store, ...dirty);
-    const desktop = renderWithProviders(<QueryBuilder />, { store });
+    const desktop = renderWithProviders(
+      <>
+        <QueryBuilder />
+        <CatalogSearchStatus />
+      </>,
+      { store },
+    );
     await desktop.user.click(screen.getByRole("button", { name: "Things to try" }));
     await desktop.user.click(
       screen.getAllByRole("option").find((option) => option.querySelector("[data-example]")?.textContent === text)!,
@@ -430,32 +464,27 @@ describe("the phone search with search help on", () => {
 describe.each([
   ["with search help off on a phone", "", "phone" as const],
   ["with search help on at 600px and wider", "true", "wide" as const],
-])("the phone search %s", (_name, flag, width) => {
+])("the phone search's button %s", (_name, flag, width) => {
   beforeEach(() => {
     vi.stubEnv(FLAG_KEY, flag);
   });
 
-  it("shows the raw query, sends no search of its own and adds nothing to the sheet", async () => {
+  it("shows the raw query and sends no search of its own", async () => {
     stubScreen(width);
     const requests = serve();
     const store = makeStore();
     type(store, TWO_ARTIST_WORDS);
-    const { user } = renderWithProviders(<MobileSearchBar color="primary" />, { store });
+    renderWithProviders(<MobileSearchBar color="primary" />, { store });
     await renderedFrame();
 
     expect(trigger()).toHaveAccessibleName("artist:juana artist:molina");
     expect(trigger()).not.toHaveAttribute("aria-label");
     expect(countLine()).not.toBeInTheDocument();
     expect(requests).toHaveLength(0);
-    await user.click(trigger());
-
-    expect(sentence()).not.toBeInTheDocument();
-    expect(pills()).not.toBeInTheDocument();
-    expect(announced()).toEqual([]);
   });
 });
 
-it("sends no search from the open sheet with search help off", async () => {
+it("adds nothing to the open sheet, and sends no search from it, with search help off", async () => {
   vi.stubEnv(FLAG_KEY, "");
   stubScreen("phone");
   const requests = serve();
@@ -466,7 +495,65 @@ it("sends no search from the open sheet with search help off", async () => {
   await user.click(trigger());
   await renderedFrame();
 
+  expect(sentence()).not.toBeInTheDocument();
+  expect(pills()).not.toBeInTheDocument();
+  expect(announced()).toEqual([]);
   expect(requests).toHaveLength(0);
+});
+
+describe.each([
+  ["reduced motion", false],
+  ["motion on", true],
+])("a sheet opened narrow, then widened, with %s", (_setting, motion) => {
+  it("stays the phone's search, leaving the examples panel one owner", async () => {
+    vi.stubEnv(FLAG_KEY, "true");
+    const widen = stubWideningScreen({ motion });
+    serve();
+    const added = vi.spyOn(document, "addEventListener");
+    const removed = vi.spyOn(document, "removeEventListener");
+    onTestFinished(() => {
+      added.mockRestore();
+      removed.mockRestore();
+    });
+    const openers = (spy: typeof added) =>
+      spy.mock.calls.filter(([type, listener]) => type === "keydown" && (listener as { name?: string }).name === "onKeyDown")
+        .length;
+    const store = makeStore();
+    type(store, TWO_ARTIST_WORDS);
+    const { user } = renderWithProviders(
+      <>
+        <MobileSearchBar color="primary" />
+        <SearchBar color="primary" />
+        <CatalogSearchStatus />
+        <ResultsSubscriber />
+      </>,
+      { store },
+    );
+    await user.click(trigger());
+    const sheet = screen.getByRole("dialog");
+    await waitFor(() => expect(sentence()).toHaveTextContent("14 found."));
+    const narrow = sheet.innerHTML;
+
+    widen();
+
+    const ids = [...document.querySelectorAll("[id]")].map((element) => element.id);
+    expect(ids.filter((id, index) => ids.indexOf(id) !== index)).toEqual([]);
+    expect(openers(added) - openers(removed)).toBe(1);
+    expect(sheet.innerHTML).toBe(narrow);
+    await user.click(pill("label:matador"));
+    expect(rowsOf(store)).toMatchObject([{ value: "matador", field: "label" }]);
+
+    await user.click(within(sheet).getByRole("button", { name: "Done" }));
+    const link = await screen.findByRole("button", { name: "Things to try" });
+    await user.click(link);
+
+    const input = screen.getByTestId("catalog-search-input");
+    const listbox = screen.getByRole("listbox", { name: "Things to try" });
+    expect(input).toHaveFocus();
+    expect(input).toHaveAttribute("aria-controls", listbox.id);
+    expect(link).toHaveAttribute("aria-controls", listbox.id);
+    expect(document.querySelectorAll(`[id="${input.id}"]`)).toHaveLength(1);
+  });
 });
 
 describe("what the phone search listens to", () => {

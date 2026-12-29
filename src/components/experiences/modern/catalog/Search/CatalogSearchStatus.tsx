@@ -14,6 +14,7 @@ import { useMediaQuery } from "@/src/hooks/useMediaQuery";
 import { tabularNumsSx } from "@/src/utilities/modern/recordTableSx";
 import { Box, Typography } from "@mui/joy";
 import { useEffect, useMemo, useState } from "react";
+import { CatalogSearchHelpLink } from "./CatalogSearchHelp";
 
 /** Longer than the pause between keystrokes, so that typing is not read out. */
 const ANNOUNCE_REST_MS = 1000;
@@ -164,6 +165,7 @@ function StatusLine() {
       sx={{
         display: { xs: "none", sm: "flex" },
         flexWrap: "wrap",
+        alignItems: "baseline",
         justifyContent: "space-between",
         columnGap: 2,
         flexShrink: 0,
@@ -179,14 +181,18 @@ function StatusLine() {
       >
         <ReadingParts parts={line.left} />
       </Typography>
-      <Typography
-        component="div"
-        level="body-sm"
-        textColor="text.tertiary"
-        sx={{ ...tabularNumsSx, whiteSpace: "nowrap", ml: "auto" }}
-      >
-        {line.right}
-      </Typography>
+      {/* One item, so that the link never wraps away from the count. */}
+      <Box sx={{ display: "flex", alignItems: "baseline", columnGap: 2, ml: "auto" }}>
+        <Typography
+          component="div"
+          level="body-sm"
+          textColor="text.tertiary"
+          sx={{ ...tabularNumsSx, whiteSpace: "nowrap" }}
+        >
+          {line.right}
+        </Typography>
+        <CatalogSearchHelpLink />
+      </Box>
       <StatusRegion message={message} />
     </Box>
   );
@@ -194,10 +200,12 @@ function StatusLine() {
 
 /**
  * The status line under the desktop catalog search box: it reads the search back
- * on the left and counts its records on the right. The visible text follows the
- * rows at once and is not live; a hidden polite region announces it once it has
- * rested, and is emptied afterwards. Below `sm` the phone search says the same,
- * so this is not mounted there: only one of the two may announce.
+ * on the left and counts its records on the right, with the link to the examples
+ * after the count. It is there with no search, for the link. The visible text
+ * follows the rows at once and is not live; a hidden polite region announces the
+ * reading and count once they have rested, and is emptied afterwards. Below `sm`
+ * the phone search says the same, so this is not mounted there: only one of the
+ * two may announce.
  */
 export default function CatalogSearchStatus() {
   const isPhone = useIsPhoneSearchHelp();

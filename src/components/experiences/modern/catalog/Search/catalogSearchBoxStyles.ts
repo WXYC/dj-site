@@ -69,6 +69,9 @@ export const catalogSearchHelpOptionSx = {
   '&[aria-selected="true"]': { bgcolor: "primary.softBg" },
 } as const;
 
+/** The palette's plain colour is too faint for words on the page, so the link takes the soft one. */
+export const catalogSearchHelpLinkSx = { color: "primary.softColor" } as const;
+
 export const catalogSearchHelpKeyCapSx = {
   display: "inline-block",
   px: 0.5,
@@ -229,8 +232,11 @@ const catalogRowSelectSx = {
 
 export const catalogRowSelectIndicatorSx = { fontSize: "0.75rem", opacity: 0.65 } as const;
 
-/** Joy greys a neutral select's chevron; the operator's stays the colour of its words, at full strength. */
-export const catalogRowOperatorIndicatorSx = {
+/**
+ * Joy greys a neutral select's chevron, which all but vanishes on a filled
+ * control, so there it stays the colour of its words, at full strength.
+ */
+export const catalogRowFilledIndicatorSx = {
   ...catalogRowSelectIndicatorSx,
   opacity: 1,
   "--Icon-color": "currentColor",
