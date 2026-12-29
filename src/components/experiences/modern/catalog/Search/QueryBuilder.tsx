@@ -1,6 +1,9 @@
 "use client";
 
-import { isCatalogTrackSearchUiEnabled } from "@/lib/features/catalog/flags";
+import {
+  isCatalogInlineCompletionSpikeEnabled,
+  isCatalogTrackSearchUiEnabled,
+} from "@/lib/features/catalog/flags";
 import { splitLeadingFieldPrefix } from "@/lib/features/catalog/searchReading";
 import type { CatalogSearchField, CatalogSearchRow } from "@/lib/features/catalog/types";
 import { useCatalogQuerySearch } from "@/src/hooks/catalogHooks";
@@ -20,6 +23,7 @@ import { useCatalogFieldMenu, type CatalogFieldMenu } from "./CatalogFieldMenu";
 import CatalogSearchHelp, { useCatalogSearchHelp } from "./CatalogSearchHelp";
 import FieldPrefixNotice, { useFieldPrefixMove } from "./FieldPrefixNotice";
 import { Filters } from "./Filters";
+import InlineCompletionSpike from "./InlineCompletionSpike";
 import SortBySelect from "./SortBySelect";
 import UnclosedQuoteRow, { useUnclosedQuote } from "./UnclosedQuoteRow";
 import {
@@ -259,6 +263,7 @@ function CatalogSearchRowSegment({
   updateRow,
   prefixMove,
   help,
+  completionSpike,
 }: {
   row: CatalogSearchRow;
   isFirst: boolean;
@@ -270,6 +275,7 @@ function CatalogSearchRowSegment({
   updateRow: (id: string, updates: Partial<CatalogSearchRow>) => void;
   prefixMove: ReturnType<typeof useFieldPrefixMove>;
   help: ReturnType<typeof useCatalogSearchHelp>;
+  completionSpike: boolean;
 }) {
   const hasValue = row.value !== "";
   const operatorCol = catalogSearchOperatorColWidth(multiRow);
@@ -324,7 +330,7 @@ function CatalogSearchRowSegment({
         )}
       </Box>
 
-      <Box sx={catalogSearchInputSlotSx}>
+      <Box sx={completionSpike ? { ...catalogSearchInputSlotSx, position: "relative" } : catalogSearchInputSlotSx}>
         <input
           ref={quote.inputRef}
           {...quote.inputProps}
@@ -340,6 +346,8 @@ function CatalogSearchRowSegment({
           }
           onClick={(e) => e.stopPropagation()}
         />
+
+        {completionSpike && <InlineCompletionSpike inputRef={quote.inputRef} onAccept={(next) => change(next)} />}
 
         {/* With search help the quotes and the status line say it. */}
         {row.exact && !help.enabled && (
@@ -466,6 +474,7 @@ export default function QueryBuilder({ color = "primary", below, isInPhoneSheet 
                     updateRow={updateRow}
                     prefixMove={prefixMove}
                     help={help}
+                    completionSpike={isCatalogInlineCompletionSpikeEnabled() && isFirst && !isInPhoneSheet}
                   />
                 </Box>
               );

@@ -32,6 +32,18 @@ export function isCatalogSearchHelpEnabled(): boolean {
 }
 
 /**
+ * Spike: inline completion of the first row's text in the modern catalog search
+ * box, with a line under it saying where the guess came from.
+ *
+ * Defaults to OFF; flip on by setting
+ * NEXT_PUBLIC_CATALOG_INLINE_COMPLETION_SPIKE to "true" (or "1").
+ */
+export function isCatalogInlineCompletionSpikeEnabled(): boolean {
+  const envValue = process.env.NEXT_PUBLIC_CATALOG_INLINE_COMPLETION_SPIKE;
+  return envValue === "true" || envValue === "1";
+}
+
+/**
  * Gates the librarian entries in the classic navigation bar.
  *
  * The screens themselves stay URL-reachable and server-gated whether or not
