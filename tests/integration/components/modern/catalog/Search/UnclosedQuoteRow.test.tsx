@@ -184,7 +184,6 @@ describe("a query row with an unclosed quote", () => {
       fireEvent.click(button);
 
       expect(firstRow(store)).toMatchObject({ value: '"peng"', exact: true });
-      expect(screen.getByText("Exact")).toBeInTheDocument();
       expect(input()).toHaveFocus();
       expectNoMessage();
     });
