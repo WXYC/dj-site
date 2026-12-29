@@ -60,11 +60,43 @@ describe("highlightRanges", () => {
       [all("molina"), "artist", "Juana Molina", "Juana [Molina]"],
       [all("MOLINA"), "artist", "Juana Molina", "Juana [Molina]"],
       [all("stereola"), "artist", "Stereolab", "[Stereola]b"],
-      [all("juana molina"), "artist", "Juana Molina", "[Juana] [Molina]"],
+      [all("juana molina"), "artist", "Juana Molina", "[Juana Molina]"],
       [all("dots"), "album", "Dots and Loops (Dots)", "[Dots] and Loops ([Dots])"],
       [all("loops"), "album", "Dots-Loops", "Dots-[Loops]"],
       [all("stereo stereolab"), "artist", "Stereolab", "[Stereolab]"],
       [[["all", '"peng'], ["all", "moon", "OR"]], "album", "Moon Pix", "[Moon] Pix"],
+    ])("%j tints %s %j", expectTint);
+  });
+
+  describe("matched words with only white space between them", () => {
+    it.each<Case>([
+      [all("jungle lion"), "artist", "Jungle Lion", "[Jungle Lion]"],
+      [all("lion jungle"), "album", "The Jungle Lion Sessions", "The [Jungle Lion] Sessions"],
+      [all("king jungle lion"), "artist", "King Jungle Lion", "[King Jungle Lion]"],
+      [[["all", "jungle"], ["all", "lion"]], "album", "Jungle Lion", "[Jungle Lion]"],
+      [all("lion"), "label", "Lion Lion", "[Lion Lion]"],
+      [all("jungle lion"), "artist", "Jungle  Lion", "[Jungle  Lion]"],
+      [all("jungle lion"), "artist", "Jungle\u00a0Lion", "[Jungle\u00a0Lion]"],
+      [all("jungle lion"), "artist", " Jungle Lion ", " [Jungle Lion] "],
+      [all("jim o'rourke"), "artist", "Jim O'Rourke", "[Jim O'Rourke]"],
+      [all("lo-fi dub"), "album", "Lo-Fi Dub", "[Lo-Fi Dub]"],
+      [all("jungle lion"), "album", "Lion Of The Jungle", "[Lion] Of The [Jungle]"],
+      [all("jungle lion"), "album", "Jungle Skank Lion", "[Jungle] Skank [Lion]"],
+      [all("jungle lion"), "album", "Jungle and Lion and Jungle", "[Jungle] and [Lion] and [Jungle]"],
+      [all("jung lion"), "artist", "Jungle Lion", "[Jung]le [Lion]"],
+    ])("%j tints %s %j", expectTint);
+  });
+
+  describe("matched words with anything else between them", () => {
+    it.each<Case>([
+      [all("jungle lion"), "album", "Jungle, Lion", "[Jungle], [Lion]"],
+      [all("jungle lion"), "album", "Jungle/Lion", "[Jungle]/[Lion]"],
+      [all("jungle lion"), "album", "Jungle-Lion", "[Jungle]-[Lion]"],
+      [all("jungle lion"), "album", "Jungle - Lion", "[Jungle] - [Lion]"],
+      [all("jungle lion"), "album", "Jungle 'Lion'", "[Jungle] '[Lion]'"],
+      [all("jungle lion"), "album", "Jungle (Lion)", "[Jungle] ([Lion])"],
+      // A phrase matched across punctuation is one range as it is.
+      [all('"jungle lion"'), "album", "Jungle-Lion", "[Jungle-Lion]"],
     ])("%j tints %s %j", expectTint);
   });
 
@@ -182,9 +214,9 @@ describe("highlightRanges", () => {
     it.each<[rows: RowSpec[], held: Held, column: HighlightColumn, expected: string]>([
       [either, stereolab, "artist", "[Stereolab]"],
       [either, stereolab, "song", "Cat Songs"],
-      [either, catPower, "artist", "[Cat] [Power]"],
+      [either, catPower, "artist", "[Cat Power]"],
       [either, { artist: "Stereolab", album: "Cat Power" }, "artist", "[Stereolab]"],
-      [either, { artist: "Stereolab", album: "Cat Power" }, "album", "[Cat] [Power]"],
+      [either, { artist: "Stereolab", album: "Cat Power" }, "album", "[Cat Power]"],
       [all("cat moon OR juana"), catPower, "artist", "[Cat] Power"],
       [all("cat moon OR juana"), catPower, "album", "[Moon] Pix"],
       [[["all", "stereolab"], ["all", "juana", "OR"]], stereolab, "artist", "[Stereolab]"],

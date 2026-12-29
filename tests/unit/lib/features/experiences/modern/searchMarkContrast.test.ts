@@ -14,20 +14,22 @@ import { contrastRatio, paletteHex, type Palette } from "@/tests/helpers/contras
 // What a mark sits on in the catalog results.
 const SURFACES = [
   ["a table row", "background.surface"],
-  ["a hovered or selected row, and a phone card", "background.level1"],
+  ["a hovered or selected row", "background.level1"],
+  ["a phone card", "background.level1"],
   ["a matched track chip", "primary.softBg"],
 ] as const;
 
-const SCHEMES = MODERN_THEME_LIST.flatMap(({ id }) => (["light", "dark"] as const).map((mode) => [id, mode] as const));
+const CASES = MODERN_THEME_LIST.flatMap(({ id }) =>
+  (["light", "dark"] as const).flatMap((mode) => SURFACES.map(([name, surface]) => [id, mode, name, surface] as const)),
+);
 
-describe.each(SCHEMES)("the search mark in %s %s", (id, mode) => {
-  const palette = () => getModernTheme(id).colorSchemes[mode]!.palette as unknown as Palette;
+/** The palette token of the underline's CSS variable. */
+const underline = SEARCH_MARK_SX.textDecorationColor.replace(/^var\(--wxyc-palette-(\w+)-(\w+)\)$/, "$1.$2");
 
-  it.each(SURFACES)("stands off %s", (_name, surface) => {
-    expect(contrastRatio(paletteHex(palette(), SEARCH_MARK_SX.bgcolor), paletteHex(palette(), surface))).toBeGreaterThanOrEqual(1.25);
-  });
+describe("the search mark's underline", () => {
+  it.each(CASES)("reaches 3:1 in %s %s on %s", (id, mode, _name, surface) => {
+    const palette = getModernTheme(id).colorSchemes[mode]!.palette as unknown as Palette;
 
-  it("keeps its text readable", () => {
-    expect(contrastRatio(paletteHex(palette(), SEARCH_MARK_SX.color), paletteHex(palette(), SEARCH_MARK_SX.bgcolor))).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio(paletteHex(palette, underline), paletteHex(palette, surface))).toBeGreaterThanOrEqual(3);
   });
 });

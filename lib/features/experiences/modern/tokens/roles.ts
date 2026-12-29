@@ -204,12 +204,22 @@ export const STATUS_CHIP_SX = {
 } as const;
 
 /**
- * The mark over a searched word in a catalog result. One pair for every surface
- * it sits on (row, hovered or selected row, phone card, track chip): the fill has
- * to stand off all of them in every theme, and the text on it has to stay
- * readable, which muted row text would not.
+ * The mark under a searched word in a catalog result: a 2px underline in the
+ * primary accent and no fill, so the words keep their line's colour and weight.
+ * One treatment for every surface it sits on (row, hovered or selected row, phone
+ * card, track chip), so the accent has to reach 3:1 against all of them in every
+ * theme and scheme. Offset and thickness together have to fit between the text's
+ * baseline and the foot of its line box, or a clamped or truncated line clips it.
  */
-export const SEARCH_MARK_SX = { bgcolor: "primary.softActiveBg", color: "text.primary" } as const;
+export const SEARCH_MARK_SX = {
+  bgcolor: "transparent",
+  color: "inherit",
+  textDecorationLine: "underline",
+  textDecorationColor: "var(--wxyc-palette-primary-plainColor)",
+  textDecorationThickness: "2px",
+  textUnderlineOffset: "0.2em",
+  textDecorationSkipInk: "auto",
+} as const;
 
 export type EntryRole =
   | "startShow"
