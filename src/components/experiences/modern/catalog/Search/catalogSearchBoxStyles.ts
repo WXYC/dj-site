@@ -206,20 +206,75 @@ export const catalogFieldControlClusterSx = {
   justifyContent: "flex-end",
 } as const;
 
-/** As wide as its words, filled at rest like a control, and tinted while its menu is open. */
-export const catalogFieldControlSx = {
-  flex: "0 0 auto",
-  minHeight: "1.75rem",
+/**
+ * The surface a query row's controls share: Joy's soft neutral variant, which
+ * gives their resting and hover fills, and the pressed fill of the buttons.
+ */
+export const catalogRowControlProps = { variant: "soft", color: "neutral" } as const;
+
+const CATALOG_ROW_CONTROL_SIZE = "1.75rem";
+
+/** A select on that surface. */
+const catalogRowSelectSx = {
+  minHeight: CATALOG_ROW_CONTROL_SIZE,
   "--Select-gap": "0.25rem",
   "--Select-paddingInline": "0.5rem",
   paddingBlock: 0,
   boxShadow: "none",
-  color: "text.primary",
   [`&.${selectClasses.expanded}`]: {
     bgcolor: "primary.softBg",
     color: "primary.softColor",
   },
 } as const;
+
+export const catalogRowSelectIndicatorSx = { fontSize: "0.75rem", opacity: 0.65 } as const;
+
+/** Joy greys a neutral select's chevron; the operator's stays the colour of its words, at full strength. */
+export const catalogRowOperatorIndicatorSx = {
+  ...catalogRowSelectIndicatorSx,
+  opacity: 1,
+  "--Icon-color": "currentColor",
+} as const;
+
+/** As wide as its words. */
+export const catalogFieldControlSx = {
+  flex: "0 0 auto",
+  color: "text.primary",
+  ...catalogRowSelectSx,
+} as const;
+
+/**
+ * AND, OR or NOT, filling the leading column. Joy gives a select no pressed
+ * fill, so it takes the buttons'. The spread is last so that the open tint
+ * outlasts hover and press.
+ */
+export const catalogRowOperatorSx = {
+  width: "100%",
+  minWidth: 0,
+  color: "primary.softColor",
+  "&:hover": { color: "primary.softActiveColor" },
+  // No shade of the hue keeps small words legible on the pressed fill in every theme.
+  "&:active": { bgcolor: "neutral.softActiveBg", color: "text.primary" },
+  ...catalogRowSelectSx,
+} as const;
+
+export const catalogRowPlainIconButtonSx = { "--IconButton-size": CATALOG_ROW_CONTROL_SIZE } as const;
+
+/**
+ * An icon button on that surface, its glyph in the hue of what it does. The
+ * palette's plain colour is too faint on these fills, so it takes the soft ones,
+ * a shade stronger once the fill darkens.
+ */
+export function catalogRowIconButtonSx(color: "primary" | "danger") {
+  return {
+    ...catalogRowPlainIconButtonSx,
+    // A neutral button would otherwise grey its icon.
+    "--Icon-color": "currentColor",
+    color: `${color}.softColor`,
+    "&:hover": { color: `${color}.softActiveColor` },
+    "&:active": { color: `${color}.softActiveColor` },
+  };
+}
 
 /** "in", inside the control. */
 export const catalogFieldInLabelSx = {
@@ -315,7 +370,7 @@ export const catalogSearchIconSx = {
 } as const;
 
 /** Muted seam between query rows and filter gutter (softer than outer sheet border). */
-export const catalogSearchFiltersGutterSx: SxProps = {
+export const catalogSearchFiltersGutterSx = {
   px: 0.5,
   py: 0.375,
   minHeight: "2rem",
@@ -325,7 +380,7 @@ export const catalogSearchFiltersGutterSx: SxProps = {
   justifyContent: "stretch",
   width: "100%",
   flexWrap: "wrap",
-};
+} as const;
 
 /** The three filters keep at least this width; the sort select wraps below them when both can't fit. */
 export const catalogSearchFiltersSlotSx = {
@@ -341,6 +396,42 @@ export const catalogSearchSortSlotSx = {
   justifyContent: "flex-end",
   marginLeft: "auto",
   px: 0.25,
+} as const;
+
+/**
+ * With the sort menu divided off, the filter row has two forms, chosen by its
+ * own width alone: narrower than this the sort menu takes a line of its own
+ * under a horizontal rule, and from it up it shares the filters' line behind a
+ * vertical one. The filters give up their basis there, so the row cannot wrap
+ * and leave the vertical rule at the start of a line.
+ */
+const CATALOG_FILTERS_ONE_LINE = "@container (min-width: 29rem)";
+const CATALOG_SORT_RULE = "1px solid var(--wxyc-palette-divider)";
+
+export const catalogSearchFiltersGutterDividedSx = {
+  ...catalogSearchFiltersGutterSx,
+  containerType: "inline-size",
+} as const;
+
+export const catalogSearchFiltersSlotDividedSx = {
+  ...catalogSearchFiltersSlotSx,
+  [CATALOG_FILTERS_ONE_LINE]: { flexBasis: 0 },
+} as const;
+
+export const catalogSearchSortSlotDividedSx = {
+  ...catalogSearchSortSlotSx,
+  flexBasis: "100%",
+  borderTop: CATALOG_SORT_RULE,
+  mt: 0.25,
+  pt: 0.25,
+  [CATALOG_FILTERS_ONE_LINE]: {
+    flexBasis: "auto",
+    borderTopStyle: "none",
+    borderLeft: CATALOG_SORT_RULE,
+    mt: 0,
+    pt: 0,
+    pl: 0.5,
+  },
 } as const;
 
 export const catalogSearchRowSx = {

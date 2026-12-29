@@ -35,10 +35,18 @@ import {
   catalogFieldInLabelSx,
   catalogInFieldClusterSx,
   catalogInLabelSx,
+  catalogRowControlProps,
+  catalogRowIconButtonSx,
+  catalogRowOperatorIndicatorSx,
+  catalogRowOperatorSx,
+  catalogRowPlainIconButtonSx,
+  catalogRowSelectIndicatorSx,
   catalogSearchActionSlotSx,
   catalogSearchBoxJoinedSx,
   catalogSearchBoxSx,
+  catalogSearchFiltersGutterDividedSx,
   catalogSearchFiltersGutterSx,
+  catalogSearchFiltersSlotDividedSx,
   catalogSearchFiltersSlotSx,
   catalogSearchIconLeadingSlotSx,
   catalogSearchIconSx,
@@ -50,6 +58,7 @@ import {
   catalogSearchRowRevealSx,
   catalogSearchRowSx,
   catalogSearchRowsAnimatedSx,
+  catalogSearchSortSlotDividedSx,
   catalogSearchSortSlotSx,
 } from "./catalogSearchBoxStyles";
 
@@ -195,8 +204,7 @@ function CatalogSearchInFieldCluster({
       <Select
         data-testid={testId}
         value={field}
-        variant={menu ? "soft" : "plain"}
-        color="neutral"
+        {...(menu ? catalogRowControlProps : { variant: "plain", color: "neutral" })}
         aria-label={menu && "Search in"}
         startDecorator={menu && inLabel}
         onListboxOpenChange={onOpenChange}
@@ -206,7 +214,7 @@ function CatalogSearchInFieldCluster({
         }}
         slotProps={{
           button: { sx: menu ? catalogFieldControlButtonSx : catalogFieldSelectButtonSx },
-          indicator: { sx: { fontSize: "0.75rem", opacity: 0.65 } },
+          indicator: { sx: catalogRowSelectIndicatorSx },
           listbox: {
             onClick: (e) => e.stopPropagation(),
             ...(menu && {
@@ -265,6 +273,8 @@ function CatalogSearchRowSegment({
 }) {
   const hasValue = row.value !== "";
   const operatorCol = catalogSearchOperatorColWidth(multiRow);
+  // Filled where the field control is, which a phone's plain menu is not.
+  const filled = help.available;
   const fieldControl = { rowId: row.id, testId: isFirst ? "catalog-search-field" : undefined };
   const quote = useUnclosedQuote(row.value, (next) => change(next));
 
@@ -290,11 +300,14 @@ function CatalogSearchRowSegment({
               value && updateRow(row.id, { operator: value })
             }
             size="sm"
-            variant="plain"
-            color="primary"
-            sx={{ width: "100%", minWidth: 0 }}
+            {...(filled ? catalogRowControlProps : { variant: "plain", color: "primary" })}
+            sx={filled ? catalogRowOperatorSx : { width: "100%", minWidth: 0 }}
             slotProps={{
-              button: { onMouseDown: (e) => e.stopPropagation() },
+              button: {
+                onMouseDown: (e) => e.stopPropagation(),
+                ...(filled && { sx: catalogFieldControlButtonSx }),
+              },
+              ...(filled && { indicator: { sx: catalogRowOperatorIndicatorSx } }),
               listbox: { onClick: (e) => e.stopPropagation() },
             }}
           >
@@ -328,7 +341,8 @@ function CatalogSearchRowSegment({
           onClick={(e) => e.stopPropagation()}
         />
 
-        {row.exact && (
+        {/* With search help the quotes and the status line say it. */}
+        {row.exact && !help.enabled && (
           <Typography
             component="span"
             level="body-xs"
@@ -365,10 +379,9 @@ function CatalogSearchRowSegment({
           <IconButton
             data-testid="catalog-search-add-row"
             size="sm"
-            variant="plain"
-            color="primary"
+            {...(filled ? catalogRowControlProps : { variant: "plain", color: "primary" })}
             aria-label="Add row"
-            sx={{ "--IconButton-size": "1.75rem" }}
+            sx={filled ? catalogRowIconButtonSx("primary") : catalogRowPlainIconButtonSx}
             onMouseDown={(e) => e.stopPropagation()}
             onClick={(e) => {
               e.stopPropagation();
@@ -382,10 +395,9 @@ function CatalogSearchRowSegment({
         {!isFirst && showRemove && (
           <IconButton
             size="sm"
-            variant="plain"
-            color="danger"
+            {...(filled ? catalogRowControlProps : { variant: "plain", color: "danger" })}
             aria-label="Remove row"
-            sx={{ "--IconButton-size": "1.75rem" }}
+            sx={filled ? catalogRowIconButtonSx("danger") : catalogRowPlainIconButtonSx}
             onMouseDown={(e) => e.stopPropagation()}
             onClick={(e) => {
               e.stopPropagation();
@@ -460,11 +472,11 @@ export default function QueryBuilder({ color = "primary", below }: QueryBuilderP
             })}
           </Box>
           <Divider sx={{ my: 0.25 }} />
-          <Box sx={catalogSearchFiltersGutterSx}>
-            <Box sx={catalogSearchFiltersSlotSx}>
+          <Box sx={help.enabled ? catalogSearchFiltersGutterDividedSx : catalogSearchFiltersGutterSx}>
+            <Box sx={help.enabled ? catalogSearchFiltersSlotDividedSx : catalogSearchFiltersSlotSx}>
               <Filters />
             </Box>
-            <Box sx={catalogSearchSortSlotSx}>
+            <Box sx={help.enabled ? catalogSearchSortSlotDividedSx : catalogSearchSortSlotSx}>
               <SortBySelect />
             </Box>
           </Box>

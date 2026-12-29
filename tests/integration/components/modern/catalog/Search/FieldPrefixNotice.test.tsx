@@ -129,7 +129,6 @@ describe("a field prefix typed at the start of a row", () => {
       paste('artist:"cat power"');
 
       expect(rows(store)[0].exact).toBe(true);
-      expect(screen.getByText("Exact")).toBeInTheDocument();
     });
 
     it("moves on Enter", async () => {

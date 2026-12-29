@@ -421,7 +421,6 @@ describe("the Things to try panel", () => {
       ]);
       expect(input()).toHaveValue(example.value);
       expect(menu()).toHaveTextContent(example.menu);
-      expect(screen.queryByText("Exact") !== null).toBe(example.exact);
       expect(screen.getByTestId("catalog-search-moved-prefix")).toBeEmptyDOMElement();
       expect(buildCatalogQuery(rows(store))).toBe(example.q);
       expect(readingText(readCatalogSearch(rows(store))!)).toBe(example.reading);
