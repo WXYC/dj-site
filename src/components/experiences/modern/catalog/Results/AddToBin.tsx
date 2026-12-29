@@ -1,3 +1,4 @@
+import { flushCatalogSearchUsage } from "@/lib/features/catalog/searchUsage";
 import { AlbumEntry } from "@/lib/features/catalog/types";
 import { useAddToBin } from "@/src/hooks/binHooks";
 import { Archive } from "@mui/icons-material";
@@ -13,7 +14,10 @@ export default function AddToBin({
     // Catalog/bin/rotation rows always carry a real library.id; only LML rows go null.
     <Tooltip title={`Add ${album.title} to bin`}>
       <IconButton
-        onClick={() => addToBin(album.id!)}
+        onClick={() => {
+          flushCatalogSearchUsage();
+          addToBin(album.id!);
+        }}
         loading={binLoading}
         {...props}
       >

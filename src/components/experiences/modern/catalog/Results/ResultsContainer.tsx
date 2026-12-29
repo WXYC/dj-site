@@ -1,5 +1,6 @@
 "use client";
 
+import { flushCatalogSearchUsage } from "@/lib/features/catalog/searchUsage";
 import Logo from "@/src/components/shared/Branding/Logo";
 import { useCatalogQuerySearch } from "@/src/hooks/catalogHooks";
 import { DoubleArrow } from "@mui/icons-material";
@@ -19,6 +20,7 @@ export default function ResultsContainer({
 
   const handleAddSelectedToBin = async () => {
     if (selected.length === 0) return;
+    flushCatalogSearchUsage();
 
     const results = await Promise.allSettled(
       selected.map((albumId) => addToBin(albumId))

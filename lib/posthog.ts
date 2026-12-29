@@ -1,5 +1,6 @@
 import type { CaptureResult, PostHog } from "posthog-js";
 import { createExceptionGate } from "./exception-gate";
+import { CATALOG_SEARCH_SETTLED_EVENT } from "./features/catalog/constants";
 import { redactEmailsDeep } from "./redact";
 
 /**
@@ -17,7 +18,8 @@ import { redactEmailsDeep } from "./redact";
  * autocapture and session recording stay off (both serialize on-screen PII —
  * the admin roster renders DJ names and emails), and `before_send` redacts
  * email-shaped strings from every event, including the exceptions the SDK
- * captures automatically.
+ * captures automatically. A catalog page's address can hold the typed search, so the
+ * catalog search event is also sent without any page address.
  *
  * `posthog-js` is loaded via a dynamic `import()` inside `initTelemetry`
  * rather than a top-level static import, so the client library ships in its own
@@ -72,6 +74,19 @@ function flushBuffer(ph: PostHog): void {
   }
 }
 
+/** Properties the SDK fills from the page's address, title or referrer. */
+const PAGE_ADDRESS_PROPERTY = /url|referr|keyword|title|href/i;
+
+function stripPageAddresses(event: CaptureResult): void {
+  for (const name of Object.keys(event.properties)) {
+    if (PAGE_ADDRESS_PROPERTY.test(name)) {
+      delete event.properties[name];
+    }
+  }
+  delete event.$set;
+  delete event.$set_once;
+}
+
 /**
  * Exposed to posthog-js as `before_send`. Applies to every event the SDK
  * emits, which is the point: the exceptions it captures automatically (and
@@ -80,6 +95,9 @@ function flushBuffer(ph: PostHog): void {
  */
 function scrubEventProperties(event: CaptureResult | null): CaptureResult | null {
   if (!event?.properties) return event;
+  if (event.event === CATALOG_SEARCH_SETTLED_EVENT) {
+    stripPageAddresses(event);
+  }
   event.properties = redactEmailsDeep(event.properties) as CaptureResult["properties"];
   return event;
 }

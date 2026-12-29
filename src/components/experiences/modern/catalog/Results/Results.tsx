@@ -17,6 +17,7 @@ import {
   useCatalogQueryResults,
   useCatalogQuerySearch,
 } from "@/src/hooks/catalogHooks";
+import { useModernCatalogSearchUsage } from "@/src/hooks/catalogSearchUsageHooks";
 import { useLiveStatus, useQueue } from "@/src/hooks/flowsheetHooks";
 import { useMediaQuery } from "@/src/hooks/useMediaQuery";
 import { ColorPaletteProp } from "@mui/joy";
@@ -51,7 +52,8 @@ export default function Results({
 }: {
   color: ColorPaletteProp | undefined;
 }) {
-  const { selected, setSelection, sortBy, sortOrder } = useCatalogQuerySearch();
+  const querySearch = useCatalogQuerySearch();
+  const { selected, setSelection, sortBy, sortOrder } = querySearch;
 
   const ariaSort = (field: string) =>
     sortBy === field
@@ -60,6 +62,8 @@ export default function Results({
         : ("descending" as const)
       : undefined;
 
+  const queryResults = useCatalogQueryResults();
+  useModernCatalogSearchUsage(querySearch, queryResults);
   const {
     results: releaseList,
     isLoadingInitial,
@@ -69,7 +73,7 @@ export default function Results({
     answeredRows,
     notice,
     isNothingFound,
-  } = catalogSearchOutcome(useCatalogQueryResults());
+  } = catalogSearchOutcome(queryResults);
   // The rows on screen are tinted with the search that found them, which is not always the one in the form.
   const terms = useMemo(
     () => (answeredRows && isCatalogSearchHelpEnabled() ? highlightTerms(answeredRows) : undefined),

@@ -16,6 +16,7 @@ import { useCatalogQuerySearch } from "@/src/hooks/catalogHooks";
 import { QueueMusic } from "@mui/icons-material";
 import { FlowsheetQuery } from "@/lib/features/flowsheet/types";
 import { useRouter } from "next/navigation";
+import { flushCatalogSearchUsage } from "@/lib/features/catalog/searchUsage";
 import { AlbumArtwork } from "../AlbumArtwork";
 import AddRemoveBin from "./AddRemoveBin";
 import { HighlightedText } from "./HighlightedText";
@@ -55,6 +56,7 @@ function CatalogResult({
 
   // Rows without a library id have no album page to open.
   const openAlbumDetail = () => {
+    flushCatalogSearchUsage();
     if (album.id != null) router.push(`/dashboard/album/${album.id}`);
   };
 
@@ -256,6 +258,7 @@ function CatalogResult({
                 color="neutral"
                 size="sm"
                 onClick={() => {
+                  flushCatalogSearchUsage();
                   addToQueue(convertBinToQueue(album));
                   toast.success(queueAdditionMessage(album));
                 }}

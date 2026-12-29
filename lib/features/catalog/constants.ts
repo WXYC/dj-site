@@ -45,3 +45,9 @@ export const CROSSREFERENCE_QUERY_MAX_LIMIT = 500;
  * make re-sizing this listing silently re-size catalog search.
  */
 export const DELETED_ARCHIVE_PAGE_LIMIT = 50;
+
+/** The analytics event for one settled catalog search. The telemetry adapter strips page addresses from it. */
+export const CATALOG_SEARCH_SETTLED_EVENT = "catalog_search_settled";
+
+/** The share of settled searches that are sent, from 0 to 1. Lower it if the event volume needs cutting. */
+export const CATALOG_SEARCH_SAMPLE_RATE = 1.0;

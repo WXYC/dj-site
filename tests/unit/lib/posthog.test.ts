@@ -281,6 +281,34 @@ describe("before_send scrubbing", () => {
     expect(() => beforeSend(null)).not.toThrow();
     expect(beforeSend(null)).toBeNull();
   });
+
+  // The SDK stamps every event with the page's address, and a catalog address
+  // can carry what was typed in the search box.
+  it("strips page addresses from the catalog search event, and from no other", async () => {
+    await initAndWait();
+    const { before_send: beforeSend } = posthog.init.mock.calls[0][1];
+    const address = "https://dj.wxyc.org/dashboard/catalog?searchString=stereolab";
+    const addressed = (event: string) => ({
+      event,
+      properties: {
+        $current_url: address,
+        $referrer: address,
+        $session_entry_url: address,
+        $session_entry_referrer: address,
+        $initial_current_url: address,
+        ph_keyword: "stereolab",
+        row_count: 1,
+      },
+      $set: { $current_url: address },
+      $set_once: { $initial_current_url: address },
+    });
+
+    const search = beforeSend(addressed("catalog_search_settled"));
+    expect(search.properties).toEqual({ row_count: 1 });
+    expect(JSON.stringify(search)).not.toContain("stereolab");
+
+    expect(beforeSend(addressed("$pageview")).properties.$current_url).toBe(address);
+  });
 });
 
 describe("manual exception gates", () => {
