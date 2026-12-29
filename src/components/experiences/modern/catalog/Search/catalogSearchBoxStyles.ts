@@ -1,4 +1,4 @@
-import { tabularNumsSx } from "@/src/utilities/modern/recordTableSx";
+import { lineClampSx, tabularNumsSx } from "@/src/utilities/modern/recordTableSx";
 import type { SxProps } from "@mui/joy/styles/types";
 
 /**
@@ -66,6 +66,12 @@ export const catalogSearchHelpOptionSx = {
   px: 1.5,
   py: 0.5,
   '&[aria-selected="true"]': { bgcolor: "primary.softBg" },
+} as const;
+
+/** A remembered search is the DJ's own text, of any shape. */
+export const catalogSearchHelpRememberedSx = {
+  ...lineClampSx,
+  overflowWrap: "anywhere",
 } as const;
 
 /** Wide enough for the longest count, so that one arriving moves nothing. */

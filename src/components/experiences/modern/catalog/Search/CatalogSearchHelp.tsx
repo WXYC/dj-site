@@ -1,9 +1,13 @@
 "use client";
 
+import { CATALOG_FIELD_OPTIONS } from "@/lib/features/catalog/constants";
 import { isCatalogSearchHelpEnabled, isCatalogTrackSearchUiEnabled } from "@/lib/features/catalog/flags";
+import { catalogSlice } from "@/lib/features/catalog/frontend";
+import { readRecentSearches, rememberSearch, type RecentSearch } from "@/lib/features/catalog/recentSearches";
 import { catalogSearchExamples } from "@/lib/features/catalog/searchExamples";
-import { takesMenuField } from "@/lib/features/catalog/searchReading";
+import { hasSearchableTerm, takesMenuField } from "@/lib/features/catalog/searchReading";
 import type { CatalogSearchField, CatalogSearchRow } from "@/lib/features/catalog/types";
+import { useAppStore } from "@/lib/hooks";
 import { useCatalogQueryResults, useCatalogQuerySearch, useCatalogScopedTotals } from "@/src/hooks/catalogHooks";
 import { useMediaQuery } from "@/src/hooks/useMediaQuery";
 import { ClickAwayListener } from "@mui/base/ClickAwayListener";
@@ -12,6 +16,8 @@ import {
   useCallback,
   useEffect,
   useId,
+  useLayoutEffect,
+  useRef,
   useState,
   type FocusEvent,
   type FormEvent,
@@ -28,6 +34,8 @@ const OPEN_KEYS = ["/", "?"];
 const TEXT_ENTRY = 'input, textarea, select, [contenteditable]:not([contenteditable="false"])';
 /** What is open over the page and keeps the keys to itself. */
 const OVERLAY = '[role="dialog"], [role="alertdialog"], [role="menu"]';
+/** A select's or an autocomplete's list, which is drawn outside the box it belongs to. */
+const POPUP = '[role="listbox"], [role="menu"]';
 
 /** The fields offered for a row's text; "Everything" is the menu's All. */
 const SEARCH_IN: { field: CatalogSearchField; text: string }[] = [
@@ -41,6 +49,9 @@ const COUNTED_FIELDS: CatalogSearchField[] = ["track", "artist", "album", "label
 /** How long the typing must pause before the fields are counted. */
 const COUNT_PAUSE_MS = 400;
 
+/** Safari ends an IME composition before its Enter, leaving only the key code to tell. */
+const isComposing = (event: KeyboardEvent) => event.nativeEvent.isComposing || event.keyCode === 229;
+
 /** Which of the panel's two contents was asked for, and for fields by which row. */
 type Asked = { content: "examples" } | { content: "fields"; rowId: string };
 
@@ -49,8 +60,14 @@ type Asked = { content: "examples" } | { content: "fields"; rowId: string };
  * combobox over a listbox. Typing in a row set to All offers the fields to
  * search that text in. The examples are opened by the button and by `/` or `?`
  * from outside a text field, and are worked from the row `rowId`.
+ *
+ * A search of one row that came back with records is remembered when the DJ
+ * presses Enter in it, picks from the panel or moves focus out of the box.
  */
-export function useCatalogSearchHelp(rowId: string, onPick: (text: string) => void) {
+export function useCatalogSearchHelp(
+  rowId: string,
+  onPick: { example: (text: string) => void; recent: (search: RecentSearch) => void },
+) {
   const enabled = isCatalogSearchHelpEnabled();
   const wide = useMediaQuery(enabled ? WIDE_QUERY : null);
   const available = enabled && wide;
@@ -59,6 +76,14 @@ export function useCatalogSearchHelp(rowId: string, onPick: (text: string) => vo
   /** Rows whose fields Escape closed, until their text is cleared or the help is asked for. */
   const [dismissed, setDismissed] = useState<string[]>([]);
   const [highlighted, setHighlighted] = useState(0);
+  /** The remembered searches as they stood when the panel opened, so that none moves under the pointer. */
+  const [recent, setRecent] = useState<RecentSearch[]>([]);
+  const store = useAppStore();
+  /** Whether the search as it now stands has come back with records. */
+  const hasReturned = useRef(false);
+  const noteReturned = useCallback((returned: boolean) => {
+    hasReturned.current = returned;
+  }, []);
   const textOf = (id: string) => rows.find((row) => row.id === id)?.value;
   if (!dismissed.every(textOf)) {
     setDismissed(dismissed.filter(textOf));
@@ -85,6 +110,14 @@ export function useCatalogSearchHelp(rowId: string, onPick: (text: string) => vo
   const optionId = (index: number) => `${listboxId}-${index}`;
   const examples = available ? catalogSearchExamples() : [];
   const fields = SEARCH_IN.filter(({ field }) => field !== "track" || isCatalogTrackSearchUiEnabled());
+  const recentChoices = recent
+    .filter(({ field }) => fields.some((offered) => offered.field === field))
+    .map((search) => ({ kind: "recent" as const, ...search }));
+  /** What each content lists, in the order shown: an option's index means nothing outside its own list. */
+  const choices = {
+    fields: [...fields.map((offered) => ({ kind: "field" as const, ...offered })), ...recentChoices],
+    examples: [...examples.map((example) => ({ kind: "example" as const, ...example })), ...recentChoices],
+  };
 
   const focusInput = useCallback((row: string) => document.getElementById(`${id}-row-${row}`)?.focus(), [id]);
   const close = () => setAsked(null);
@@ -100,23 +133,46 @@ export function useCatalogSearchHelp(rowId: string, onPick: (text: string) => vo
     focusInput(rowId);
     setDismissed([]);
     setHighlighted(0);
+    // Over a row with something in it the examples stand alone.
+    const [first] = catalogSlice.selectors.getRows(store.getState());
+    setRecent(first.field === "all" && !first.value.trim() ? readRecentSearches() : []);
     setAsked({ content: "examples" });
-  }, [focusInput, rowId]);
+  }, [focusInput, rowId, store]);
   const move = (index: number) => {
     setHighlighted(index);
     document.getElementById(optionId(index))?.scrollIntoView?.({ block: "nearest" });
   };
+  /** Read from the store, which already holds a prefix that the same Enter has just moved into the menu. */
+  const remember = () => {
+    const now = catalogSlice.selectors.getRows(store.getState());
+    const [row] = now;
+    if (
+      available &&
+      now.length === 1 &&
+      // A row that sends nothing leaves the records on screen to the filters.
+      hasSearchableTerm(row, false) &&
+      hasReturned.current
+    ) {
+      rememberSearch({ text: row.value.trim(), field: row.field });
+    }
+  };
   const pick = (index: number) => {
-    if (content === "fields") {
-      updateRow(servedRowId, { field: fields[index].field });
-    } else if (content === "examples") {
-      onPick(examples[index].text);
-    } else {
-      // A closed panel is still drawn while it fades out, and takes no pick.
+    // A closed panel is still drawn while it fades out, and takes no pick.
+    const choice = content ? choices[content][index] : undefined;
+    if (!choice) {
       return;
     }
+    remember();
+    if (choice.kind === "field") {
+      updateRow(servedRowId, { field: choice.field });
+    } else if (choice.kind === "example") {
+      onPick.example(choice.text);
+    } else {
+      onPick.recent(choice);
+    }
     close();
-    focusInput(servedRowId);
+    // A remembered search leaves one row, the first.
+    focusInput(choice.kind === "recent" ? rowId : servedRowId);
   };
   /** Whether an element is one the open panel is worked from. */
   const isOwn = (element: Element) =>
@@ -164,8 +220,8 @@ export function useCatalogSearchHelp(rowId: string, onPick: (text: string) => vo
     servedRowId,
     highlighted,
     setHighlighted,
-    examples,
-    fields,
+    choices,
+    noteReturned,
     buttonId,
     listboxId,
     panelId,
@@ -207,11 +263,10 @@ export function useCatalogSearchHelp(rowId: string, onPick: (text: string) => vo
       id: boxId,
       onKeyDownCapture(event: KeyboardEvent<HTMLElement>) {
         const modified = event.ctrlKey || event.metaKey || event.altKey || event.shiftKey;
-        // Safari ends an IME composition before its Enter, leaving only the key code to tell.
-        if (!content || modified || event.nativeEvent.isComposing || event.keyCode === 229) {
+        if (!content || modified || isComposing(event)) {
           return;
         }
-        const last = (content === "fields" ? fields : examples).length - 1;
+        const last = choices[content].length - 1;
         const fromInput = (event.target as Element).id === inputId(servedRowId);
         if (event.key === "Escape") {
           dismiss();
@@ -227,6 +282,13 @@ export function useCatalogSearchHelp(rowId: string, onPick: (text: string) => vo
         event.preventDefault();
         event.stopPropagation();
       },
+      // Bubbled, so that the input's own Enter has run; an Enter the panel takes never gets here.
+      onKeyDown(event: KeyboardEvent<HTMLElement>) {
+        const { id: target } = event.target as Element;
+        if (event.key === "Enter" && !isComposing(event) && rows.some((row) => inputId(row.id) === target)) {
+          remember();
+        }
+      },
       // A press on anything else in the box closes: Safari moves no focus to a pressed button.
       onMouseDownCapture(event: MouseEvent<HTMLElement>) {
         if (!isOwn(event.target as Element)) {
@@ -238,12 +300,22 @@ export function useCatalogSearchHelp(rowId: string, onPick: (text: string) => vo
         const typed = rows.find((row) => inputId(row.id) === (event.target as Element).id);
         if (typed) {
           setHighlighted(0);
+          // Read as the fields open; the typing that follows leaves the list alone.
+          if (content !== "fields") {
+            setRecent(readRecentSearches());
+          }
           setAsked(dismissed.includes(typed.id) ? null : { content: "fields", rowId: typed.id });
         }
       },
       onBlur(event: FocusEvent<HTMLElement>) {
-        if (event.relatedTarget && !isOwn(event.relatedTarget)) {
+        const to = event.relatedTarget;
+        if (to && !isOwn(to)) {
           close();
+        }
+        // Another window takes the blur and leaves the input the active element, which is no move.
+        const moved = event.target !== document.activeElement;
+        if (moved && !(to && (event.currentTarget.contains(to) || to.closest(POPUP)))) {
+          remember();
         }
       },
     },
@@ -304,7 +376,7 @@ function countText(total: number | undefined): string {
 
 /** The panel's contents: the examples, or the fields for a row's text with what each would find. */
 function HelpPanel({ help, anchorEl }: { help: Help; anchorEl: HTMLElement | null }) {
-  const { total, isAnswered, isTotalPartial } = useCatalogQueryResults();
+  const { results, total, isAnswered, isTotalPartial } = useCatalogQueryResults();
   const scoped = useCatalogScopedTotals({
     rowId: help.servedRowId,
     fields: COUNTED_FIELDS,
@@ -312,14 +384,29 @@ function HelpPanel({ help, anchorEl }: { help: Help; anchorEl: HTMLElement | nul
     delayMs: COUNT_PAUSE_MS,
   });
   const { rows } = useCatalogQuerySearch();
-  // What was last open, which stays drawn while the panel fades out.
-  const [last, setLast] = useState({ content: help.content, rowId: help.servedRowId });
-  if (help.content && (help.content !== last.content || help.servedRowId !== last.rowId)) {
-    setLast({ content: help.content, rowId: help.servedRowId });
+  const returned = isAnswered && results.length > 0;
+  const { noteReturned } = help;
+  // Told as it is drawn, so that the next key or blur finds the answer for what is on screen.
+  useLayoutEffect(() => noteReturned(returned), [noteReturned, returned]);
+  // What was last open, which stays drawn while the panel fades out, its row perhaps gone.
+  const text = rows.find((row) => row.id === help.servedRowId)?.value;
+  const [last, setLast] = useState({ content: help.content, text });
+  if (help.content && (help.content !== last.content || text !== last.text)) {
+    setLast({ content: help.content, text });
   }
 
   // A partial total counts only the rows a rotation filter has let through so far.
   const everything = isAnswered && !isTotalPartial ? total : undefined;
+  const options = help.choices[last.content ?? "examples"].map((choice) => {
+    if (choice.kind === "field") {
+      return { text: choice.text, count: countText(choice.field === "all" ? everything : scoped[choice.field]?.total) };
+    }
+    if (choice.kind === "recent") {
+      const menu = CATALOG_FIELD_OPTIONS.find((option) => option.value === choice.field);
+      return { text: choice.text, where: `in ${menu?.label}`, group: "Recent" };
+    }
+    return choice;
+  });
   const view =
     last.content === "fields"
       ? {
@@ -327,15 +414,11 @@ function HelpPanel({ help, anchorEl }: { help: Help; anchorEl: HTMLElement | nul
             <>
               Search{" "}
               <Typography component="strong" textColor="text.primary" fontWeight="md">
-                {rows.find((row) => row.id === last.rowId)?.value}
+                {last.text}
               </Typography>{" "}
               in
             </>
           ),
-          options: help.fields.map(({ field, text }) => ({
-            text,
-            count: countText(field === "all" ? everything : scoped[field]?.total),
-          })),
           footer: (
             <Box sx={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", gap: 1 }}>
               <Typography {...footerLine}>
@@ -347,11 +430,12 @@ function HelpPanel({ help, anchorEl }: { help: Help; anchorEl: HTMLElement | nul
             </Box>
           ),
         }
-      : { heading: "Things to try", options: help.examples, footer: FOOTER };
+      : { heading: "Things to try", footer: FOOTER };
 
   return (
     <CatalogSearchPanel
       {...view}
+      options={options}
       open={help.open}
       anchorEl={anchorEl}
       id={help.panelId}

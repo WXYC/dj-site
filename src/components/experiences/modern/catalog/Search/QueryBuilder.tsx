@@ -1,5 +1,6 @@
 "use client";
 
+import { CATALOG_FIELD_OPTIONS } from "@/lib/features/catalog/constants";
 import { isCatalogTrackSearchUiEnabled } from "@/lib/features/catalog/flags";
 import { splitLeadingFieldPrefix } from "@/lib/features/catalog/searchReading";
 import type { CatalogSearchField, CatalogSearchRow } from "@/lib/features/catalog/types";
@@ -42,14 +43,6 @@ import {
   catalogSearchRowsAnimatedSx,
   catalogSearchSortSlotSx,
 } from "./catalogSearchBoxStyles";
-
-const FIELD_OPTIONS: { value: CatalogSearchField; label: string }[] = [
-  { value: "all", label: "All" },
-  { value: "artist", label: "Artists" },
-  { value: "album", label: "Albums" },
-  { value: "label", label: "Labels" },
-  { value: "track", label: "Songs" },
-];
 
 const OPERATOR_OPTIONS = [
   { value: "AND" as const, label: "AND" },
@@ -111,7 +104,7 @@ function CatalogSearchInFieldCluster({
         }}
         sx={catalogFieldSelectSx}
       >
-        {FIELD_OPTIONS.filter(
+        {CATALOG_FIELD_OPTIONS.filter(
           (opt) => opt.value !== "track" || isCatalogTrackSearchUiEnabled(),
         ).map((opt) => (
           <Option
@@ -298,15 +291,23 @@ export default function QueryBuilder({ color = "primary" }: QueryBuilderProps) {
   const prefixMove = useFieldPrefixMove(rows, updateRow);
   const multiRow = rows.length > 1;
 
-  /** Replaces every row with one holding an example, taken in as the same text typed would be. */
-  function pickExample(text: string) {
-    const split = splitLeadingFieldPrefix(text, { enter: true });
+  /** Replaces every row with one holding `text`, set to `field`. */
+  function replaceRows(text: string, field: CatalogSearchField) {
     const [first, ...others] = rows;
     others.forEach((row) => removeRow(row.id));
-    handleValueChange(first, split?.rest ?? text, updateRow, split?.field ?? "all");
+    handleValueChange(first, text, updateRow, field);
     prefixMove.reset();
   }
-  const help = useCatalogSearchHelp(rows[0].id, pickExample);
+  /** Puts an example into the box, taken in as the same text typed would be. */
+  function pickExample(text: string) {
+    const split = splitLeadingFieldPrefix(text, { enter: true });
+    replaceRows(split?.rest ?? text, split?.field ?? "all");
+  }
+  const help = useCatalogSearchHelp(rows[0].id, {
+    example: pickExample,
+    // A remembered search goes back as the row held it, a prefix left in its text and all.
+    recent: ({ text, field }) => replaceRows(text, field),
+  });
 
   return (
     <Box sx={{ py: 0.5, flexShrink: 0, minWidth: 0 }}>

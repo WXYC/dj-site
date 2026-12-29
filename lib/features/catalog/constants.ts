@@ -1,3 +1,5 @@
+import type { CatalogSearchField } from "./types";
+
 /** Page size for GET /library/query (must match backend default/limit handling). */
 export const CATALOG_QUERY_PAGE_LIMIT = 50;
 
@@ -9,6 +11,15 @@ export const CATALOG_QUERY_PAGE_LIMIT = 50;
  * the reader whenever the reported `total` exceeds what it received.
  */
 export const CATALOG_QUERY_MAX_LIMIT = 100;
+
+/** The modern query builder's "in" menu, in its order. */
+export const CATALOG_FIELD_OPTIONS: { value: CatalogSearchField; label: string }[] = [
+  { value: "all", label: "All" },
+  { value: "artist", label: "Artists" },
+  { value: "album", label: "Albums" },
+  { value: "label", label: "Labels" },
+  { value: "track", label: "Songs" },
+];
 
 /** Server CHECK constraint cap on library.discogs_unavailable_note (varchar(500)). */
 export const DISCOGS_UNAVAILABLE_NOTE_MAX_LENGTH = 500;

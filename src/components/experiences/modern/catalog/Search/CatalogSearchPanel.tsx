@@ -15,6 +15,7 @@ import {
   catalogSearchHelpCountSx,
   catalogSearchHelpKeyCapSx,
   catalogSearchHelpOptionSx,
+  catalogSearchHelpRememberedSx,
   catalogSearchJoinedBorder,
 } from "./catalogSearchBoxStyles";
 
@@ -22,6 +23,10 @@ export type CatalogSearchPanelOption = {
   text: string;
   description?: ReactNode;
   tag?: string;
+  /** Said at the right, of where the option looks. */
+  where?: string;
+  /** The label of the group the option is listed in; the group follows the options that have none. */
+  group?: string;
   /** Said at the right; empty holds the column for a count that is not known. */
   count?: string;
 };
@@ -70,6 +75,69 @@ export default function CatalogSearchPanel({
   const ref = useRef<HTMLDivElement>(null);
   const reducedMotion = useMediaQuery("(prefers-reduced-motion: reduce)");
   const headingId = `${listboxId}-heading`;
+  const groupId = `${listboxId}-group`;
+  // One group at most.
+  const group = options.find((option) => option.group)?.group;
+
+  const renderOption = (option: CatalogSearchPanelOption, index: number) => (
+    <Box
+      key={`${option.text}\n${option.where}`}
+      component="button"
+      type="button"
+      role="option"
+      id={optionId(index)}
+      aria-selected={index === highlighted}
+      tabIndex={-1}
+      onMouseMove={() => onHighlight(index)}
+      // A later click of a double click never picks: the first one may have
+      // swapped this option in under the pointer. A key press counts no clicks.
+      onClick={(event) => {
+        if (event.detail <= 1) {
+          onPick(index);
+        }
+      }}
+      sx={catalogSearchHelpOptionSx}
+    >
+      <Box sx={{ minWidth: 0, flex: 1 }}>
+        <Typography
+          component="span"
+          level="body-sm"
+          textColor="text.primary"
+          fontWeight="md"
+          sx={option.group ? catalogSearchHelpRememberedSx : undefined}
+          data-example
+        >
+          {option.text}
+        </Typography>
+        {option.description && (
+          <Typography component="span" level="body-xs" textColor="text.secondary" display="block">
+            {option.description}
+          </Typography>
+        )}
+      </Box>
+      {option.where && (
+        <Typography component="span" level="body-xs" textColor="text.secondary" flexShrink={0} data-where>
+          {option.where}
+        </Typography>
+      )}
+      {option.count !== undefined && (
+        <Typography
+          component="span"
+          level="body-xs"
+          textColor="text.secondary"
+          data-count
+          sx={catalogSearchHelpCountSx}
+        >
+          {option.count}
+        </Typography>
+      )}
+      {option.tag && (
+        <Typography component="span" level="body-xs" sx={{ color: "primary.500", flexShrink: 0 }}>
+          {option.tag}
+        </Typography>
+      )}
+    </Box>
+  );
 
   return (
     <Popper
@@ -116,53 +184,21 @@ export default function CatalogSearchPanel({
                     {heading}
                   </Typography>
                   <Box id={listboxId} role="listbox" aria-labelledby={headingId} sx={{ py: 0.5, flexShrink: 0 }}>
-                    {options.map((option, index) => (
-                      <Box
-                        key={option.text}
-                        component="button"
-                        type="button"
-                        role="option"
-                        id={optionId(index)}
-                        aria-selected={index === highlighted}
-                        tabIndex={-1}
-                        onMouseMove={() => onHighlight(index)}
-                        // A later click of a double click never picks: the first one may have
-                        // swapped this option in under the pointer. A key press counts no clicks.
-                        onClick={(event) => {
-                          if (event.detail <= 1) {
-                            onPick(index);
-                          }
-                        }}
-                        sx={catalogSearchHelpOptionSx}
-                      >
-                        <Box sx={{ minWidth: 0, flex: 1 }}>
-                          <Typography component="span" level="body-sm" textColor="text.primary" fontWeight="md" data-example>
-                            {option.text}
-                          </Typography>
-                          {option.description && (
-                            <Typography component="span" level="body-xs" textColor="text.secondary" display="block">
-                              {option.description}
-                            </Typography>
-                          )}
-                        </Box>
-                        {option.count !== undefined && (
-                          <Typography
-                            component="span"
-                            level="body-xs"
-                            textColor="text.secondary"
-                            data-count
-                            sx={catalogSearchHelpCountSx}
-                          >
-                            {option.count}
-                          </Typography>
-                        )}
-                        {option.tag && (
-                          <Typography component="span" level="body-xs" sx={{ color: "primary.500", flexShrink: 0 }}>
-                            {option.tag}
-                          </Typography>
-                        )}
+                    {options.map((option, index) => !option.group && renderOption(option, index))}
+                    {group && (
+                      <Box role="group" aria-labelledby={groupId}>
+                        <Typography
+                          id={groupId}
+                          role="presentation"
+                          level="body-xs"
+                          textColor="text.tertiary"
+                          sx={{ px: 1.5, pt: 0.5 }}
+                        >
+                          {group}
+                        </Typography>
+                        {options.map((option, index) => option.group && renderOption(option, index))}
                       </Box>
-                    ))}
+                    )}
                   </Box>
                   <Divider />
                   <Box sx={{ px: 1.5, py: 0.75, flexShrink: 0 }}>{footer}</Box>
