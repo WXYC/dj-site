@@ -141,14 +141,14 @@ describe.each([
     vi.unstubAllEnvs();
   });
 
-  it("tints the album title, artist, label and chip title for an All search", () => {
+  it("tints the album title, artist, label and matched song for an All search", () => {
     setUp(true);
     const { container } = renderResults([["all", "moon"]]);
 
     const texts = tintedTexts(container);
     expect(texts).toContain("Moon Pix");
     expect(texts).toContain("Moon Duo");
-    expect(texts).toContain("matched on track: Moonshiner");
+    expect(texts).toContain("Moonshiner");
     expect(texts.some((text) => text?.includes(labelText))).toBe(true);
     expect(texts).not.toContain("Moon Alternate");
     expect(new Set(marks(container))).toEqual(new Set(["Moon"]));
@@ -161,7 +161,7 @@ describe.each([
     expect(tintedTexts(container)).toEqual(["Moon Duo"]);
   });
 
-  it("keeps the full text in the title attributes and the chip's name", () => {
+  it("keeps the full text in the title attributes and the matched song's name", () => {
     setUp(true);
     renderResults([["all", "moon"]]);
 
@@ -198,7 +198,7 @@ describe.each([
     const texts = tintedTexts(container);
     expect(texts).not.toContain("Moon Duo");
     expect(texts).toContain("Moon Pix");
-    expect(texts).toContain("matched on track: Moonshiner");
+    expect(texts).toContain("Moonshiner");
     expect(texts.some((text) => text?.includes(labelText))).toBe(true);
   });
 
@@ -228,12 +228,12 @@ describe.each([
   it.each<[string, string[]]>([
     ["Jungle Lion", ["Jungle Lion"]],
     ["Lion Of The Jungle", ["Lion", "Jungle"]],
-  ])("marks each run of adjacent words in %j once, in the title and the chip", (title, runs) => {
+  ])("marks each run of adjacent words in %j once, in the title and the matched song", (title, runs) => {
     setUp(true);
     const { container } = renderResults([["all", "jungle lion"]], lions(title));
 
     expect(marks(container)).toEqual([...runs, ...runs]);
-    expect(tintedTexts(container)).toEqual([title, `matched on track: ${title}`]);
+    expect(tintedTexts(container)).toEqual([title]);
   });
 
   // Anything that took room would move the letters of a marked line.
@@ -258,15 +258,17 @@ describe.each([
     });
   });
 
+  // The matched songs are drawn differently with the flag on, so this row has none.
   it("renders no mark and the same markup as a search with nothing to tint, with the flag off", () => {
+    const noSongs = { ...moon, matched_via: undefined };
     setUp(false);
-    const matching = renderResults([["all", "moon"]]);
+    const matching = renderResults([["all", "moon"]], noSongs);
     expect(marks(matching.container)).toEqual([]);
     const off = markup(matching.container);
     matching.unmount();
 
     setUp(true);
-    const unmatched = renderResults([["all", "stereolab"]]);
+    const unmatched = renderResults([["all", "stereolab"]], noSongs);
     expect(markup(unmatched.container)).toBe(off);
   });
 
