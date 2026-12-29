@@ -109,8 +109,6 @@ async function openAlbumViaCatalog(
 
   const searchInput = page.getByPlaceholder("Search the catalog").first();
   await searchInput.fill("Juana Molina");
-  // With the search help on, typing opens a panel that covers the first results.
-  await searchInput.press("Escape");
   await expect(page.getByText("DOGA")).toBeVisible({ timeout: 10000 });
 
   // The desktop row actions are hover-revealed, so hover the row before

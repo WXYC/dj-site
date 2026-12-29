@@ -1,4 +1,5 @@
 import { tabularNumsSx } from "@/src/utilities/modern/recordTableSx";
+import { selectClasses } from "@mui/joy/Select";
 import type { SxProps } from "@mui/joy/styles/types";
 
 /**
@@ -66,15 +67,6 @@ export const catalogSearchHelpOptionSx = {
   px: 1.5,
   py: 0.5,
   '&[aria-selected="true"]': { bgcolor: "primary.softBg" },
-} as const;
-
-/** Wide enough for the longest count, so that one arriving moves nothing. */
-export const catalogSearchHelpCountSx = {
-  ...tabularNumsSx,
-  flexShrink: 0,
-  minWidth: "15ch",
-  textAlign: "right",
-  whiteSpace: "nowrap",
 } as const;
 
 export const catalogSearchHelpKeyCapSx = {
@@ -206,6 +198,74 @@ export const catalogFieldSelectSx = {
   flex: 1,
   minWidth: 0,
   "--Select-gap": "0.125rem",
+} as const;
+
+/** The same column as the plain field menu, so rows line up; the control sits at its right. */
+export const catalogFieldControlClusterSx = {
+  ...catalogInFieldClusterSx,
+  justifyContent: "flex-end",
+} as const;
+
+/** As wide as its words, filled at rest like a control, and tinted while its menu is open. */
+export const catalogFieldControlSx = {
+  flex: "0 0 auto",
+  minHeight: "1.75rem",
+  "--Select-gap": "0.25rem",
+  "--Select-paddingInline": "0.5rem",
+  paddingBlock: 0,
+  boxShadow: "none",
+  color: "text.primary",
+  [`&.${selectClasses.expanded}`]: {
+    bgcolor: "primary.softBg",
+    color: "primary.softColor",
+  },
+} as const;
+
+/** "in", inside the control. */
+export const catalogFieldInLabelSx = {
+  fontSize: "var(--wxyc-fontSize-xs)",
+  lineHeight: 1,
+  letterSpacing: "0.04em",
+  userSelect: "none",
+} as const;
+
+export const catalogFieldControlButtonSx = {
+  fontSize: "var(--wxyc-fontSize-xs)",
+  lineHeight: 1,
+  letterSpacing: "0.04em",
+  fontWeight: "md",
+  whiteSpace: "nowrap",
+} as const;
+
+/** A fixed width, so that a count arriving resizes nothing. */
+export const catalogFieldMenuSx = {
+  width: "17rem",
+  minWidth: 0,
+  maxWidth: "calc(100vw - 1rem)",
+} as const;
+
+export const catalogFieldMenuHeadingSx = {
+  px: 1.5,
+  pt: 0.75,
+  pb: 0.5,
+  overflowWrap: "anywhere",
+} as const;
+
+/** Tick, label, count. */
+export const catalogFieldMenuOptionSx = {
+  display: "grid",
+  gridTemplateColumns: "1rem minmax(0, 1fr) auto",
+  columnGap: 0.75,
+  alignItems: "baseline",
+  fontSize: "var(--wxyc-fontSize-sm)",
+} as const;
+
+/** Wide enough for the longest count, so that one arriving moves nothing. */
+export const catalogFieldMenuCountSx = {
+  ...tabularNumsSx,
+  minWidth: "15ch",
+  textAlign: "right",
+  whiteSpace: "nowrap",
 } as const;
 
 export const catalogSearchLeadingSlotSx = {

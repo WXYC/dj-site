@@ -492,7 +492,7 @@ export type CatalogScopedTotal = {
  * so a count of earlier text is never shown for the current one.
  */
 function useScopedTotal(
-  params: LibraryQueryParams,
+  params: LibraryQueryParams & { wholePage?: boolean },
   skip: boolean,
 ): CatalogScopedTotal | undefined {
   const { currentData, isFetching, isError } = useCountLibraryQueryQuery(
@@ -512,17 +512,19 @@ function useScopedTotal(
 /**
  * How many records the current search would find with the row `rowId` set to
  * each of `fields`, keeping the other rows, the filters and the sort. Each
- * field costs one `limit=1` request, whose `total` is exact because the backend
- * runs no fallback search for a query with a field.
+ * field costs one request. It is `limit=1`, whose `total` is exact because the
+ * backend runs no fallback search for a query with a field, except for `all`,
+ * which is sent with the page the search itself asks for.
  *
  * A field has an entry only while its count is asked for. None is asked for
  * with the search help flag off, while `enabled` is false or the DJ is signed
  * out, or while the row has no term to count: under two characters, an unclosed
  * quote, or only operators or prefixes, which would count the rest of the
  * search. A one-character row elsewhere also holds every count back, as it does
- * the search itself. `all` is never counted (its total is the main search's
- * own). `track` is counted only while the track search UI is on, and not for a
- * row of bare symbols, which the backend ignores in songs.
+ * the search itself. `all` is not counted for a row already set to it (its
+ * total is the main search's own), and neither `all` nor `track` for a row of
+ * bare symbols, which the backend ignores without a field and in songs. `track`
+ * is counted only while the track search UI is on.
  *
  * `delayMs` waits for that long with no change to the rows, on mount too.
  */
@@ -571,8 +573,9 @@ export function useCatalogScopedTotals({
     !fields.includes(field) ||
     !hasSearchableTerm({ ...row, field }, rowIndex > 0 && row.operator === "NOT");
 
-  // One query hook per field, always all four, to keep the hook order fixed.
+  // One query hook per field, always all five, to keep the hook order fixed.
   const counts = {
+    all: useScopedTotal({ ...paramsFor("all"), wholePage: true }, skips("all") || row?.field === "all"),
     artist: useScopedTotal(paramsFor("artist"), skips("artist")),
     album: useScopedTotal(paramsFor("album"), skips("album")),
     label: useScopedTotal(paramsFor("label"), skips("label")),

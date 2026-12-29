@@ -12,7 +12,6 @@ import type { SxProps } from "@mui/joy/styles/types";
 import { useRef, type ReactNode } from "react";
 import { Transition } from "react-transition-group";
 import {
-  catalogSearchHelpCountSx,
   catalogSearchHelpKeyCapSx,
   catalogSearchHelpOptionSx,
   catalogSearchJoinedBorder,
@@ -22,8 +21,6 @@ export type CatalogSearchPanelOption = {
   text: string;
   description?: ReactNode;
   tag?: string;
-  /** Said at the right; empty holds the column for a count that is not known. */
-  count?: string;
 };
 
 type Props = {
@@ -126,8 +123,8 @@ export default function CatalogSearchPanel({
                         aria-selected={index === highlighted}
                         tabIndex={-1}
                         onMouseMove={() => onHighlight(index)}
-                        // A later click of a double click never picks: the first one may have
-                        // swapped this option in under the pointer. A key press counts no clicks.
+                        // A later click of a double click is no choice of this option: it was aimed at
+                        // whatever was under the pointer for the first. A key press counts no clicks.
                         onClick={(event) => {
                           if (event.detail <= 1) {
                             onPick(index);
@@ -145,17 +142,6 @@ export default function CatalogSearchPanel({
                             </Typography>
                           )}
                         </Box>
-                        {option.count !== undefined && (
-                          <Typography
-                            component="span"
-                            level="body-xs"
-                            textColor="text.secondary"
-                            data-count
-                            sx={catalogSearchHelpCountSx}
-                          >
-                            {option.count}
-                          </Typography>
-                        )}
                         {option.tag && (
                           <Typography component="span" level="body-xs" sx={{ color: "primary.500", flexShrink: 0 }}>
                             {option.tag}

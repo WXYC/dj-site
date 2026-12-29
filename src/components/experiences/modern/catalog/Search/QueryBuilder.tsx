@@ -16,14 +16,23 @@ import {
   Typography,
 } from "@mui/joy";
 import type { ReactNode } from "react";
+import { useCatalogFieldMenu, type CatalogFieldMenu } from "./CatalogFieldMenu";
 import CatalogSearchHelp, { CatalogSearchHelpButton, useCatalogSearchHelp } from "./CatalogSearchHelp";
 import FieldPrefixNotice, { useFieldPrefixMove } from "./FieldPrefixNotice";
 import { Filters } from "./Filters";
 import SortBySelect from "./SortBySelect";
 import UnclosedQuoteRow, { useUnclosedQuote } from "./UnclosedQuoteRow";
 import {
+  catalogFieldControlButtonSx,
+  catalogFieldControlClusterSx,
+  catalogFieldControlSx,
+  catalogFieldMenuCountSx,
+  catalogFieldMenuHeadingSx,
+  catalogFieldMenuOptionSx,
+  catalogFieldMenuSx,
   catalogFieldSelectButtonSx,
   catalogFieldSelectSx,
+  catalogFieldInLabelSx,
   catalogInFieldClusterSx,
   catalogInLabelSx,
   catalogSearchActionSlotSx,
@@ -74,61 +83,161 @@ function handleValueChange(
   });
 }
 
+/**
+ * A row's "in" menu. With `menu` it is the box's one field control: it looks
+ * like a control at rest, and its list is headed by the row's text and says
+ * what each field would find.
+ */
 function CatalogSearchInFieldCluster({
   rowId,
   testId,
+  menu,
+  onOpenChange,
 }: {
   rowId: string;
   testId?: string;
+  menu?: CatalogFieldMenu;
+  onOpenChange?: (open: boolean) => void;
 }) {
   const { rows, updateRow } = useCatalogQuerySearch();
   const field =
     rows.find((r) => r.id === rowId)?.field ?? ("all" as CatalogSearchField);
+  const options = FIELD_OPTIONS.filter(
+    (opt) => opt.value !== "track" || isCatalogTrackSearchUiEnabled(),
+  );
+  if (menu) {
+    options.sort((a, b) => menu.order.indexOf(a.value) - menu.order.indexOf(b.value));
+  }
+  const headingId = menu && `${menu.id}-heading`;
+  // Not an option: the arrows and typing go over options only, and the list takes its name from this.
+  const heading = menu && (
+    <Typography
+      key="heading"
+      component="li"
+      role="presentation"
+      id={headingId}
+      level="body-xs"
+      textColor="text.tertiary"
+      sx={catalogFieldMenuHeadingSx}
+    >
+      Search{" "}
+      {menu.text !== undefined && (
+        <>
+          <Typography component="strong" textColor="text.primary" fontWeight="md">
+            {menu.text}
+          </Typography>{" "}
+        </>
+      )}
+      in
+    </Typography>
+  );
+  const choices = options.map((opt) => {
+    if (!menu) {
+      return (
+        <Option
+          key={opt.value}
+          value={opt.value}
+          sx={{
+            fontSize: "var(--wxyc-fontSize-xs)",
+            letterSpacing: "0.04em",
+          }}
+        >
+          {opt.label}
+        </Option>
+      );
+    }
+    const countId = `${menu.id}-${opt.value}`;
+    return (
+      <Option
+        key={opt.value}
+        value={opt.value}
+        // What the closed control shows and typing goes by, which would otherwise take in the count.
+        label={opt.label}
+        aria-label={opt.label}
+        aria-describedby={countId}
+        sx={catalogFieldMenuOptionSx}
+      >
+        <Box component="span" aria-hidden data-tick sx={{ color: "primary.plainColor" }}>
+          {opt.value === field ? "✓" : ""}
+        </Box>
+        <span>{opt.label}</span>
+        <Typography
+          component="span"
+          id={countId}
+          level="body-xs"
+          textColor="text.secondary"
+          data-count
+          sx={catalogFieldMenuCountSx}
+        >
+          {menu.count(opt.value)}
+        </Typography>
+      </Option>
+    );
+  });
+  const inLabel = (
+    <Typography
+      component="span"
+      level="body-xs"
+      textColor={menu && "text.secondary"}
+      sx={menu ? catalogFieldInLabelSx : catalogInLabelSx}
+    >
+      in
+    </Typography>
+  );
 
   return (
     <Box
-      sx={catalogInFieldClusterSx}
+      sx={menu ? catalogFieldControlClusterSx : catalogInFieldClusterSx}
       onClick={(e) => e.stopPropagation()}
       onMouseDown={(e) => e.stopPropagation()}
     >
-      <Typography component="span" level="body-xs" sx={catalogInLabelSx}>
-        in
-      </Typography>
+      {!menu && inLabel}
       <Select
         data-testid={testId}
         value={field}
-        variant="plain"
+        variant={menu ? "soft" : "plain"}
         color="neutral"
+        aria-label={menu && "Search in"}
+        startDecorator={menu && inLabel}
+        onListboxOpenChange={onOpenChange}
         onChange={(_event, newValue) => {
           if (newValue == null) return;
           updateRow(rowId, { field: newValue as CatalogSearchField });
         }}
         slotProps={{
-          button: { sx: catalogFieldSelectButtonSx },
+          button: { sx: menu ? catalogFieldControlButtonSx : catalogFieldSelectButtonSx },
           indicator: { sx: { fontSize: "0.75rem", opacity: 0.65 } },
           listbox: {
             onClick: (e) => e.stopPropagation(),
+            ...(menu && {
+              "aria-labelledby": headingId,
+              placement: "bottom-end",
+              // Joy would hold the list to the control's width.
+              modifiers: [{ name: "equalWidth", enabled: false }],
+              sx: catalogFieldMenuSx,
+            }),
           },
         }}
-        sx={catalogFieldSelectSx}
+        sx={menu ? catalogFieldControlSx : catalogFieldSelectSx}
       >
-        {FIELD_OPTIONS.filter(
-          (opt) => opt.value !== "track" || isCatalogTrackSearchUiEnabled(),
-        ).map((opt) => (
-          <Option
-            key={opt.value}
-            value={opt.value}
-            sx={{
-              fontSize: "var(--wxyc-fontSize-xs)",
-              letterSpacing: "0.04em",
-            }}
-          >
-            {opt.label}
-          </Option>
-        ))}
+        {menu ? [heading, ...choices] : choices}
       </Select>
     </Box>
   );
+}
+
+/** The field control with search help built in; `wide` is false on a phone, which keeps the plain menu. */
+function CatalogSearchCountedFieldCluster({
+  rowId,
+  testId,
+  wide,
+}: {
+  rowId: string;
+  testId?: string;
+  wide: boolean;
+}) {
+  const { menu, onOpenChange } = useCatalogFieldMenu(rowId, wide);
+  return <CatalogSearchInFieldCluster rowId={rowId} testId={testId} menu={menu} onOpenChange={onOpenChange} />;
 }
 
 function CatalogSearchRowSegment({
@@ -156,6 +265,7 @@ function CatalogSearchRowSegment({
 }) {
   const hasValue = row.value !== "";
   const operatorCol = catalogSearchOperatorColWidth(multiRow);
+  const fieldControl = { rowId: row.id, testId: isFirst ? "catalog-search-field" : undefined };
   const quote = useUnclosedQuote(row.value, (next) => change(next));
 
   function change(next: string, typing?: { enter?: boolean; composing?: boolean }) {
@@ -244,10 +354,11 @@ function CatalogSearchRowSegment({
         {isFirst && <CatalogSearchHelpButton help={help} />}
       </Box>
 
-      <CatalogSearchInFieldCluster
-        rowId={row.id}
-        testId={isFirst ? "catalog-search-field" : undefined}
-      />
+      {help.enabled ? (
+        <CatalogSearchCountedFieldCluster {...fieldControl} wide={help.available} />
+      ) : (
+        <CatalogSearchInFieldCluster {...fieldControl} />
+      )}
 
       <Box sx={catalogSearchActionSlotSx}>
         {isFirst && showAdd && (
