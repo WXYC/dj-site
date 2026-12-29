@@ -199,10 +199,13 @@ export const catalogApi = createApi({
     // The `total` of a search, shown beside another control that leaves the
     // number out when the read fails, so a failure is neither toasted nor
     // reported.
-    countLibraryQuery: builder.query<number | null, LibraryQueryParams>({
-      query: (params) => ({
+    // One row is enough for an exact `total`, except where the search can fall
+    // back to close spellings: those rows are cut to `limit` before they are
+    // counted, so `wholePage` keeps the caller's.
+    countLibraryQuery: builder.query<number | null, LibraryQueryParams & { wholePage?: boolean }>({
+      query: ({ wholePage, ...params }) => ({
         url: "/query",
-        params: { ...params, limit: 1 },
+        params: wholePage ? params : { ...params, limit: 1 },
       }),
       // The default soft-fail reports a body that is not JSON and resolves it,
       // which would read as a count.

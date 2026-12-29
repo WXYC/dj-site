@@ -291,7 +291,6 @@ describe("the Things to try panel", () => {
       await user.type(input(), `AC${key}DC`);
 
       expect(input()).toHaveValue(`AC${key}DC`);
-      // The typing opens the panel with other contents, so only the examples are asked after.
       await waitFor(() => expect(panel()).not.toBeInTheDocument());
       expect(helpButton()).toHaveAttribute("aria-expanded", "false");
     });

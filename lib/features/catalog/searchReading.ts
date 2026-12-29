@@ -149,21 +149,6 @@ export function hasSearchableTerm(row: CatalogSearchRow, negated: boolean): bool
   );
 }
 
-/**
- * Whether picking a field from the row's menu would say where all of the row's
- * text is looked for, and there is enough of it to search. A prefix typed in the
- * text outranks the menu; operators alone and an unclosed quote send no term.
- */
-export function takesMenuField(row: CatalogSearchRow, negated: boolean): boolean {
-  return (
-    row.field === "all" &&
-    row.value.trim().length >= 2 &&
-    // Asked as an artist row, which also takes bare symbols: a band can be named in them.
-    hasSearchableTerm({ ...row, field: "artist" }, negated) &&
-    rowTokens(row, negated).every((token) => !token.field)
-  );
-}
-
 /** The rows' terms as `OR` alternatives, with every term the rows hold. */
 function parseRows(rows: CatalogSearchRow[]) {
   const alternatives: Term[][] = [[]];

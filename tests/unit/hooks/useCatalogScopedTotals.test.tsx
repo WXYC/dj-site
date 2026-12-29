@@ -172,7 +172,22 @@ describe("useCatalogScopedTotals", () => {
     expect(requests[0].get("q")).toBe("stereolab AND album:peng");
   });
 
-  it("never counts All", async () => {
+  // A search with no field falls back to close spellings, cut to the page asked for before they are counted.
+  it("counts All, for a row set to a field, with the page the search itself asks for", async () => {
+    const requests = mockCounts();
+    const store = makeStoreWith("Cat Power");
+    store.dispatch(
+      catalogSlice.actions.updateRow({ id: store.getState().catalog.rows[0].id, updates: { field: "artist" } }),
+    );
+
+    const { result } = render(store, { fields: ["all"] });
+
+    await waitFor(() => expect(result.current.all?.total).toBe(0));
+    expect(requests).toHaveLength(1);
+    expect(Object.fromEntries(requests[0])).toMatchObject({ q: "Cat Power", limit: "50", page: "0" });
+  });
+
+  it("never counts All for a row set to All, whose total is the search's own", async () => {
     const requests = mockCounts();
     const store = makeStoreWith("Cat Power");
 
