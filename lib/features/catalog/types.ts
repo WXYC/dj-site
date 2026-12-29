@@ -764,6 +764,8 @@ export type CatalogSearchRow = {
   field: CatalogSearchField;
   value: string;
   exact: boolean; // mirrored from quoted-value input
+  /** The row's field was moved out of its text, where it was typed as a prefix. */
+  fieldFromPrefix?: boolean;
 };
 
 export type CatalogFilters = {

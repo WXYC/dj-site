@@ -141,6 +141,31 @@ describe("useCatalogSearchUsage", () => {
     expect(captured().map((p) => p.repeat_in_session)).toEqual([false]);
   });
 
+  type Step = [text: string, changes?: Partial<CatalogSearchQuery>];
+  const jazz = { filters: { genres: ["Jazz"], formats: [], tags: [] } };
+  const byPlays = { sortBy: "plays" as const };
+  const filtersOnly: Partial<CatalogSearchQuery> = { rows: [], ...jazz };
+  const inArtists: Partial<CatalogSearchQuery> = { rows: [{ operator: "AND", field: "artist", value: "stereolab" }] };
+
+  it.each<[string, Step[], boolean[]]>([
+    ["a filter added to the same text", [["stereolab"], ["stereolab", jazz]], [false, false]],
+    ["a filter removed again", [["stereolab"], ["stereolab", jazz], ["stereolab"]], [false, false, false]],
+    ["the same text under another \"in\" value", [["stereolab"], ["stereolab", inArtists]], [false, false]],
+    ["a return to an earlier search", [["stereolab"], ["cat power"], ["stereolab"]], [false, false, true]],
+    ["a return under another sort", [["stereolab"], ["cat power"], ["stereolab", byPlays]], [false, false, true]],
+    ["filters alone, twice", [["", filtersOnly], ["cat power"], ["", filtersOnly]], [false, false, false]],
+  ])("marks repeats for %s", async (_name, steps, repeats) => {
+    const usage = await load();
+    for (const [text, changes] of steps) {
+      const searched = { ...toQuery(text || "unused")!, ...changes };
+      const { unmount } = renderHook(() => usage.useCatalogSearchUsage(searched, found));
+      rest();
+      unmount();
+    }
+
+    expect(captured().map((properties) => properties.repeat_in_session)).toEqual(repeats);
+  });
+
   it("does not report the same search again after the catalog is left and reopened", async () => {
     const usage = await load();
     for (let visit = 0; visit < 2; visit++) {

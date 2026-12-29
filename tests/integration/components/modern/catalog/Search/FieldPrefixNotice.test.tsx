@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, screen, within } from "@testing-library/react";
 import { catalogSlice } from "@/lib/features/catalog/frontend";
+import { catalogSearchProperties } from "@/lib/features/catalog/searchUsage";
 import MobileSearchBar from "@/src/components/experiences/modern/catalog/Search/MobileSearchBar";
 import QueryBuilder from "@/src/components/experiences/modern/catalog/Search/QueryBuilder";
 import { renderWithProviders } from "@/tests/helpers";
@@ -129,6 +130,40 @@ describe("a field prefix typed at the start of a row", () => {
       paste('artist:"cat power"');
 
       expect(rows(store)[0].exact).toBe(true);
+    });
+
+    const hasTypedPrefix = (store: Store) =>
+      catalogSearchProperties(
+        {
+          experience: "modern",
+          rows: rows(store),
+          filters: { genres: [], formats: [], tags: [] },
+          sortBy: "relevance",
+          sortOrder: "asc",
+        },
+        { total: 1, matchedTrack: false },
+      ).has_typed_prefix;
+
+    it.each<[string, (user: ReturnType<typeof renderWithProviders>["user"]) => Promise<unknown>, boolean]>([
+      ["a moved prefix", async () => {}, true],
+      ["a moved prefix typed on", (user) => user.type(input(), " doga"), true],
+      ["a moved prefix taken back", (user) => user.click(undoButton()!), true],
+      ["a field then chosen by hand", (user) => chooseField(user, "Albums"), false],
+      [
+        "text typed after the box is cleared",
+        async (user) => {
+          await user.click(screen.getByRole("button", { name: "Clear search" }));
+          await user.type(input(), "doga");
+        },
+        false,
+      ],
+    ])("counts %s as a typed prefix or not", async (_name, then, expected) => {
+      const { user, store } = renderWithProviders(<QueryBuilder />);
+      await user.type(input(), "artist:stereolab ");
+
+      await then(user);
+
+      expect(hasTypedPrefix(store)).toBe(expected);
     });
 
     it("moves on Enter", async () => {

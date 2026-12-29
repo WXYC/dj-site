@@ -282,32 +282,52 @@ describe("before_send scrubbing", () => {
     expect(beforeSend(null)).toBeNull();
   });
 
-  // The SDK stamps every event with the page's address, and a catalog address
-  // can carry what was typed in the search box.
-  it("strips page addresses from the catalog search event, and from no other", async () => {
+  // The SDK stamps every event with addresses, paths, referrers and campaign
+  // parameters, for this page, the previous one, the first one and the one the
+  // session entered on. A path can hold a record's id, and a catalog address
+  // what was typed in the search box.
+  it("strips every address-derived property from the catalog search event, and from no other", async () => {
     await initAndWait();
     const { before_send: beforeSend } = posthog.init.mock.calls[0][1];
-    const address = "https://dj.wxyc.org/dashboard/catalog?searchString=stereolab";
-    const addressed = (event: string) => ({
-      event,
-      properties: {
-        $current_url: address,
-        $referrer: address,
-        $session_entry_url: address,
-        $session_entry_referrer: address,
-        $initial_current_url: address,
-        ph_keyword: "stereolab",
-        row_count: 1,
-      },
-      $set: { $current_url: address },
-      $set_once: { $initial_current_url: address },
-    });
+    const campaign = [
+      "utm_source", "utm_medium", "utm_campaign", "utm_content", "utm_term", "gad_source", "mc_cid",
+      "gclid", "gclsrc", "dclid", "gbraid", "wbraid", "fbclid", "msclkid", "twclid", "li_fat_id",
+      "igshid", "ttclid", "rdt_cid", "epik", "qclid", "sccid", "irclid", "_kx",
+    ];
+    const variants = ["url", "pathname", "referrer", "referring_domain", ...campaign].flatMap((name) => [
+      `$session_entry_${name}`,
+      `$initial_${name === "url" ? "current_url" : name}`,
+    ]);
+    const addressed = [
+      "$current_url", "$pathname", "$prev_pageview_pathname", "$referrer", "$referring_domain",
+      "$external_click_url", "$search_engine", "ph_keyword", "title", ...campaign, ...variants,
+    ];
+    const kept = {
+      $host: "dj.wxyc.org",
+      $session_entry_host: "dj.wxyc.org",
+      $lib: "web",
+      $browser: "Firefox",
+      $device_type: "Desktop",
+      $screen_width: 1440,
+      $session_id: "session",
+      $pageview_id: "pageview",
+      $prev_pageview_duration: 4,
+      distinct_id: "anonymous",
+      token: "phc_test123",
+      row_count: 1,
+    };
+    const value = "/dashboard/library/release/4711?searchString=stereolab";
+    const event = (name: string) => {
+      const stamped = Object.fromEntries(addressed.map((property) => [property, value]));
+      return { event: name, properties: { ...kept, ...stamped }, $set: { ...stamped }, $set_once: { ...stamped } };
+    };
 
-    const search = beforeSend(addressed("catalog_search_settled"));
-    expect(search.properties).toEqual({ row_count: 1 });
-    expect(JSON.stringify(search)).not.toContain("stereolab");
+    const search = beforeSend(event("catalog_search_settled"));
+    expect(search.properties).toEqual(kept);
+    expect(JSON.stringify(search)).not.toMatch(/stereolab|4711/);
 
-    expect(beforeSend(addressed("$pageview")).properties.$current_url).toBe(address);
+    const other = beforeSend(event("$pageview"));
+    expect(Object.keys(other.properties)).toEqual(expect.arrayContaining(addressed));
   });
 });
 

@@ -19,7 +19,8 @@ import { redactEmailsDeep } from "./redact";
  * the admin roster renders DJ names and emails), and `before_send` redacts
  * email-shaped strings from every event, including the exceptions the SDK
  * captures automatically. A catalog page's address can hold the typed search, so the
- * catalog search event is also sent without any page address.
+ * catalog search event is also sent without any address, path, referrer, title
+ * or campaign property.
  *
  * `posthog-js` is loaded via a dynamic `import()` inside `initTelemetry`
  * rather than a top-level static import, so the client library ships in its own
@@ -74,12 +75,18 @@ function flushBuffer(ph: PostHog): void {
   }
 }
 
-/** Properties the SDK fills from the page's address, title or referrer. */
-const PAGE_ADDRESS_PROPERTY = /url|referr|keyword|title|href/i;
+/**
+ * Properties the SDK fills from an address, path, title or referrer, in their
+ * current, previous-pageview, initial and session-entry forms. Hosts are kept.
+ */
+const PAGE_ADDRESS_PROPERTY = /url|pathname|referr|keyword|search_engine|title|href/i;
+/** The campaign and click-id parameters the SDK copies out of an address's query. */
+const CAMPAIGN_PROPERTY =
+  /^(\$(initial|session_entry)_)?(utm_\w+|gad_source|mc_cid|\w*clid|msclkid|gclsrc|[gw]braid|li_fat_id|igshid|rdt_cid|epik|sccid|_kx)$/;
 
 function stripPageAddresses(event: CaptureResult): void {
   for (const name of Object.keys(event.properties)) {
-    if (PAGE_ADDRESS_PROPERTY.test(name)) {
+    if (PAGE_ADDRESS_PROPERTY.test(name) || CAMPAIGN_PROPERTY.test(name)) {
       delete event.properties[name];
     }
   }

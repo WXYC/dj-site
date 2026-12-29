@@ -54,7 +54,12 @@ export const catalogSlice = createAppSlice({
     ) => {
       const row = state.rows.find((r) => r.id === action.payload.id);
       if (row) {
-        Object.assign(row, action.payload.updates);
+        const { updates } = action.payload;
+        // A new field or an emptied box no longer comes from the typed prefix.
+        if (updates.field !== undefined || updates.value === "") {
+          delete row.fieldFromPrefix;
+        }
+        Object.assign(row, updates);
       }
     },
     setSort: (
