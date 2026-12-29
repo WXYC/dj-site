@@ -1,3 +1,4 @@
+import { Profiler } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -7,6 +8,7 @@ import { catalogSlice } from "@/lib/features/catalog/frontend";
 import type { CatalogSearchField, CatalogSearchRow } from "@/lib/features/catalog/types";
 import CatalogResult from "@/src/components/experiences/modern/catalog/Results/Result";
 import Results from "@/src/components/experiences/modern/catalog/Results/Results";
+import CatalogSearchStatus from "@/src/components/experiences/modern/catalog/Search/CatalogSearchStatus";
 import QueryBuilder from "@/src/components/experiences/modern/catalog/Search/QueryBuilder";
 import { buildCatalogQuery, useCatalogQueryResults } from "@/src/hooks/catalogHooks";
 import {
@@ -90,7 +92,7 @@ function stubScreen({ wide, motion = false }: { wide: boolean; motion?: boolean 
 
 const input = () => screen.getByTestId<HTMLInputElement>("catalog-search-input");
 const inputs = () => [...screen.getByTestId("catalog-search-box").querySelectorAll<HTMLInputElement>('input[type="text"]')];
-const helpButton = () => screen.getByRole("button", { name: "Things to try" });
+const helpLink = () => screen.getByRole("button", { name: "Things to try" });
 const examples = () => screen.queryByRole("listbox", { name: "Things to try" });
 const exampleOptions = () => within(examples()!).getAllByRole("option");
 const rows = (store: Store) => catalogSlice.selectors.getRows(store.getState());
@@ -663,6 +665,16 @@ describe("the field control with search help off", () => {
 });
 
 describe("the examples panel over the rest of the page", () => {
+  function setUpWithLink() {
+    return renderWithProviders(
+      <>
+        <QueryBuilder />
+        <CatalogSearchStatus />
+        <ResultsSubscriber />
+      </>,
+    );
+  }
+
   beforeEach(() => {
     mockAuth.authority = Authorization.DJ;
     vi.stubEnv(TRACK_FLAG_KEY, "true");
@@ -679,8 +691,8 @@ describe("the examples panel over the rest of the page", () => {
   });
 
   it("closes on Escape once focus has fallen to the page", async () => {
-    const { user } = setUp();
-    await user.click(helpButton());
+    const { user } = setUpWithLink();
+    await user.click(helpLink());
     act(() => input().blur());
     expect(document.body).toHaveFocus();
     expect(examples()).toBeInTheDocument();
@@ -692,8 +704,8 @@ describe("the examples panel over the rest of the page", () => {
   });
 
   it("closes on a right-click outside, after which Escape is not taken", async () => {
-    const { user } = setUp();
-    await user.click(helpButton());
+    const { user } = setUpWithLink();
+    await user.click(helpLink());
 
     // On something that takes no focus, so that no blur names where focus went.
     await user.pointer({ keys: "[MouseRight]", target: document.body });
@@ -709,19 +721,61 @@ describe("the examples panel over the rest of the page", () => {
     const ours = (spy: typeof added) =>
       spy.mock.calls.filter(([, listener]) => (listener as { name?: string }).name === "onEscapeOutsideBox").length;
     const listening = () => ours(added) - ours(removed);
-    const { user, unmount } = setUp();
+    const { user, unmount } = setUpWithLink();
     await user.type(input(), "cat");
     expect(listening()).toBe(0);
 
-    await user.click(helpButton());
+    await user.click(helpLink());
     expect(listening()).toBe(1);
 
     await user.keyboard("{Escape}");
     expect(listening()).toBe(0);
 
-    await user.click(helpButton());
+    await user.click(helpLink());
     unmount();
     expect(listening()).toBe(0);
+  });
+
+  it("opens and closes from the link without re-rendering the results", async () => {
+    const commits = vi.fn();
+    const { user } = renderWithProviders(
+      <>
+        <QueryBuilder />
+        <CatalogSearchStatus />
+        <Profiler id="results" onRender={commits}>
+          <Results color={undefined} />
+        </Profiler>
+      </>,
+    );
+    // With no search in flight, nothing of its own is left to draw the list again.
+    let seen = -1;
+    while (seen !== commits.mock.calls.length) {
+      seen = commits.mock.calls.length;
+      await act(() => new Promise((resolve) => setTimeout(resolve, 500)));
+    }
+    expect(seen).toBeGreaterThan(0);
+    commits.mockClear();
+
+    await user.click(helpLink());
+    expect(examples()).toBeInTheDocument();
+    await user.click(helpLink());
+    await waitFor(() => expect(examples()).not.toBeInTheDocument());
+
+    expect(commits).not.toHaveBeenCalled();
+  });
+
+  it("drops the panel on a narrowed window, and does not bring it back when widened", async () => {
+    const resize = stubScreen({ wide: true });
+    const { user, store } = setUpWithLink();
+    await user.click(helpLink());
+    expect(examples()).toBeInTheDocument();
+
+    resize(false);
+    expect(catalogSlice.selectors.isSearchHelpOpen(store.getState())).toBe(false);
+    resize(true);
+
+    await waitFor(() => expect(examples()).not.toBeInTheDocument());
+    expect(helpLink()).toHaveAttribute("aria-expanded", "false");
   });
 
   describe("with a result below it", () => {
@@ -732,6 +786,7 @@ describe("the examples panel over the rest of the page", () => {
       const rendered = renderWithProviders(
         <>
           <QueryBuilder />
+          <CatalogSearchStatus />
           <table>
             <tbody>
               <CatalogResult album={album} live={false} addToQueue={vi.fn()} onContextMenu={onContextMenu} />
@@ -739,7 +794,7 @@ describe("the examples panel over the rest of the page", () => {
           </table>
         </>,
       );
-      await rendered.user.click(helpButton());
+      await rendered.user.click(helpLink());
       expect(examples()).toBeInTheDocument();
       return { ...rendered, onContextMenu, row: screen.getAllByRole("row")[0] };
     }
@@ -772,10 +827,10 @@ describe("the examples panel over the rest of the page", () => {
     });
 
     async function open() {
-      const rendered = setUp();
+      const rendered = setUpWithLink();
       // No delay between two clicks, so both land within the fade however slow the machine is.
       const user = userEvent.setup({ delay: null });
-      await user.click(helpButton());
+      await user.click(helpLink());
       return { ...rendered, user };
     }
 
@@ -818,8 +873,8 @@ describe("the examples panel over the rest of the page", () => {
 
   it("takes no pick while it fades out", async () => {
     stubScreen({ wide: true, motion: true });
-    const { user, store } = setUp();
-    await user.click(helpButton());
+    const { user, store } = setUpWithLink();
+    await user.click(helpLink());
     const fading = exampleOptions()[2];
 
     await user.keyboard("{Escape}");

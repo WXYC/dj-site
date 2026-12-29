@@ -16,6 +16,7 @@ import {
   server,
   TEST_BACKEND_URL,
 } from "@/tests/helpers";
+import { rulesOf } from "@/tests/helpers/emotion-rules";
 
 const mockAuth = vi.hoisted(() => ({ id: "dj-me", authority: 1 as number }));
 vi.mock("@/src/hooks/authenticationHooks", async () => {
@@ -101,12 +102,28 @@ function renderStatus(store: AppStore = makeStore()) {
 }
 
 const visibleLine = () => screen.getByTestId("catalog-search-status");
+const helpLink = () => screen.getByRole("button", { name: "Things to try" });
+
+/** The sentence, then the group at the right: the count and after it the link. */
+function slots(): [Element, Element] {
+  const [left, right] = visibleLine().children;
+  return [left, right.firstElementChild!];
+}
 
 /** What the two slots say, left then right. */
 function line(): [string, string] {
-  const [left, right] = visibleLine().children;
-  return [left.textContent ?? "", right.textContent ?? ""];
+  const [left, count] = slots();
+  return [left.textContent ?? "", count.textContent ?? ""];
 }
+
+/**
+ * An element's own type size and line height, which between them set how tall its
+ * line is. Joy's text lets a variable override its size, which nothing here sets.
+ */
+const lineMetrics = (element: Element) =>
+  [...rulesOf(element).base.matchAll(/(?<![\w-])(font-size|line-height): ([^;]+);/g)].map(
+    ([, name, value]) => `${name} ${value.replace(/^var\(--Typography-fontSize, (.+)\)$/, "$1")}`,
+  );
 
 const expectLine = (left: string, right: string) =>
   waitFor(() => expect(line()).toEqual([left, right]));
@@ -145,7 +162,7 @@ describe("CatalogSearchStatus", () => {
     expect(requests).toHaveLength(0);
   });
 
-  it("renders two empty slots and an empty hidden polite region when the flag is on", () => {
+  it("shows the link alone, between two empty slots and an empty hidden polite region, when the flag is on", () => {
     vi.stubEnv(FLAG_KEY, "true");
     renderWithProviders(<CatalogSearchStatus />);
 
@@ -157,7 +174,55 @@ describe("CatalogSearchStatus", () => {
     expect(visibleLine()).not.toHaveAttribute("role");
     expect(visibleLine()).not.toHaveAttribute("aria-live");
     expect(visibleLine().children).toHaveLength(3);
-    expect(visibleLine().textContent).toBe("");
+    expect(line()).toEqual(["", ""]);
+    expect(visibleLine().textContent).toBe("Things to try");
+    expect(visibleLine().children[1].lastElementChild).toBe(helpLink());
+    expect(helpLink().tagName).toBe("BUTTON");
+    expect(helpLink()).toHaveAttribute("type", "button");
+    expect(helpLink()).toHaveAttribute("aria-expanded", "false");
+    expect(helpLink()).not.toHaveAttribute("aria-controls");
+  });
+
+  it("gives the link the count's line, so that the line stands as tall with no search", async () => {
+    vi.stubEnv(FLAG_KEY, "true");
+    serve(() => answer({ total: 9 }));
+    const store = renderStatus();
+    const link = helpLink();
+    const metrics = lineMetrics(link);
+    expect(metrics).toHaveLength(2);
+
+    type(store, { value: "stereolab" });
+    await expectLine(reads("stereolab"), "9 records");
+
+    expect(helpLink()).toBe(link);
+    for (const slot of slots()) {
+      expect(lineMetrics(slot)).toEqual(metrics);
+    }
+  });
+
+  it("underlines the link and shows keyboard focus on it", () => {
+    vi.stubEnv(FLAG_KEY, "true");
+    renderWithProviders(<CatalogSearchStatus />);
+
+    expect(rulesOf(helpLink()).base).toMatch(/text-decoration: underline/);
+    expect(rulesOf(helpLink()).base).toMatch(/focus-?[vV]isible[^{]*\{[^}]*outline/);
+  });
+
+  it("neither says nor changes anything in the hidden region when mounted with no search", async () => {
+    vi.stubEnv(FLAG_KEY, "true");
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    onTestFinished(() => void vi.useRealTimers());
+    renderWithProviders(<CatalogSearchStatus />);
+    const region = screen.getByRole("status");
+    const changes: MutationRecord[] = [];
+    const observer = new MutationObserver((records) => changes.push(...records));
+    observer.observe(region, { childList: true, characterData: true, subtree: true, attributes: true });
+    onTestFinished(() => observer.disconnect());
+
+    await act(() => vi.advanceTimersByTimeAsync(7000));
+
+    expect(region.textContent).toBe("");
+    expect(changes).toEqual([]);
   });
 
   describe("with the flag on", () => {
@@ -568,6 +633,8 @@ describe("CatalogSearchStatus", () => {
 
         expect(line()).toEqual(shows);
         expect(spoken()).toBe(heard(shows));
+        expect(visibleLine().children[1].lastElementChild).toBe(helpLink());
+        expect(spoken()).not.toContain("Things to try");
       });
 
       it("empties the region a while after it has spoken", async () => {

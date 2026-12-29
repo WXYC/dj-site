@@ -10,10 +10,12 @@ vi.mock("next/font/local", () => ({
 
 import { getModernTheme, MODERN_THEME_LIST } from "@/lib/features/experiences/modern/themes";
 import {
+  catalogFieldControlSx,
   catalogRowControlProps,
+  catalogRowFilledIndicatorSx,
   catalogRowIconButtonSx,
-  catalogRowOperatorIndicatorSx,
   catalogRowOperatorSx,
+  catalogSearchHelpLinkSx,
 } from "@/src/components/experiences/modern/catalog/Search/catalogSearchBoxStyles";
 import { contrastRatio, paletteHex, type Palette } from "@/tests/helpers/contrast";
 
@@ -46,8 +48,16 @@ function iconButtonStates(color: "primary" | "danger"): [string, Pair][] {
   ];
 }
 
-const open = (catalogRowOperatorSx as unknown as Record<string, { color: string; bgcolor: string }>)[
-  `&.${selectClasses.expanded}`
+/** The ink and fill a select takes while its list is open. */
+const openPair = (sx: unknown) => (sx as Record<string, { color: string; bgcolor: string }>)[`&.${selectClasses.expanded}`];
+const open = openPair(catalogRowOperatorSx);
+const fieldOpen = openPair(catalogFieldControlSx);
+
+/** The field control's words and chevron, which Joy gives no pressed fill. */
+const fieldStates: [string, Pair][] = [
+  ["at rest", { ink: catalogFieldControlSx.color, fill: REST_FILL }],
+  ["under the pointer", { ink: catalogFieldControlSx.color, fill: HOVER_FILL }],
+  ["open", { ink: fieldOpen.color, fill: fieldOpen.bgcolor }],
 ];
 const operatorStates: [string, Pair][] = [
   ["at rest", { ink: catalogRowOperatorSx.color, fill: REST_FILL }],
@@ -65,10 +75,13 @@ const CASES: Case[] = [
   ...cases("the Add row glyph", iconButtonStates("primary"), GLYPH),
   ...cases("the Remove row glyph", iconButtonStates("danger"), GLYPH),
   ...cases("the AND, OR, NOT words", operatorStates, TEXT),
-  ...cases("the AND, OR, NOT chevron", operatorStates, GLYPH, catalogRowOperatorIndicatorSx.opacity),
+  ...cases("the AND, OR, NOT chevron", operatorStates, GLYPH, catalogRowFilledIndicatorSx.opacity),
+  ...cases("the field control's chevron", fieldStates, GLYPH, catalogRowFilledIndicatorSx.opacity),
+  // The status line has no fill of its own.
+  ...cases("the Things to try link", [["on the page", { ink: catalogSearchHelpLinkSx.color, fill: "background.body" }]], TEXT),
 ];
 
-describe.each(SCHEMES)("the row controls in %s %s", (id, mode) => {
+describe.each(SCHEMES)("the search controls in %s %s", (id, mode) => {
   const palette = () => getModernTheme(id).colorSchemes[mode]!.palette as unknown as Palette;
 
   it.each(CASES)("keep %s legible %s", (_control, _state, { ink, fill }, minimum, opacity) => {

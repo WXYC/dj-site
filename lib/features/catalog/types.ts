@@ -819,6 +819,8 @@ export type CatalogFrontendState = CatalogSearchState & {
   rotationByAlbumId: Record<number, CatalogAlbumRotation>;
   /** Which search result row owns the open context menu, if any. */
   resultContextMenu: CatalogResultContextMenuState | null;
+  /** Asked for from the status line or a key, and drawn by the search box. */
+  searchHelpOpen: boolean;
 };
 
 /**

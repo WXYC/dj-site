@@ -545,6 +545,20 @@ describeSlice(catalogSlice, defaultCatalogFrontendState, ({ harness, actions }) 
     });
   });
 
+  describe("search help panel", () => {
+    it.each<[string, ("openSearchHelp" | "closeSearchHelp" | "reset")[], boolean]>([
+      ["closed to begin with", [], false],
+      ["open once asked for", ["openSearchHelp"], true],
+      ["open when asked for twice", ["openSearchHelp", "openSearchHelp"], true],
+      ["closed again", ["openSearchHelp", "closeSearchHelp"], false],
+      ["closed by a reset", ["openSearchHelp", "reset"], false],
+    ])("is %s", (_name, names, open) => {
+      const result = harness().chain(...names.map((name) => actions[name]()));
+
+      expect(catalogSlice.selectors.isSearchHelpOpen({ catalog: result })).toBe(open);
+    });
+  });
+
   describe("reset", () => {
     it("returns to default state", () => {
       const initial = harness().initialState;
