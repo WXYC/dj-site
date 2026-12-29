@@ -1,10 +1,11 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { Authorization } from "@/lib/features/admin/types";
 import { catalogSlice } from "@/lib/features/catalog/frontend";
 import type { CatalogSearchRow } from "@/lib/features/catalog/types";
 import { makeStore, type AppStore } from "@/lib/store";
+import catalogSearchOutcome from "@/src/components/experiences/modern/catalog/Results/catalogSearchOutcome";
 import CatalogSearchStatus from "@/src/components/experiences/modern/catalog/Search/CatalogSearchStatus";
 import MobileSearchBar from "@/src/components/experiences/modern/catalog/Search/MobileSearchBar";
 import QueryBuilder from "@/src/components/experiences/modern/catalog/Search/QueryBuilder";
@@ -92,6 +93,34 @@ function ResultsSubscriber() {
   useCatalogQueryResults();
   return null;
 }
+
+/** What the results area says about a search, beside its rows. */
+function ResultsNotice() {
+  return <>{catalogSearchOutcome(useCatalogQueryResults()).notice}</>;
+}
+
+/** Every message a live region or an alert takes on from now, in order. */
+function recordAnnouncements() {
+  const heard: string[] = [];
+  const held = new Map<Element, string>();
+  const read = () => {
+    for (const region of document.querySelectorAll("[role='status'], [role='alert']")) {
+      const text = region.textContent ?? "";
+      if (text && held.get(region) !== text) {
+        heard.push(`${region.getAttribute("role")}: ${text}`);
+      }
+      held.set(region, text);
+    }
+  };
+  const observer = new MutationObserver(read);
+  observer.observe(document.body, { subtree: true, childList: true, characterData: true });
+  onTestFinished(() => observer.disconnect());
+  return heard;
+}
+
+const FAILED = "An error occurred while searching.";
+const serveFailure = () =>
+  server.use(http.get(QUERY_URL, () => new HttpResponse(null, { status: 500 })));
 
 const TWO_ARTIST_WORDS: Partial<CatalogSearchRow> = { value: "juana molina", field: "artist" };
 const TWO_ARTIST_READING = "juana and molina in the artist";
@@ -185,7 +214,7 @@ describe("the phone search with search help on", () => {
   });
 
   it("counts nothing for a search that failed, and keeps the line's place", async () => {
-    server.use(http.get(QUERY_URL, () => new HttpResponse(null, { status: 500 })));
+    serveFailure();
     renderPhone(TWO_ARTIST_WORDS);
 
     await waitFor(() => expect(countLine()?.textContent).toBe(""));
@@ -252,6 +281,85 @@ describe("the phone search with search help on", () => {
 
     await waitFor(() => expect(announced()).toEqual([`Records with ${TWO_ARTIST_READING}. 14 found.`]));
     expect(screen.getAllByRole("status").every((region) => screen.getByRole("dialog").contains(region))).toBe(true);
+  });
+
+  it("says in the sheet that the search failed, and leaves the notice for when it closes", async () => {
+    serveFailure();
+    const store = makeStore();
+    const { user } = renderWithProviders(
+      <>
+        <MobileSearchBar color="primary" />
+        <ResultsNotice />
+      </>,
+      { store },
+    );
+    await user.click(trigger());
+    const heard = recordAnnouncements();
+
+    await user.click(pill("label:matador"));
+
+    const said = `Records with matador in the label. ${FAILED}`;
+    await waitFor(() => expect(heard).toEqual([`status: ${said}`]));
+    expect(sentence()?.textContent).toBe(said);
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+
+    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Done" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(FAILED);
+    // The sheet's region left with the sheet, so the notice is the one place that says it now.
+    expect(announced()).toEqual([]);
+    await act(() => new Promise((resolve) => setTimeout(resolve, 1200)));
+    expect(heard).toEqual([`status: ${said}`, `alert: ${FAILED}`]);
+  });
+
+  it("says in the sheet that a search with no text failed", async () => {
+    serveFailure();
+    const rendered = renderPhone();
+    await openSheet(rendered);
+    act(() => {
+      rendered.store.dispatch(catalogSlice.actions.setFilter({ genres: ["Rock"] }));
+    });
+
+    await waitFor(() => expect(announced()).toEqual([FAILED]));
+    expect(sentence()?.textContent).toBe(FAILED);
+  });
+
+  it("says that a count of partly read rotation results is not final", async () => {
+    server.use(
+      http.get(QUERY_URL, () =>
+        HttpResponse.json({
+          results: [createTestAlbumSearchResult({ id: 1, rotation_bin: "H" })],
+          total: 100,
+          page: 0,
+          totalPages: 2,
+        }),
+      ),
+    );
+    const rendered = renderPhone(TWO_ARTIST_WORDS);
+    act(() => {
+      rendered.store.dispatch(catalogSlice.actions.setFilter({ tags: ["H"] }));
+    });
+
+    await waitFor(() => expect(countLine()?.textContent).toBe("1 record so far"));
+    await openSheet(rendered);
+
+    await waitFor(() =>
+      expect(sentence()?.textContent).toBe(`Records with ${TWO_ARTIST_READING}. 1 found so far.`),
+    );
+  });
+
+  it.each([
+    ["a press from the keyboard", 0, "matador"],
+    ["a single click", 1, "matador"],
+    ["the second click of a double click", 2, ""],
+    ["a third click", 3, ""],
+  ])("takes a pill on %s only when it is the first", async (_name, detail, value) => {
+    const rendered = renderPhone();
+    await openSheet(rendered);
+
+    fireEvent.click(pill("label:matador"), { detail });
+
+    expect(rowsOf(rendered.store)).toMatchObject([{ value }]);
   });
 
   it("has no sentence in the sheet with no text", async () => {

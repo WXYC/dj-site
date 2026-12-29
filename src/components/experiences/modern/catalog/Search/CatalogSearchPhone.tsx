@@ -7,6 +7,7 @@ import {
   unusedRowsSentence,
   type ReadingPart,
 } from "@/lib/features/catalog/searchReading";
+import { SEARCH_FAILED_TEXT } from "@/src/components/experiences/modern/previous-sets/FailedSearchNotice";
 import StatusRegion from "@/src/components/experiences/modern/StatusRegion";
 import { useCatalogQueryResults, useCatalogQuerySearch } from "@/src/hooks/catalogHooks";
 import { tabularNumsSx } from "@/src/utilities/modern/recordTableSx";
@@ -25,19 +26,21 @@ const separatorAfter = (text: string) => (/[.…]$/.test(text) ? " " : ". ");
 function usePhoneSearch() {
   const { rows, hasActiveQuery } = useCatalogQuerySearch();
   const { results, total, isAnswered, isTotalPartial, hasPartialRow, isError } = useCatalogQueryResults();
-  const isSent = hasActiveQuery && !hasPartialRow && !isError;
+  const isSent = hasActiveQuery && !hasPartialRow;
 
   return {
     reading: readCatalogSearch(rows),
     hasPartialRow,
-    isSearching: isSent && !isAnswered,
-    answer: isSent && isAnswered ? { total, shown: results.length, isTotalPartial } : undefined,
+    isFailed: isSent && isError,
+    isSearching: isSent && !isError && !isAnswered,
+    answer: isSent && !isError && isAnswered ? { total, shown: results.length, isTotalPartial } : undefined,
   };
 }
 
 /**
  * The button that opens the phone's search sheet, labelled with the search read
  * back, and the count on a line under it. Neither is live: the sheet announces.
+ * A failed search leaves the line empty, since the results under it say so.
  */
 export function PhoneSearchSummary({
   fallback,
@@ -89,18 +92,25 @@ function foundText({ total, isTotalPartial }: { total: number; isTotalPartial: b
   return `${total.toLocaleString("en-US")} found${isTotalPartial ? " so far" : ""}.`;
 }
 
-/** The search and its count in one sentence, announced once it has its count and has rested. */
+/**
+ * The search and what came of it, a count or a failure, in one sentence. It is
+ * announced only once it says which, since a reading on its own would sound
+ * like an answer.
+ */
 function SheetSentence() {
-  const { reading, hasPartialRow, isSearching, answer } = usePhoneSearch();
+  const { reading, hasPartialRow, isFailed, answer } = usePhoneSearch();
   let parts: ReadingPart[] = [];
   if (hasPartialRow) {
     parts = [{ text: STATUS_COPY.partialRow }];
   } else if (reading && reading.parts.length > 0) {
-    const found = answer ? `${separatorAfter(readingText(reading))}${foundText(answer)}` : "";
-    parts = [{ text: `${reading.lead} ` }, ...reading.parts, { text: found }];
+    const outcome = isFailed ? SEARCH_FAILED_TEXT : answer ? foundText(answer) : "";
+    const tail = outcome && `${separatorAfter(readingText(reading))}${outcome}`;
+    parts = [{ text: `${reading.lead} ` }, ...reading.parts, { text: tail }];
+  } else if (isFailed) {
+    parts = [{ text: SEARCH_FAILED_TEXT }];
   }
-  const isUnspoken = hasPartialRow || isSearching;
-  const message = useAnnouncement(isUnspoken ? undefined : parts.map((part) => part.text).join(""));
+  const hasOutcome = isFailed || answer !== undefined;
+  const message = useAnnouncement(hasOutcome ? parts.map((part) => part.text).join("") : undefined);
 
   return (
     <>
@@ -135,7 +145,13 @@ export function PhoneSearchHelp({ onPick }: { onPick: (text: string) => void }) 
               size="sm"
               variant="outlined"
               color="neutral"
-              onClick={() => onPick(text)}
+              // A later click of a double click never picks: the rows collapse under
+              // the first one, which can move another pill under the pointer.
+              onClick={(event) => {
+                if (event.detail <= 1) {
+                  onPick(text);
+                }
+              }}
               sx={{ minHeight: 44, maxWidth: "100%", borderRadius: "999px", fontWeight: "normal" }}
             >
               {text}
