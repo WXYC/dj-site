@@ -2,6 +2,8 @@
 
 import { Button, Stack, Typography } from "@mui/joy";
 
+export const SEARCH_FAILED_TEXT = "An error occurred while searching.";
+
 /**
  * Renders no table row or cell, so it fits inside a table's error cell and
  * outside any table alike. Keep it that way: a listing whose columns come from
@@ -36,7 +38,7 @@ export default function FailedSearchNotice({
       justifyContent={align === "center" ? "center" : "flex-start"}
     >
       <Typography key={failedRetries} role="alert" level="body-sm" color="danger">
-        An error occurred while searching.
+        {SEARCH_FAILED_TEXT}
       </Typography>
       <Button
         variant="outlined"
