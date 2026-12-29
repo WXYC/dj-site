@@ -97,6 +97,8 @@ describe("Results loading overlay", () => {
       sortBy: "album",
       sortOrder: "asc",
       hasActiveQuery: true,
+      rows: [],
+      filters: { genres: [], formats: [], tags: [] },
     });
     mockUseMediaQuery.mockReturnValue(false);
   });

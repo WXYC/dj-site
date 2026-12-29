@@ -15,6 +15,7 @@ import {
   ROTATION_BIN_LABELS,
   type Rotation,
 } from "@/lib/features/rotation/types";
+import { flushCatalogSearchUsage } from "@/lib/features/catalog/searchUsage";
 import { AlbumEntry } from "@/lib/features/catalog/types";
 import { RequireMD } from "@/src/components/shared/Authorization";
 import { useAlbumRotationEntries } from "@/src/components/experiences/modern/catalog/album/useAlbumRotationEntries";
@@ -82,14 +83,19 @@ export default function CatalogResultContextMenu({
   };
 
   const openDetail = () => {
+    flushCatalogSearchUsage();
     if (album.id != null) router.push(`/dashboard/album/${album.id}`);
   };
 
   const toggleBin = () => {
     // Catalog rows always carry a real library.id; only LML rows go null.
     if (album.id == null) return;
-    if (inBin) deleteFromBin(album.id);
-    else addToBin(album.id);
+    if (inBin) {
+      deleteFromBin(album.id);
+    } else {
+      flushCatalogSearchUsage();
+      addToBin(album.id);
+    }
   };
 
   const content = (

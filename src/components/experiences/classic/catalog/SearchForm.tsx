@@ -4,6 +4,7 @@ import Image from "next/image";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { isCatalogTrackSearchUiEnabled } from "@/lib/features/catalog/flags";
+import { noteCatalogSearchEdit } from "@/lib/features/catalog/searchUsage";
 
 export default function SearchForm() {
   const router = useRouter();
@@ -44,6 +45,7 @@ export default function SearchForm() {
   };
 
   const handleInput = (value: string) => {
+    noteCatalogSearchEdit();
     if (debounceRef.current) clearTimeout(debounceRef.current);
     debounceRef.current = setTimeout(() => pushQuery(value), 300);
   };

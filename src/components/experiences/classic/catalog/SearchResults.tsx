@@ -4,6 +4,8 @@ import type { CSSProperties } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useSearchCatalogQuery } from "@/lib/features/catalog/api";
+import { flushCatalogSearchUsage, type CatalogSearchAnswer } from "@/lib/features/catalog/searchUsage";
+import { useCatalogSearchUsage } from "@/src/hooks/catalogSearchUsageHooks";
 import { isRotationAdminEnabled } from "@/lib/features/rotation/flags";
 import { rotationLocationFor } from "@/lib/features/rotation/location";
 import { artistCardHref } from "@/lib/features/catalog/artistCardRoute";
@@ -82,7 +84,7 @@ export default function SearchResults({ canModify }: { canModify: boolean }) {
   // Skip only when neither is active so we don't fire empty requests.
   const skip = !hasQuery && !exclusive;
 
-  const { data: results, isLoading, error } = useSearchCatalogQuery(
+  const { data: results, currentData, isFetching, isLoading, error } = useSearchCatalogQuery(
     {
       artist_name: hasQuery ? searchString : undefined,
       album_title: hasQuery ? searchString : undefined,
@@ -90,6 +92,29 @@ export default function SearchResults({ canModify }: { canModify: boolean }) {
       on_streaming: exclusive ? false : undefined,
     },
     { skip }
+  );
+
+  // `currentData` alone answers the search in the address; `data` can be the last one's.
+  let answer: CatalogSearchAnswer | null = null;
+  if (!isFetching && error) {
+    answer = "error";
+  } else if (currentData) {
+    answer = {
+      total: currentData.length,
+      matchedTrack: currentData.some((row) => Boolean(row.matched_via?.length)),
+    };
+  }
+  useCatalogSearchUsage(
+    skip
+      ? null
+      : {
+          experience: "classic",
+          rows: [{ operator: "AND", field: "all", value: searchString }],
+          filters: { genres: [], formats: [], tags: exclusive ? ["exclusives"] : [] },
+          sortBy: "relevance",
+          sortOrder: "asc",
+        },
+    answer,
   );
 
   if (skip) {
@@ -222,6 +247,7 @@ export default function SearchResults({ canModify }: { canModify: boolean }) {
                 */}
                 {result.artist?.id ? (
                   <Link
+                    onClick={flushCatalogSearchUsage}
                     href={artistRowHref(
                       {
                         id: result.artist.id,
@@ -259,7 +285,7 @@ export default function SearchResults({ canModify }: { canModify: boolean }) {
                   to route to for those. They stay plain text.
                 */}
                 {result.id != null && result.id > 0 ? (
-                  <Link href={`/dashboard/library/release/${result.id}`}>
+                  <Link href={`/dashboard/library/release/${result.id}`} onClick={flushCatalogSearchUsage}>
                     {result.title}
                   </Link>
                 ) : (

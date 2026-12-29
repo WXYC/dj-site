@@ -14,6 +14,7 @@ import { QueueMusic } from "@mui/icons-material";
 import { termsForRow, type HighlightSearch } from "@/lib/features/catalog/searchHighlight";
 import { FlowsheetQuery } from "@/lib/features/flowsheet/types";
 import { useRouter } from "next/navigation";
+import { flushCatalogSearchUsage } from "@/lib/features/catalog/searchUsage";
 import { convertBinToQueue } from "@/lib/features/bin/conversions";
 import { queueAdditionMessage } from "@/lib/features/flowsheet/various-artists-guard";
 import { AlbumArtwork } from "../AlbumArtwork";
@@ -51,6 +52,7 @@ function CatalogMobileResult({
 
   // Rows without a library id have no album page to open.
   const openDetail = () => {
+    flushCatalogSearchUsage();
     if (album.id != null) router.push(`/dashboard/album/${album.id}`);
   };
 
@@ -180,6 +182,7 @@ function CatalogMobileResult({
             variant="plain"
             color="neutral"
             onClick={() => {
+              flushCatalogSearchUsage();
               addToQueue(convertBinToQueue(album));
               toast.success(queueAdditionMessage(album));
             }}
