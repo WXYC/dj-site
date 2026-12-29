@@ -81,6 +81,7 @@ function handleValueChange(
   next: string,
   updateRow: (id: string, updates: Partial<CatalogSearchRow>) => void,
   field?: CatalogSearchField,
+  fieldFromPrefix?: boolean,
 ) {
   const trimmed = next.trim();
   const exact =
@@ -89,6 +90,7 @@ function handleValueChange(
     value: next,
     exact,
     ...(field && { field }),
+    ...(fieldFromPrefix && { fieldFromPrefix }),
   });
 }
 
@@ -280,7 +282,7 @@ function CatalogSearchRowSegment({
 
   function change(next: string, typing?: { enter?: boolean; composing?: boolean }) {
     const move = prefixMove.take(row, next, quote.inputRef.current, typing);
-    handleValueChange(row, move?.rest ?? next, updateRow, move?.field);
+    handleValueChange(row, move?.rest ?? next, updateRow, move?.field, move !== null);
   }
 
   return (

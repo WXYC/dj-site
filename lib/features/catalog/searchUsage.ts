@@ -19,7 +19,7 @@ export const CATALOG_SEARCH_SETTLE_MS = 2000;
 /** A search as it stands, in the terms both catalog experiences share. */
 export type CatalogSearchQuery = {
   experience: "modern" | "classic";
-  rows: readonly Pick<CatalogSearchRow, "operator" | "field" | "value">[];
+  rows: readonly Pick<CatalogSearchRow, "operator" | "field" | "value" | "fieldFromPrefix">[];
   filters: CatalogFilters;
   sortBy: CatalogSortBy;
   sortOrder: CatalogSortOrder;
@@ -72,7 +72,9 @@ export function catalogSearchProperties(query: CatalogSearchQuery, answer: Catal
     has_quotes: tokens.some((token) => token.kind === "phrase" || token.kind === "unclosed"),
     has_or: usesOperator("OR"),
     has_not: usesOperator("NOT"),
-    has_typed_prefix: tokens.some((token) => token.field !== undefined),
+    has_typed_prefix:
+      tokens.some((token) => token.field !== undefined) ||
+      query.rows.some((row) => row.fieldFromPrefix && row.value.trim()),
     genre_count: genres.length,
     format_count: formats.length,
     tags: distinctSorted(tags.filter((tag) => knownTags.includes(tag))),
@@ -96,6 +98,12 @@ export function catalogSearchKey(query: CatalogSearchQuery): string {
   ]);
 }
 
+/** What a repeat is judged by: the text and its "in" values. Null with no text, which never repeats. */
+function repeatKey(query: CatalogSearchQuery): string | null {
+  const rows = textRows(query);
+  return rows.length > 0 ? JSON.stringify(rows.map(({ field, value }) => [field, value])) : null;
+}
+
 /** 32-bit FNV-1a: enough to remember a search without keeping its text. */
 function hash(text: string): number {
   let value = 0x811c9dc5;
@@ -109,8 +117,9 @@ export function isSampled(rate: number): boolean {
   return Math.random() < rate;
 }
 
-const settled = new Set<number>();
+const searchedTexts = new Set<number>();
 let lastSettled: number | undefined;
+let lastSettledText: number | undefined;
 let lastEditAt = 0;
 let pending: (() => void) | null = null;
 
@@ -119,9 +128,15 @@ function record(query: CatalogSearchQuery, answer: CatalogSearchAnswer): void {
   if (key === lastSettled) {
     return;
   }
-  const repeat = settled.has(key);
-  settled.add(key);
   lastSettled = key;
+  const text = repeatKey(query);
+  const textHash = text === null ? undefined : hash(text);
+  // Refining the search just sent, by a filter or the sort, is not repeating it.
+  const repeat = textHash !== undefined && textHash !== lastSettledText && searchedTexts.has(textHash);
+  if (textHash !== undefined) {
+    searchedTexts.add(textHash);
+  }
+  lastSettledText = textHash;
   if (isSampled(CATALOG_SEARCH_SAMPLE_RATE)) {
     safeCapture(CATALOG_SEARCH_SETTLED_EVENT, {
       ...catalogSearchProperties(query, answer),
