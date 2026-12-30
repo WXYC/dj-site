@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { screen } from "@testing-library/react";
 import { createTestAlbum, createTestArtist, renderWithProviders } from "@/tests/helpers";
 
@@ -77,6 +77,8 @@ function mockQueryResults(overrides: {
   isLoadingInitial?: boolean;
   isFetchingMore?: boolean;
   hasNextPage?: boolean;
+  isAnswered?: boolean;
+  failedPage?: boolean;
 }) {
   mockUseCatalogQueryResults.mockReturnValue({
     results: overrides.results ?? [],
@@ -86,6 +88,11 @@ function mockQueryResults(overrides: {
     hasNextPage: overrides.hasNextPage ?? false,
     fetchNextPage: vi.fn(),
     isError: false,
+    isAnswered: overrides.isAnswered ?? false,
+    failedPage: overrides.failedPage ?? false,
+    retry: vi.fn(),
+    isRetrying: false,
+    failedRetries: 0,
   });
 }
 
@@ -156,5 +163,37 @@ describe("Results loading overlay", () => {
     mockQueryResults({ results: [], isLoadingInitial: true });
     rerender(<Results color={undefined} />);
     expect(screen.getByRole("progressbar", { hidden: true })).toBe(spinner);
+  });
+});
+
+describe("Results full-width rows", () => {
+  beforeEach(() => {
+    mockUseCatalogQuerySearch.mockReturnValue({
+      selected: [],
+      setSelection: vi.fn(),
+      sortBy: "album",
+      sortOrder: "asc",
+    });
+    mockUseMediaQuery.mockReturnValue(false);
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  // A span wider than the columns showing below xl adds an empty column to the fixed-layout table.
+  it.each([
+    ["Load more", { hasNextPage: true }],
+    ["notice", { isAnswered: true, failedPage: true }],
+  ])("spans the %s row across the columns that show below xl", (_, state) => {
+    vi.stubEnv("NEXT_PUBLIC_CATALOG_SEARCH_HELP_ENABLED", "true");
+    mockQueryResults({ results: albums, ...state });
+    const { container } = renderWithProviders(<Results color={undefined} />);
+
+    const headers = Array.from(container.querySelectorAll("thead th"));
+    const showingBelowXl = headers.filter((th) => !th.classList.contains("col-artist"));
+    const fullRow = container.querySelector<HTMLTableCellElement>("tbody td[colspan]");
+
+    expect(fullRow?.colSpan).toBe(showingBelowXl.length);
   });
 });
