@@ -440,13 +440,20 @@ export const catalogSearchSortSlotDividedSx = {
   },
 } as const;
 
+/**
+ * The height of the plain field menu (Joy's md control), which the rows block's
+ * padding is set for. A row of shorter controls keeps it, so that they stay
+ * centred between the box's edge and the divider.
+ */
+const CATALOG_SEARCH_ROW_MIN_HEIGHT = "2.25rem";
+
 export const catalogSearchRowSx = {
   display: "grid",
   alignItems: "center",
   columnGap: 0.5,
   flex: "0 0 auto",
   minWidth: 0,
-  minHeight: 0,
+  minHeight: CATALOG_SEARCH_ROW_MIN_HEIGHT,
   transition: CATALOG_SEARCH_ROW_GRID_TRANSITION,
 } as const;
 
