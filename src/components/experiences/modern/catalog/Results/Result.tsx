@@ -20,7 +20,7 @@ import { flushCatalogSearchUsage } from "@/lib/features/catalog/searchUsage";
 import { AlbumArtwork } from "../AlbumArtwork";
 import AddRemoveBin from "./AddRemoveBin";
 import { HighlightedText } from "./HighlightedText";
-import { MatchedTrackChips } from "./MatchedTrackChips";
+import { MatchedSongs } from "./MatchedSongs";
 import { ReleaseChips } from "./ReleaseChips";
 import { RotationLocationPill } from "./RotationLocationPill";
 import { termsForRow, type HighlightSearch } from "@/lib/features/catalog/searchHighlight";
@@ -153,7 +153,7 @@ function CatalogResult({
             </Typography>
           )}
         </Box>
-        <MatchedTrackChips matched_via={album.matched_via} terms={rowTerms} />
+        <MatchedSongs matched_via={album.matched_via} terms={rowTerms} />
       </td>
       <td className="col-artist">
         <Typography

@@ -20,7 +20,7 @@ import { queueAdditionMessage } from "@/lib/features/flowsheet/various-artists-g
 import { AlbumArtwork } from "../AlbumArtwork";
 import AddRemoveBin from "./AddRemoveBin";
 import { HighlightedText } from "./HighlightedText";
-import { MatchedTrackChips } from "./MatchedTrackChips";
+import { MatchedSongs } from "./MatchedSongs";
 import { ReleaseChips } from "./ReleaseChips";
 import { RotationLocationPill } from "./RotationLocationPill";
 import { toast } from "sonner";
@@ -122,7 +122,7 @@ function CatalogMobileResult({
             terms={various || album.matched_via_alias?.length ? undefined : rowTerms}
           />
         </Typography>
-        <MatchedTrackChips matched_via={album.matched_via} terms={rowTerms} />
+        <MatchedSongs matched_via={album.matched_via} terms={rowTerms} />
         {/* Pills share the metadata line with the call number / plays /
             label to keep the card compact. */}
         <Stack

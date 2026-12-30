@@ -207,7 +207,7 @@ export const STATUS_CHIP_SX = {
  * The mark under a searched word in a catalog result: a 2px underline in the
  * primary accent and no fill, so the words keep their line's colour and weight.
  * One treatment for every surface it sits on (row, hovered or selected row, phone
- * card, track chip), so the accent has to reach 3:1 against all of them in every
+ * card), so the accent has to reach 3:1 against all of them in every
  * theme and scheme. Offset and thickness together have to fit between the text's
  * baseline and the foot of its line box, or a clamped or truncated line clips it.
  */
