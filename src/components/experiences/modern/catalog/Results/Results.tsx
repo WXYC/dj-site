@@ -33,6 +33,12 @@ import TableHeader from "./TableHeader";
 // CSS-hidden), so a page of N results never mounts 2N component trees.
 const MOBILE_QUERY = "(max-width: 599.95px)";
 
+// The columns that show below xl: every header cell in the table head except
+// Artist. A wider span adds an empty column to the fixed-layout table, which
+// takes width from the others. At xl and above this leaves out only the
+// zero-width actions column.
+const FULL_ROW_SPAN = 8;
+
 // Toggled via sx opacity/visibility rather than conditional rendering: the
 // element must stay mounted across a refetch or its CSS animation restarts.
 const loadingOverlaySx = (loading: boolean) => ({
@@ -304,7 +310,7 @@ export default function Results({
 
             {!loading && hasMore && (
               <tr>
-                <td colSpan={9} style={{ textAlign: "center" }}>
+                <td colSpan={FULL_ROW_SPAN} style={{ textAlign: "center" }}>
                   <Button
                     variant="solid"
                     color="primary"
@@ -323,7 +329,7 @@ export default function Results({
 
             {notice && (
               <tr style={{ background: "transparent" }}>
-                <td colSpan={9} style={{ background: "transparent" }}>
+                <td colSpan={FULL_ROW_SPAN} style={{ background: "transparent" }}>
                   {notice}
                 </td>
               </tr>
