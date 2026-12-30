@@ -460,6 +460,8 @@ export function useCatalogQueryResults() {
   return {
     results,
     total,
+    /** `results` are close spellings: nothing matched the text as typed. */
+    closestSpelling: data?.pages?.[0]?.closestSpelling ?? false,
     /** The rows and `total` answer the search as it now stands. */
     isAnswered,
     /** `total` counts only the rows a rotation filter has let through so far. */

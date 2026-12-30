@@ -72,6 +72,8 @@ type LibraryQueryResponseJSON = {
   total: number;
   page: number;
   totalPages: number;
+  /** Sent as true when nothing matched the text as typed; omitted otherwise. */
+  closest_spelling?: boolean;
 };
 
 export type LibraryQueryResult = {
@@ -79,6 +81,8 @@ export type LibraryQueryResult = {
   total: number;
   page: number;
   totalPages: number;
+  /** The results are the closest spellings of the text, which matched nothing as typed. */
+  closestSpelling: boolean;
 };
 
 /**
@@ -100,8 +104,9 @@ function transformLibraryQueryResponse(
         total: response.total ?? 0,
         page: response.page ?? 0,
         totalPages: response.totalPages ?? 0,
+        closestSpelling: response.closest_spelling ?? false,
       }
-    : { results: [], total: 0, page: 0, totalPages: 0 };
+    : { results: [], total: 0, page: 0, totalPages: 0, closestSpelling: false };
 }
 
 /**

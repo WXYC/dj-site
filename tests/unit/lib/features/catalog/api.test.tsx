@@ -1,4 +1,8 @@
 import { describe, it, expect, vi } from "vitest";
+import { http, HttpResponse } from "msw";
+import { server } from "@/tests/fakes/server";
+import { TEST_BACKEND_URL } from "@/tests/helpers/constants";
+import { createTestStore } from "@/tests/helpers/store";
 import {
   catalogApi,
   useSearchCatalogQuery,
@@ -53,6 +57,24 @@ describe("catalogApi", () => {
       expect(
         typeof catalogApi.endpoints.searchLibraryQuery.initiate,
       ).toBe("function");
+    });
+
+    it.each<[string, object, boolean]>([
+      ["carries a true closest_spelling", { closest_spelling: true }, true],
+      ["carries a false closest_spelling", { closest_spelling: false }, false],
+      ["reads an absent closest_spelling as false", {}, false],
+    ])("%s", async (_name, sent, closestSpelling) => {
+      server.use(
+        http.get(`${TEST_BACKEND_URL}/library/query`, () =>
+          HttpResponse.json({ results: [], total: 0, page: 0, totalPages: 0, ...sent }),
+        ),
+      );
+
+      const result = await createTestStore().dispatch(
+        catalogApi.endpoints.searchLibraryQuery.initiate({ q: "sterolab" }),
+      );
+
+      expect(result.data?.closestSpelling).toBe(closestSpelling);
     });
   });
 

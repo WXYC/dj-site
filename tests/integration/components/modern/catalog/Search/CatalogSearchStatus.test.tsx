@@ -35,9 +35,11 @@ type Answer = {
   page?: number;
   totalPages?: number;
   bins?: Rotation[];
+  /** Sent only when given, as a backend that guessed nothing omits it. */
+  closestSpelling?: boolean;
 };
 
-function answer({ total, rows = total, page = 0, totalPages = 1, bins = [] }: Answer) {
+function answer({ total, rows = total, page = 0, totalPages = 1, bins = [], closestSpelling }: Answer) {
   return HttpResponse.json({
     results: Array.from({ length: rows }, (_, index) =>
       createTestAlbumSearchResult({ id: page * 50 + index + 1, rotation_bin: bins[index] }),
@@ -45,6 +47,7 @@ function answer({ total, rows = total, page = 0, totalPages = 1, bins = [] }: An
     total,
     page,
     totalPages,
+    closest_spelling: closestSpelling,
   });
 }
 
@@ -127,6 +130,8 @@ const lineMetrics = (element: Element) =>
 
 const expectLine = (left: string, right: string) =>
   waitFor(() => expect(line()).toEqual([left, right]));
+
+const guesses = (typed: string) => `Nothing matches ${typed} as typed. Showing close spellings.`;
 
 const reads = (words: string) =>
   `Records with ${words} ${words.length < 3 ? "in an artist, album or song" : ALL_FIELDS}`;
@@ -277,6 +282,45 @@ describe("CatalogSearchStatus", () => {
 
       const emphasised = visibleLine().querySelectorAll("strong");
       expect([...emphasised].map((node) => node.textContent)).toEqual(["jungle", "lion"]);
+    });
+
+    it.each<[string, boolean | undefined, Partial<CatalogSearchRow>[], string, string[]]>([
+      ["close spellings", true, [{ value: " sterolab " }], guesses("sterolab"), ["sterolab"]],
+      [
+        "close spellings of two rows",
+        true,
+        [{ value: "juana" }, { value: "molnia" }],
+        guesses("juana molnia"),
+        ["juana molnia"],
+      ],
+      [
+        "close spellings beside a row that is not being used",
+        true,
+        [{ value: "sterolab" }, { value: '"peng' }],
+        `${guesses("sterolab")} The second row is not being used.`,
+        ["sterolab"],
+      ],
+      ["an answer that says it is no guess", false, [{ value: "sterolab" }], reads("sterolab"), ["sterolab"]],
+      ["an answer that says nothing of it", undefined, [{ value: "sterolab" }], reads("sterolab"), ["sterolab"]],
+    ])("says what was found for %s", async (_name, closestSpelling, rows, left, strong) => {
+      serve(() => answer({ total: 9, closestSpelling }));
+      const store = renderStatus();
+
+      type(store, ...rows);
+
+      await expectLine(left, "9 records");
+      const emphasised = visibleLine().querySelectorAll("strong");
+      expect([...emphasised].map((node) => node.textContent)).toEqual(strong);
+    });
+
+    it("does not claim to show close spellings when a rotation filter leaves none of them", async () => {
+      serve(() => answer({ total: 3, closestSpelling: true }));
+      const store = renderStatus();
+
+      filter(store, { tags: ["H"] });
+      type(store, { value: "sterolab" });
+
+      await expectLine(reads("sterolab"), "No records");
     });
 
     it("is empty when no row has text, though a filter is producing results", async () => {
@@ -577,6 +621,11 @@ describe("CatalogSearchStatus", () => {
           [reads("jungle and lion"), "82 records, 50 shown"],
         ],
         ["one record", () => search({ total: 1 }, { value: "stereolab" }), [reads("stereolab"), "1 record"]],
+        [
+          "close spellings",
+          () => search({ total: 9, closestSpelling: true }, { value: "sterolab" }),
+          [guesses("sterolab"), "9 records"],
+        ],
         ["none", () => search({ total: 0 }, { value: "stereolab" }), [reads("stereolab"), "No records"]],
         [
           "a failed search",
