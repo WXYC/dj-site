@@ -258,17 +258,15 @@ describe.each([
     });
   });
 
-  // The matched songs are drawn differently with the flag on, so this row has none.
   it("renders no mark and the same markup as a search with nothing to tint, with the flag off", () => {
-    const noSongs = { ...moon, matched_via: undefined };
     setUp(false);
-    const matching = renderResults([["all", "moon"]], noSongs);
+    const matching = renderResults([["all", "moon"]]);
     expect(marks(matching.container)).toEqual([]);
     const off = markup(matching.container);
     matching.unmount();
 
     setUp(true);
-    const unmatched = renderResults([["all", "stereolab"]], noSongs);
+    const unmatched = renderResults([["all", "stereolab"]]);
     expect(markup(unmatched.container)).toBe(off);
   });
 
@@ -281,6 +279,6 @@ describe.each([
         expect(element.childNodes).toHaveLength(1);
       }
     }
-    expect(screen.getByText("matched on track: Moonshiner").childNodes).toHaveLength(1);
+    expect(screen.getByLabelText("matched on track: Moonshiner").childNodes).toHaveLength(1);
   });
 });

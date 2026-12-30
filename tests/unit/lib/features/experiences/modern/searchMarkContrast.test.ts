@@ -16,7 +16,6 @@ const SURFACES = [
   ["a table row", "background.surface"],
   ["a hovered or selected row", "background.level1"],
   ["a phone card", "background.level1"],
-  ["a matched track chip", "primary.softBg"],
 ] as const;
 
 const CASES = MODERN_THEME_LIST.flatMap(({ id }) =>

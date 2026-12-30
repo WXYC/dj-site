@@ -59,10 +59,10 @@ async function mockCatalogQuery(
   });
 }
 
-test.describe("Catalog track search — matched_via chip rendering", () => {
+test.describe("Catalog track search — matched_via rendering", () => {
   test.use({ storageState: path.join(authDir, "dj2.json") });
 
-  test("'vi scose poise' surfaces Confield by Autechre with a matched-via chip", async ({
+  test("'vi scose poise' surfaces Confield by Autechre naming the matched song", async ({
     page,
   }) => {
     // Autechre is in the WXYC canonical artist pool — anchors the choice of
@@ -88,11 +88,11 @@ test.describe("Catalog track search — matched_via chip rendering", () => {
     ).toBeVisible();
 
     await expect(
-      page.getByLabel(/matched on track: vi scose poise/i).first(),
+      page.getByRole("img", { name: /matched on track: vi scose poise/i }).first(),
     ).toBeVisible();
   });
 
-  test("a comp track query surfaces the V/A release with a matched-via chip", async ({
+  test("a comp track query surfaces the V/A release naming the matched song", async ({
     page,
   }) => {
     await mockCatalogQuery(page, COMP_ROW);
@@ -113,7 +113,7 @@ test.describe("Catalog track search — matched_via chip rendering", () => {
 
     await expect(
       page
-        .getByLabel(new RegExp(`matched on track: ${COMP_TRACK_TITLE}`, "i"))
+        .getByRole("img", { name: new RegExp(`matched on track: ${COMP_TRACK_TITLE}`, "i") })
         .first(),
     ).toBeVisible();
   });

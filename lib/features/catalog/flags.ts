@@ -6,9 +6,9 @@
  */
 
 /**
- * Gates the matched_via track-match chip rendering in catalog search results,
- * the Songs option in the modern search field dropdown and the `track:` line in
- * classic's Search Tips.
+ * Gates the matched songs line in modern catalog search results, the Songs
+ * option in the modern search field dropdown and the `track:` line in classic's
+ * Search Tips.
  *
  * Defaults to OFF; flip on by setting NEXT_PUBLIC_CATALOG_TRACK_SEARCH_UI_ENABLED
  * to "true" (or "1") after Backend-Service is serving matched_via and parsing

@@ -10,7 +10,6 @@ import { isRotationAdminEnabled } from "@/lib/features/rotation/flags";
 import { rotationLocationFor } from "@/lib/features/rotation/location";
 import { artistCardHref } from "@/lib/features/catalog/artistCardRoute";
 import { formatAlbumEntryLibraryCode, isVariousArtists } from "@/lib/features/catalog/libraryCode";
-import { MatchedTrackChips } from "./MatchedTrackChips";
 
 /**
  * The rotation card number as a small circle — a CSS shape, never a Unicode
@@ -297,7 +296,6 @@ export default function SearchResults({ canModify }: { canModify: boolean }) {
                     <span className="exclusive-capsule">EXCLUSIVE</span>
                   </>
                 )}
-                <MatchedTrackChips matched_via={result.matched_via} />
               </td>
               <td>{result.format}</td>
             </tr>
