@@ -7,6 +7,7 @@ import {
   type CatalogSearchReading,
   type ReadingPart,
 } from "@/lib/features/catalog/searchReading";
+import type { CatalogSearchRow } from "@/lib/features/catalog/types";
 import StatusRegion from "@/src/components/experiences/modern/StatusRegion";
 import { useCatalogQueryResults, useCatalogQuerySearch } from "@/src/hooks/catalogHooks";
 import { useDebouncedValue } from "@/src/hooks/useDebouncedValue";
@@ -76,6 +77,21 @@ function sentenceParts({ lead, parts, unusedRows }: CatalogSearchReading): Readi
   return [{ text: `${lead} ` }, ...parts, { text: unused && `. ${unused}` }];
 }
 
+/** Stands for the reading when the records are guesses, quoting the searched rows' text as typed. */
+function closeSpellingParts(rows: CatalogSearchRow[], unusedRows: number[]): ReadingPart[] {
+  const typed = rows
+    .filter((_, index) => !unusedRows.includes(index + 1))
+    .map(({ value }) => value.trim())
+    .filter(Boolean)
+    .join(" ");
+  const unused = unusedRowsSentence(unusedRows);
+  return [
+    { text: "Nothing matches " },
+    { text: typed, strong: true },
+    { text: ` as typed. Showing close spellings.${unused && ` ${unused}`}` },
+  ];
+}
+
 type Line = {
   /** The one source of the sentence: the line renders it and the announcement joins it. */
   left: ReadingPart[];
@@ -103,7 +119,7 @@ const PARTIAL_ROW_LINE: Line = { left: [{ text: STATUS_COPY.partialRow }], right
  */
 function useStatusLine(): Line {
   const { rows, hasActiveQuery } = useCatalogQuerySearch();
-  const { results, total, isAnswered, isTotalPartial, hasPartialRow, isError } =
+  const { results, total, closestSpelling, isAnswered, isTotalPartial, hasPartialRow, isError } =
     useCatalogQueryResults();
   const shown = results.length;
 
@@ -119,8 +135,17 @@ function useStatusLine(): Line {
     if (!hasActiveQuery || isError) {
       return { left, right: "" };
     }
-    return isAnswered ? { left, right: countText(total, shown, isTotalPartial), shown } : null;
-  }, [rows, hasActiveQuery, hasPartialRow, isError, isAnswered, total, shown, isTotalPartial]);
+    if (!isAnswered) {
+      return null;
+    }
+    // A rotation filter can leave none of the guesses, and then none are being shown.
+    const isGuess = closestSpelling && total > 0;
+    return {
+      left: isGuess ? closeSpellingParts(rows, reading.unusedRows) : left,
+      right: countText(total, shown, isTotalPartial),
+      shown,
+    };
+  }, [rows, hasActiveQuery, hasPartialRow, isError, isAnswered, total, shown, isTotalPartial, closestSpelling]);
 
   const [last, setLast] = useState(settled);
   if (settled && settled !== last) {

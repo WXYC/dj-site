@@ -121,7 +121,7 @@ function insertAlbumIntoInfiniteDraft(
 
   if (!draft.pages.length) {
     draft.pages = [
-      { results: [album], total: 1, page: 0, totalPages: 1 },
+      { results: [album], total: 1, page: 0, totalPages: 1, closestSpelling: false },
     ];
     return false;
   }
