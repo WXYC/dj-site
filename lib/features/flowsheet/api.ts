@@ -86,6 +86,49 @@ function rollbackAndResyncEntries(
   dispatch(flowsheetApi.util.invalidateTags(["Flowsheet"]));
 }
 
+type GetState = () => unknown;
+
+/** The show a cached row belongs to; read before a write patches the row away. */
+function showIdOfRow(getState: GetState, entryId: number): number | undefined {
+  const state = getState() as {
+    flowsheetApi: ReturnType<typeof flowsheetApi.reducer>;
+  };
+  return flowsheetApi.endpoints.getInfiniteEntries
+    .select(undefined)(state)
+    .data?.pages.flatMap((page) => page.entries)
+    .find((entry) => entry.id === entryId)?.show_id;
+}
+
+/**
+ * Refetches a show's playlist after a live write to it has settled, if that
+ * playlist may be on screen without the write. An ended show is drawn from its
+ * own playlist, not the live feed. A read in flight counts too: it may say the
+ * show has ended and still predate the write. An open show's settled playlist
+ * is left alone, so a live DJ's writes do not each refetch it.
+ */
+function rereadEndedShow(
+  dispatch: (
+    action: ReturnType<typeof showPlaylistApi.util.invalidateTags>
+  ) => unknown,
+  getState: GetState,
+  showId: number | undefined
+): void {
+  if (showId === undefined) {
+    return;
+  }
+  const state = getState() as {
+    showPlaylistApi: ReturnType<typeof showPlaylistApi.reducer>;
+  };
+  const playlist = showPlaylistApi.endpoints.getShowPlaylist.select({ showId })(
+    state
+  );
+  if (playlist.isLoading || playlist.data?.editable_until) {
+    dispatch(
+      showPlaylistApi.util.invalidateTags([{ type: "ShowPlaylist", id: showId }])
+    );
+  }
+}
+
 export const flowsheetApi = createApi({
   reducerPath: "flowsheetApi",
   baseQuery: backendBaseQuery("flowsheet"),
@@ -181,7 +224,8 @@ export const flowsheetApi = createApi({
         body: params,
       }),
       invalidatesTags: ["NowPlaying"],
-      async onQueryStarted(arg, { dispatch, queryFulfilled }) {
+      async onQueryStarted(arg, { dispatch, queryFulfilled, getState }) {
+        const showId = showIdOfRow(getState, arg.entry_id);
         // The optimistic move mirrors the server's renumber exactly, so
         // success needs no refetch — re-pulling every loaded page after each
         // drop churned row identities and stalled the settle animation. On
@@ -202,6 +246,7 @@ export const flowsheetApi = createApi({
             patchResult,
           ]);
         }
+        rereadEndedShow(dispatch, getState, showId);
       },
     }),
     joinShow: builder.mutation<
@@ -494,25 +539,7 @@ export const flowsheetApi = createApi({
               )
             );
             scheduleDeferredFlowsheetRefetch(dispatch, data.id);
-            // An ended show is drawn from its own playlist, not this feed. A
-            // read in flight counts too: it may say the show has ended and
-            // still predate this row. An open show's settled playlist is left
-            // alone, so a live DJ's adds do not each refetch it.
-            if (show_id !== undefined) {
-              const state = getState() as typeof root & {
-                showPlaylistApi: ReturnType<typeof showPlaylistApi.reducer>;
-              };
-              const playlist = showPlaylistApi.endpoints.getShowPlaylist.select({
-                showId: show_id,
-              })(state);
-              if (playlist.isLoading || playlist.data?.editable_until) {
-                dispatch(
-                  showPlaylistApi.util.invalidateTags([
-                    { type: "ShowPlaylist", id: show_id },
-                  ])
-                );
-              }
-            }
+            rereadEndedShow(dispatch, getState, show_id);
           } catch (err) {
             flowsheetMutationCatch("addToFlowsheet", err);
             // Surgical, id-addressed rollback instead of the shared
@@ -546,7 +573,8 @@ export const flowsheetApi = createApi({
         },
       }),
       invalidatesTags: ["NowPlaying"],
-      async onQueryStarted(entry_id, { dispatch, queryFulfilled }) {
+      async onQueryStarted(entry_id, { dispatch, queryFulfilled, getState }) {
+        const showId = showIdOfRow(getState, entry_id);
         const patchResult = dispatch(
           flowsheetApi.util.updateQueryData(
             "getInfiniteEntries",
@@ -564,6 +592,7 @@ export const flowsheetApi = createApi({
             patchResult,
           ]);
         }
+        rereadEndedShow(dispatch, getState, showId);
       },
     }),
     suggestArtists: builder.query<string[], { q: string; limit?: number }>({
@@ -608,7 +637,8 @@ export const flowsheetApi = createApi({
         })(error, meta, arg);
       },
       invalidatesTags: ["NowPlaying"],
-      async onQueryStarted(arg, { dispatch, queryFulfilled }) {
+      async onQueryStarted(arg, { dispatch, queryFulfilled, getState }) {
+        const showId = showIdOfRow(getState, arg.entry_id);
         const patchResult = dispatch(
           flowsheetApi.util.updateQueryData(
             "getInfiniteEntries",
@@ -643,6 +673,7 @@ export const flowsheetApi = createApi({
             patchResult,
           ]);
         }
+        rereadEndedShow(dispatch, getState, showId);
       },
     }),
     getOpenShows: builder.query<
