@@ -1,5 +1,6 @@
 import { test, expect, Browser } from "@playwright/test";
 import path from "path";
+import { DashboardPage } from "../../pages/dashboard.page";
 import { LoginPage } from "../../pages/login.page";
 import {
   approveDeviceCode,
@@ -122,11 +123,24 @@ test.describe("QR sign-in (RFC 8628 device authorization)", () => {
   }) => {
     await withSharedBrowserQr(browser, async ({ loginPage, userCode }) => {
       await expect(loginPage.qrScanHeading).toBeVisible();
+      const { page } = loginPage;
+      // A full document load would re-read the session from the cookie, so the
+      // catalog assertions below only mean something if this marker survives.
+      await page.evaluate(() => {
+        document.documentElement.dataset.sameDocument = "true";
+      });
 
       await djApprovesOnPhone(browser, userCode);
 
       // The shared browser's next 200 poll confirms the session, then navigates.
       await loginPage.waitForRedirectToDashboard(DASHBOARD_REDIRECT_TIMEOUT_MS);
+
+      await new DashboardPage(page).navigateToCatalog();
+      await page.getByTestId("catalog-search-input").fill("Stereolab");
+      await expect(
+        page.locator("#OrderTableContainer tbody tr").filter({ hasText: "Stereolab" }).first(),
+      ).toBeVisible({ timeout: 10_000 });
+      await expect(page.locator("html")).toHaveAttribute("data-same-document", "true");
     });
   });
 
