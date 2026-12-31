@@ -9,7 +9,7 @@ import type { FlowsheetV2EntryJSON } from "@/lib/features/flowsheet/types";
  * persists as a narrower projection onto only the fields dj-site reads --
  * the contract's `ShowPlaylist` also carries `specialty_id`, `primary_dj_id`,
  * `legacy_show_id`, and `legacy_dj_id` from the spread `shows` row, and types
- * `show_djs[].id` as `OnAirDJ.id` (`string | null`) where this type carries
+ * `show_djs[].id` as `ShowPlaylistDJ.id` (`string | null`) where this type carries
  * `string | number`, a field dj-site never reads.
  */
 export type ShowPlaylistWire = {
@@ -62,10 +62,8 @@ export type ShowPlaylistWire = {
  * `FlowsheetV2EntryJSON` rather than `@wxyc/shared`'s `FlowsheetV2Entry`
  * directly, because that is already this repo's name for the published union as
  * it arrives over JSON — what `convertV2Entry`, the flowsheet api layer, the
- * server seed and the `createTestV2*Entry` factories all speak — and it carries
- * the `discogsUnavailable` pair BS serves flat on the track variant ahead of the
- * pinned dependency. Naming it here rather than at every use site is the only
- * thing this alias does.
+ * server seed and the `createTestV2*Entry` factories all speak. Naming it here
+ * rather than at every use site is the only thing this alias does.
  *
  * One residual disagreement, upstream of here and not papered over: the read
  * path types `rotation_bin` `string | null` and `transformToV2` emits it

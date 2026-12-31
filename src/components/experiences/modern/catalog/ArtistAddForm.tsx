@@ -40,8 +40,8 @@ import NewArtistFields, {
  * `NewArtistFields` before submitting `useAddArtistMutation`.
  *
  * Submits dj-site's local `AddArtistRequestBody` (code_number required), not
- * the published `@wxyc/shared` `AddArtistRequest` — the latter omits
- * `code_number`, which Backend-Service 400s without.
+ * the published `@wxyc/shared` `AddArtistRequest`, where `code_number` is
+ * optional.
  */
 function ArtistAddForm() {
   return (
