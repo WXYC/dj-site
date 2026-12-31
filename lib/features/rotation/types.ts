@@ -79,7 +79,7 @@ export type RotationListRow = {
   legacy_release_id: number | null;
   /**
    * Optional like `card` below: the endpoint emits all three on every row, and
-   * `?` covers only an older backend. The shared wire type predates them.
+   * `?` covers only an older backend.
    */
   genre_id?: number | null;
   code_comp_letter?: string | null;

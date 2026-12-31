@@ -51,23 +51,6 @@ export type AlbumSearchResultJSON = Omit<
   add_date: string;
   matched_via?: TrackMatchHint[];
   legacy_release_id?: number | null;
-  /**
-   * The release's definitive (music-director) links, release-scoped. Hand-added
-   * because the published `AlbumSearchResult` (`@wxyc/shared@5.4.0`) predates
-   * the catalog read-projection change that emits it; delete this arm once the
-   * generated type carries `urls`. Plain strings, not `format: uri` — MDs paste
-   * bare domains, so a value carries no scheme guarantee and a renderer must
-   * sanitise before binding one into an href.
-   */
-  urls?: string[];
-  /**
-   * Which shelf this row is filed on. Hand-added for the same reason as
-   * `urls` above — the published `AlbumSearchResult` predates the read
-   * projection that emits it; delete this arm once the generated type carries
-   * it. Optional because a Backend that predates the field omits it, and the
-   * consumer must fall back rather than send `undefined`.
-   */
-  genre_id?: number;
 };
 
 export type SearchCatalogQueryParams = {
@@ -582,12 +565,8 @@ export type AlbumRequestParams = {
 
 /**
  * `GET /library/:id/flowsheet-play-counts` — the release's flowsheet plays,
- * counted by the three disjoint arms a delete can affect. Hand-written here
- * rather than imported from `@wxyc/shared`: the published contract declares
- * both this path and a `FlowsheetPlayCounts` schema, but this repo pins
- * `@wxyc/shared ^5.4.0` against a 10.1.x contract and the type is not in the
- * installed package. Reaching it needs the major bump, which is its own piece
- * of work.
+ * counted by the three disjoint arms a delete can affect. The same fields as
+ * the published `FlowsheetPlayCounts`.
  *
  * `direct` and `rotation_linked` are plays that actually link to this release
  * (via `flowsheet.album_id`, or transitively via `flowsheet.rotation_id` ->
@@ -897,9 +876,8 @@ export type CrossReferencePage<Row> = {
 /**
  * `GET /library/releases/discogs-prefill?url=` — the fields a resolved Discogs
  * release lends the rotation filing bench (BS resolves the pasted link to this
- * via LML). Declared here, not imported from `@wxyc/shared`: the backend keeps
- * this an internal shape rather than a published contract type, so dj-site owns
- * its own mirror. Field names follow `AlbumCreateFields` (`album_title`,
+ * via LML). Declared here, not imported from `@wxyc/shared`, so that it can leave
+ * out the label id described below. Field names follow `AlbumCreateFields` (`album_title`,
  * `label`) plus the artist name and the Discogs identifiers.
  *
  * The answer also carries the release's label id, but that is the label's
@@ -923,7 +901,7 @@ export type DiscogsReleasePrefill = {
 /**
  * `GET /library/deleted`'s query string. Hand-declared because the published
  * contract states these three inline on the path item rather than as a named
- * schema, so there is nothing here to import even once the package catches up.
+ * schema, so there is nothing to import.
  */
 export type DeletedArchiveQueryParams = {
   page?: number;
@@ -945,18 +923,10 @@ export type DeletedArchiveEntity = {
 
 /**
  * One page row of `GET /library/deleted`, declared to match what the endpoint
- * sends rather than copied from a published schema: this repo pins
- * `@wxyc/shared ^5.4.0` against a 10.1.x contract and none of these shapes are
- * in the installed package, so importing them needs the major bump, which is
- * its own piece of work — do not absorb it here.
- *
- * Two things to check before swapping in a generated type. `restorable` is
- * served by this endpoint but is not a property of the published
- * `CatalogDeleteBatch` at all, so a generated shape will not carry the one
- * field this screen turns on. And `unrecoverable` — the dependents no envelope
- * captures, which the contract marks required — is deliberately trimmed here
- * along with `entities[].children`, because nothing on this screen renders
- * either.
+ * sends rather than aliased off the published `CatalogDeleteBatch`:
+ * `unrecoverable` — the dependents no envelope captures, which the contract
+ * marks required — is deliberately trimmed here along with
+ * `entities[].children`, because nothing on this screen renders either.
  *
  * `actor` carries no email (PII; see `CatalogDeleteActor`'s published
  * docstring). `restorable` is derived server-side from `RESTORE_PLAN`'s own key

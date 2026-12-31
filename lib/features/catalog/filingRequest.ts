@@ -47,10 +47,8 @@ function buildCreateArtist(
   const alphabeticalName = artist.alphabeticalName.trim();
   // An unparseable non-empty draft also omits the field, but only nominally:
   // the form's submit gate blocks on `codeNumberInvalid`, so the case cannot
-  // reach a request. `alphabetical_name` mirrors `AddArtistRequestBody`'s
-  // relationship to the published `AddArtistRequest`: the backend accepts it,
-  // the shared type lags behind.
-  const body: FilingArtistCreate & { alphabetical_name?: string } = {
+  // reach a request.
+  const body: FilingArtistCreate = {
     kind: "create",
     artist_name: artist.artistName.trim(),
     code_letters: artist.codeLetters.trim(),
