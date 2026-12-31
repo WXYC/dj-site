@@ -58,11 +58,7 @@ export function artistShelfCode(match: {
   code_number: number;
   genre_id?: number | null;
   genre_name?: string | null;
-  /**
-   * Served beside `code_number` by `GET /library/artists/search`; the shared
-   * `ArtistSearchMatch` predates it, so callers holding that type pass the
-   * wire object through and the field rides along at runtime.
-   */
+  /** Served beside `code_number` by `GET /library/artists/search`. */
   code_comp_letter?: string | null;
 }): string {
   const code = formatArtistCodeWithPunctuation({

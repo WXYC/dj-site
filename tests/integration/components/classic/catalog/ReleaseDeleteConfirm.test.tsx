@@ -458,7 +458,7 @@ describe("Classic ReleaseDeleteConfirm — libraryReleaseDelete.jsp", () => {
     // A body that answered but cannot be counted must not render as an absent
     // row: `playImpactMessage ? <row> : null` would drop the row entirely on
     // an empty string, confirming an irreversible delete in silence. The
-    // endpoint is absent from the published contract, so a renamed arm has no
+    // published type is not checked against the wire, so a renamed arm has no
     // gate to catch it.
     it("still states something when the counts come back uncountable", async () => {
       loaded();

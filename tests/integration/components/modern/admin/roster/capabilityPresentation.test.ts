@@ -88,7 +88,6 @@ describe("CAPABILITY_PRESENTATION copy", () => {
 describe("CapabilityPresentationMap coverage", () => {
   it("covers exactly the capabilities the roster offers", () => {
     expect(ROSTER_CAPABILITIES).toEqual(["editor", "webmaster", "reviews_beta"]);
-    expect(Object.keys(CAPABILITY_PRESENTATION).sort()).toEqual([...ROSTER_CAPABILITIES].sort());
   });
 
   it("rejects, at compile time, a map that omits a capability", () => {

@@ -63,9 +63,8 @@ export function formatReleaseDeletePlayImpact(counts: FlowsheetPlayCounts): stri
   const { direct, rotation_linked: rotationLinked, legacy_linked: legacyLinked } = counts;
 
   // Every arm has to be a real count before any sentence is built, and the
-  // guard is not defensive noise: `FlowsheetPlayCounts` is hand-written
-  // because this endpoint is absent from `wxyc-shared/api.yaml`, so no
-  // contract gate would catch the backend renaming an arm, and
+  // guard is not defensive noise: `FlowsheetPlayCounts` is a compile-time
+  // type that nothing checks against the body the backend sends, and
   // `surfaceNonJsonAsError` only rejects a body that is not JSON. A
   // well-formed `{direct, rotation_linked}` would otherwise make `linked`
   // NaN, fail every `> 0` test in turn, and return the empty string -- which
