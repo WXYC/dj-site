@@ -4,10 +4,10 @@ import type { SpecialtyShowRef } from "@wxyc/shared";
 import type { ShowPlaylistWire } from "@/lib/features/show-playlist/types";
 
 const queryState: {
-  data: ShowPlaylistWire | undefined;
+  currentData: ShowPlaylistWire | undefined;
   isFetching: boolean;
   error: unknown;
-} = { data: undefined, isFetching: false, error: undefined };
+} = { currentData: undefined, isFetching: false, error: undefined };
 
 const mockUpdateShowEntry = vi.fn();
 vi.mock("@/lib/features/show-playlist/api", async (importOriginal) => ({
@@ -58,7 +58,7 @@ const entry = (play_order: number, entry_type: string) => ({
 });
 
 const render = (over: Partial<ShowPlaylistWire> = {}, rest = {}) => {
-  Object.assign(queryState, { data: wire(over), isFetching: false, error: undefined }, rest);
+  Object.assign(queryState, { currentData: wire(over), isFetching: false, error: undefined }, rest);
   return renderHook(() => useShowPlaylist(900001)).result.current;
 };
 
