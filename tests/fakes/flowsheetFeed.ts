@@ -302,7 +302,10 @@ export function showPlaylistOf(
     ...EMPTY_SHOW_PLAYLIST,
     id,
     start_time: "2026-12-30T16:00:00.000Z",
-    show_djs: [{ id: djId, dj_name: "Test DJ" }],
+    // Ending a show clears every member's flag.
+    show_djs: [
+      { id: djId, dj_name: "Test DJ", active: !overrides.editable_until },
+    ],
     editable_until: null,
     entries,
     ...overrides,

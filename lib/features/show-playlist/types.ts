@@ -34,7 +34,16 @@ export type ShowPlaylistWire = {
    * `legacy_dj_name`, so a consumer reading only this field shows no DJ on
    * almost every historical set.
    */
-  show_djs: { id: string | number; dj_name: string | null }[];
+  show_djs: {
+    id: string | number;
+    dj_name: string | null;
+    /**
+     * False for a DJ who left while the show was open. Ending the show clears
+     * it for everybody, so it says nothing about an ended one. Absent on a
+     * server that predates it.
+     */
+    active?: boolean;
+  }[];
   dj_name_override: string | null;
   legacy_dj_name: string | null;
   /**

@@ -40,8 +40,8 @@ export default function Main() {
     isFetchingNextPage,
     isFetching,
   } = useFlowsheet();
-  const { live, leave } = useShowControl();
-  const { phase, showId, playlist, done } = useOwnShow();
+  const { live, currentShow } = useShowControl();
+  const { phase, showId, playlist, done, endShow } = useOwnShow();
   const isLiveShow = phase === "live";
   const isFinishing = phase === "finishing";
   const [switchEntries] = useSwitchEntriesMutation();
@@ -54,7 +54,7 @@ export default function Main() {
 
   const { current, previous } = entries;
   const rows = useMemo(() => {
-    if (isLiveShow || showId === null) {
+    if (isLiveShow) {
       return current;
     }
     if (isFinishing && playlist) {
@@ -62,9 +62,20 @@ export default function Main() {
     }
     // Not yet confirmed as ended, so still the feed's rows, but only this
     // show's: the feed may already lead with the next DJ's.
-    return partitionFlowsheetEntries([...current, ...previous], showId, true)
-      .current;
-  }, [current, previous, isLiveShow, isFinishing, playlist, showId]);
+    return partitionFlowsheetEntries(
+      [...current, ...previous],
+      showId ?? currentShow,
+      true
+    ).current;
+  }, [
+    current,
+    previous,
+    isLiveShow,
+    isFinishing,
+    playlist,
+    showId,
+    currentShow,
+  ]);
 
   const handleUpdate = (entryId: number, data: UpdateRequestBody) => {
     const update = isFinishing ? pastShow.updateFlowsheet : updateFlowsheet;
@@ -130,7 +141,7 @@ export default function Main() {
             if (isFinishing) {
               done();
             } else {
-              leave();
+              void endShow();
             }
           }}
         >

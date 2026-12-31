@@ -278,6 +278,7 @@ export const useShowControl = () => {
 
   const autoplay = useAppSelector((state) => state.flowsheet.autoplay);
   const dispatch = useAppDispatch();
+  const store = useAppStore();
   const setAutoPlay = (autoplay: boolean) => {
     dispatch(flowsheetSlice.actions.setAutoplay(autoplay));
   };
@@ -339,16 +340,25 @@ export const useShowControl = () => {
     }
   };
 
-  const leave = () => {
+  /** Resolves to whether the server ended the show; it never rejects. */
+  const leave = async (): Promise<boolean> => {
     if (!userData || userData.id === undefined || userloading) {
-      return;
+      return false;
     }
 
+    const own = flowsheetSlice.selectors.getOwnShow(store.getState());
     dispatch(flowsheetSlice.actions.clearQueue());
-    // A show this DJ ends is not one they are left to finish.
-    dispatch(flowsheetSlice.actions.forgetOwnShow());
     // Tag invalidation from the mutation handles refetching
-    leaveFunction({ dj_id: userData.id });
+    const { error } = await leaveFunction({ dj_id: userData.id });
+    if (error) {
+      return false;
+    }
+    // A show this DJ ended is not one they are left to finish. Refused, it may
+    // be: the next DJ can have ended it first.
+    if (own) {
+      dispatch(flowsheetSlice.actions.forgetOwnShow(own.showId));
+    }
+    return true;
   };
 
   return {

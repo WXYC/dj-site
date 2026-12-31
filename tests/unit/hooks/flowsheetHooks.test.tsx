@@ -81,7 +81,7 @@ vi.mock("@/src/hooks/useLmlLibrarySearch", () => ({
 
 // Mock flowsheet API hooks
 const mockGoLiveFunction = vi.fn();
-const mockLeaveFunction = vi.fn();
+const mockLeaveFunction = vi.fn().mockResolvedValue({});
 const mockAddToFlowsheet = vi.fn(() => ({
   unwrap: () => Promise.resolve({ id: 1 }),
 }));

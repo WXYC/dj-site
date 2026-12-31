@@ -341,8 +341,11 @@ export const flowsheetSlice = createAppSlice({
     ) => {
       state.ownShow = action.payload;
     },
-    forgetOwnShow: (state) => {
-      state.ownShow = null;
+    /** Takes the show's id so it cannot clear one remembered since. */
+    forgetOwnShow: (state, action: PayloadAction<number>) => {
+      if (state.ownShow?.showId === action.payload) {
+        state.ownShow = null;
+      }
     },
     reset: () => defaultFlowsheetFrontendState,
   },
