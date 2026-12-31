@@ -13,7 +13,7 @@ lifecycle fixes, and the hook-separability pass (bottom of this doc).
    the entire entry list per cache event, re-rendering on every fetch-status
    flip (twice per poll). ~300 such subscriptions on a 50-row show. Fixed
    with `selectFromResult` narrowing: rows now receive only the primitives
-   `live` and `currentShow` (via the existing `primaryShowId` cache helper —
+   `live` and `currentShow` (via the existing `currentShowId` cache helper —
    no flatten/sort) and re-render only when those actually change.
 2. **Post-drop full refetch.** `switchEntries` invalidated the `Flowsheet`
    tag on success, re-pulling every loaded page after each drop — new object

@@ -67,6 +67,7 @@ All factories accept a `Partial<T>` overrides argument:
 | `createTestAlbum(overrides?)` | `AlbumEntry` | Includes a nested `createTestArtist()`, format "CD" |
 | `createTestAlbumQueryResponse(overrides?)` | `AlbumQueryResponse` | Raw API response shape |
 | `createTestFlowsheetEntry(overrides?)` | `FlowsheetSongEntry` | Song entry with test strings |
+| `createTestEntriesCache(pages, onAirShowId?)` | `getInfiniteEntries` cache data | Wraps each array of entries as a page, in the order given |
 | `createTestFlowsheetQuery(overrides?)` | `FlowsheetQuery` | Search query object |
 | `createTestFlowsheetEntryResponse(overrides?)` | `FlowsheetEntryResponse` | Raw API response for conversion tests |
 | `createTestUser(overrides?)` | `User` | username "testdj", authority DJ |
@@ -267,7 +268,7 @@ server.use(
 );
 ```
 
-A fake that has to answer differently across a sequence of requests gets its own module rather than an inline handler. `tests/fakes/playlistSearch.ts` is the pattern: it holds an archive, serves pages out of it under whichever pagination mode the request's sort implies, and records every request it saw, so a spec can assert the shape of a whole multi-page walk. Opt in with `server.use(fake.handler)`.
+A fake that has to answer differently across a sequence of requests gets its own module rather than an inline handler. `tests/fakes/playlistSearch.ts` is the pattern: it holds an archive, serves pages out of it under whichever pagination mode the request's sort implies, and records every request it saw, so a spec can assert the shape of a whole multi-page walk. Opt in with `server.use(fake.handler)`. `tests/fakes/flowsheetFeed.ts` does the same for `GET /flowsheet`: it pages through rows the spec gives it in the server's own order and never sorts them, so a client that re-orders the feed fails the spec. It also exports a live show, the ended show before it, and late entries to that show.
 
 **Rotation fake** (`tests/fakes/rotation.ts`, re-exported from `@/tests/helpers`): a stateful stand-in for `GET`/`POST`/`PATCH /library/rotation` -- the list is the source of truth an add appends to and a kill removes from, so a consuming control's state travels back through the list exactly as it does in production instead of being handed to it directly.
 
