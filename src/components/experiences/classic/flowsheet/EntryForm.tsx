@@ -4,6 +4,7 @@ import { FormEvent, useState } from "react";
 import { useAppDispatch } from "@/lib/hooks";
 import { flowsheetSlice } from "@/lib/features/flowsheet/frontend";
 import { useAddToFlowsheetMutation } from "@/lib/features/flowsheet/api";
+import { refusalSentenceOf } from "@/lib/features/show-playlist/api";
 import { useGetRotationQuery } from "@/lib/features/rotation/api";
 import { sortRotationReleases } from "@/lib/features/rotation/sort";
 import { Rotation } from "@/lib/features/rotation/types";
@@ -33,13 +34,19 @@ type RotationType = "heavy" | "medium" | "light" | "singles";
 export default function EntryForm({
   onSuccess,
   isLive = true,
+  showId,
 }: {
   onSuccess?: () => void;
   isLive?: boolean;
+  /** The DJ's own show, sent with every add so that one made after the next DJ
+   *  takes over still lands on it. Omitted while that show is not known. */
+  showId?: number;
 }) {
   const dispatch = useAppDispatch();
   const [addToFlowsheet, { isLoading }] = useAddToFlowsheetMutation();
-  const whosOn = useWhosOn();
+  // A refused add keeps the form as it is, so its sentence is worded here.
+  const [addRefusal, setAddRefusal] = useState<string | null>(null);
+  const whosOn = useWhosOn(showId);
   const [whosOnName, setWhosOnName] = useState("");
 
   const [selectedEntryType, setEntryType] = useState<EntryType>("track");
@@ -169,9 +176,11 @@ export default function EntryForm({
   ];
   const addDescribedBy = breakpointRejection
     ? "breakpointGuardError"
-    : whosOn.refusal
-      ? "whosOnRefusal"
-      : undefined;
+    : addRefusal
+      ? "addRefusal"
+      : whosOn.refusal
+        ? "whosOnRefusal"
+        : undefined;
   const canSubmit =
     entryType === "track"
       ? canSubmitTrack
@@ -291,12 +300,17 @@ export default function EntryForm({
     }
 
     try {
-      await addToFlowsheet(submissionData).unwrap();
+      await addToFlowsheet({
+        ...submissionData,
+        ...(showId !== undefined && { show_id: showId }),
+      }).unwrap();
+      setAddRefusal(null);
       resetTrackFields();
       setEntryType("track");
       dispatch(flowsheetSlice.actions.resetSearch());
       onSuccess?.();
     } catch (error) {
+      setAddRefusal(refusalSentenceOf(error));
       console.error("Failed to add entry:", error);
     }
   };
@@ -320,6 +334,7 @@ export default function EntryForm({
               // screen under Track or Talkset, still naming an hour that may
               // no longer be the one in conflict.
               setBreakpointRejection(null);
+              setAddRefusal(null);
               whosOn.clearRefusal();
             }}
             disabled={!isLive}
@@ -360,6 +375,15 @@ export default function EntryForm({
               className="validation-message visible"
             >
               {breakpointRejection}
+            </div>
+          )}
+          {addRefusal && (
+            <div
+              id="addRefusal"
+              role="alert"
+              className="validation-message visible"
+            >
+              {addRefusal}
             </div>
           )}
           {whosOn.refusal && (
@@ -581,6 +605,7 @@ export default function EntryForm({
                   type="submit"
                   id="submitButton"
                   value="Add"
+                  aria-describedby={addDescribedBy}
                   disabled={!isLive || isLoading || !canSubmit}
                 />
               </div>

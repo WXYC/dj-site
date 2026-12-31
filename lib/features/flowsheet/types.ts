@@ -187,7 +187,10 @@ export type FlowsheetBreakpointEntry = FlowsheetMessageEntry &
     radio_hour?: string | null;
   };
 
-export type FlowsheetSubmissionParams =
+export type FlowsheetSubmissionParams = {
+  /** The show to add to, open or ended; omitted, the show on the air. */
+  show_id?: number;
+} & (
   | {
       album_id: number;
       track_title: string;
@@ -225,7 +228,8 @@ export type FlowsheetSubmissionParams =
       entry_type: "spotlight";
       spotlight_role: SpotlightRole;
       spotlight_name: string;
-    };
+    }
+);
 
 export type FlowsheetEntry =
   | FlowsheetSongEntry

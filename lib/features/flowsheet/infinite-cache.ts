@@ -112,7 +112,7 @@ export function buildOptimisticEntry(
   const play_order = maxPlayOrder(draft) + 1;
   // -1 is the shared unknown-show sentinel (currentShowId, convertV2Entry);
   // 0 collides with a real show id (#629). Server response replaces the row.
-  const show_id = currentShowId(draft);
+  const show_id = arg.show_id ?? currentShowId(draft);
 
   if ("spotlight_role" in arg) {
     const entry: FlowsheetSpotlightEntry = {
