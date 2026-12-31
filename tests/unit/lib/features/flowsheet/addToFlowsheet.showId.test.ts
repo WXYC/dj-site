@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { HttpResponse } from "msw";
 
 import { flowsheetApi } from "@/lib/features/flowsheet/api";
 import type { FlowsheetSubmissionParams } from "@/lib/features/flowsheet/types";
@@ -12,6 +13,8 @@ import {
   showPlaylistOf,
 } from "@/tests/fakes/flowsheetFeed";
 import { server } from "@/tests/fakes/server";
+import { TEST_BACKEND_URL } from "@/tests/helpers/constants";
+import { holdResponse } from "@/tests/helpers/hold-response";
 import { createTestStore } from "@/tests/helpers/store";
 
 vi.mock("@/lib/features/authentication/client", () => ({
@@ -70,6 +73,54 @@ async function loadedStore(editableUntil: string | null) {
       .filter((e) => e.id < 0);
   return { feed, store, optimisticRows };
 }
+
+describe("a live write to a row of a show with a cached playlist", () => {
+  const { removeFromFlowsheet, updateFlowsheet, switchEntries } =
+    flowsheetApi.endpoints;
+  const writes = [
+    ["edit", (id: number) =>
+      updateFlowsheet.initiate({ entry_id: id, data: { track_title: "Cosoco" } })],
+    ["delete", (id: number) => removeFromFlowsheet.initiate(id)],
+    ["reorder", (id: number) =>
+      switchEntries.initiate({ entry_id: id, new_position: 1 })],
+  ] as const;
+  const ENDED_ROW = 201;
+  const LIVE_ROW = LIVE_SHOW_ROWS.find((e) => e.entry_type === "track")!.id;
+
+  it.each(writes)("rereads the playlist after an %s once the show has ended", async (_name, write) => {
+    const { feed, store } = await loadedStore("2026-12-31T18:00:00.000Z");
+    feed.playlistReads.length = 0;
+    await store.dispatch(write(ENDED_ROW) as never);
+    await Promise.all(store.dispatch(showPlaylistApi.util.getRunningQueriesThunk()));
+    expect(feed.playlistReads).toEqual([ENDED_SHOW]);
+  });
+
+  it.each(writes)("rereads it after an %s that settles while the playlist is being read", async (_name, write) => {
+    const { feed, store } = await loadedStore(null);
+    feed.playlistReads.length = 0;
+    const reading = holdResponse("get", `${TEST_BACKEND_URL}/flowsheet/playlist`, () =>
+      HttpResponse.json(feed.playlists[0])
+    );
+    void store.dispatch(
+      showPlaylistApi.endpoints.getShowPlaylist.initiate(
+        { showId: ENDED_SHOW },
+        { forceRefetch: true, subscribe: false }
+      )
+    );
+    await vi.waitFor(() => expect(reading.calls.count).toBe(1));
+    await store.dispatch(write(ENDED_ROW) as never);
+    reading.release();
+    await vi.waitFor(() => expect(reading.calls.count).toBe(2));
+  });
+
+  it.each(writes)("does not read it after a live DJ's ordinary %s", async (_name, write) => {
+    const { feed, store } = await loadedStore(null);
+    feed.playlistReads.length = 0;
+    await store.dispatch(write(LIVE_ROW) as never);
+    await Promise.all(store.dispatch(showPlaylistApi.util.getRunningQueriesThunk()));
+    expect(feed.playlistReads).toEqual([]);
+  });
+});
 
 describe("an add that names its show", () => {
   it.each([
