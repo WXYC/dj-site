@@ -5,6 +5,7 @@ import "@/src/styles/classic/flowsheet.css";
 import Image from "next/image";
 import { useMemo } from "react";
 import { useFlowsheet, useShowControl } from "@/src/hooks/flowsheetHooks";
+import { useEntryActions } from "@/src/hooks/entryActions";
 import { useOwnShow } from "@/src/hooks/ownShowHooks";
 import { usePastShowEntryActions } from "@/src/hooks/showPlaylistHooks";
 import EntryForm from "../EntryForm";
@@ -18,10 +19,7 @@ import {
   partitionFlowsheetEntries,
 } from "@/lib/features/flowsheet/partition";
 import { UpdateRequestBody } from "@/lib/features/flowsheet/types";
-import {
-  useGetCurrentShowQuery,
-  useSwitchEntriesMutation,
-} from "@/lib/features/flowsheet/api";
+import { useGetCurrentShowQuery } from "@/lib/features/flowsheet/api";
 
 /**
  * The Classic flowsheet page. When another DJ ends this DJ's show, the page
@@ -32,8 +30,6 @@ import {
 export default function Main() {
   const {
     entries,
-    removeFromFlowsheet,
-    updateFlowsheet,
     loading,
     hasNextPage,
     fetchNextPage,
@@ -44,8 +40,9 @@ export default function Main() {
   const { phase, showId, rowsShowId, playlist, done, endShow } = useOwnShow();
   const isLiveShow = phase === "live";
   const isFinishing = phase === "finishing";
-  const [switchEntries] = useSwitchEntriesMutation();
-  const pastShow = usePastShowEntryActions(showId ?? 0);
+  const liveActions = useEntryActions();
+  const pastShowActions = usePastShowEntryActions(showId ?? 0);
+  const actions = isFinishing ? pastShowActions : liveActions;
   const { liveProgram } = useGetCurrentShowQuery(undefined, {
     skip: !live,
     selectFromResult: ({ data }) => ({ liveProgram: data?.specialty?.name }),
@@ -77,36 +74,20 @@ export default function Main() {
   ]);
 
   const handleUpdate = (entryId: number, data: UpdateRequestBody) => {
-    const update = isFinishing ? pastShow.updateFlowsheet : updateFlowsheet;
-    update({ entry_id: entryId, data });
+    actions.updateFlowsheet({ entry_id: entryId, data });
   };
 
   const handleDelete = (entryId: number) => {
     if (confirm("Are you sure you want to delete this entry?")) {
-      const remove = isFinishing
-        ? pastShow.removeFromFlowsheet
-        : removeFromFlowsheet;
-      remove(entryId);
+      actions.removeFromFlowsheet(entryId);
     }
   };
 
-  const handleReorder = async (sourceId: number, targetId: number) => {
+  const handleReorder = (sourceId: number, targetId: number) => {
     const source = rows.find((e) => e.id === sourceId);
     const target = rows.find((e) => e.id === targetId);
-    if (!source || !target) {
-      return;
-    }
-    if (isFinishing) {
-      pastShow.reorder(source, target.play_order);
-      return;
-    }
-    try {
-      await switchEntries({
-        entry_id: sourceId,
-        new_position: target.play_order,
-      }).unwrap();
-    } catch (error) {
-      console.error("Failed to reorder entries:", error);
+    if (source && target) {
+      actions.reorder(source, target.play_order);
     }
   };
 
