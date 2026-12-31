@@ -366,12 +366,8 @@ export type FlowsheetV2PaginatedResponseJSON = {
 export type FlowsheetEntriesPage = {
   /** In the server's order, which is not id order. */
   entries: FlowsheetEntry[];
-  /**
-   * The show on the air when the server answered this page: null when nobody
-   * is, undefined when the response didn't say (an older server, a failed
-   * on-air lookup).
-   */
-  onAirShowId?: number | null;
+  /** The show on the air when the server answered this page, if it named one. */
+  onAirShowId?: number;
 };
 
 /** The open show as the one-row flowsheet page reports it. */

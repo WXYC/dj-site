@@ -58,11 +58,11 @@ const SEEDED_NOW_PLAYING = priorEntries[0];
 
 async function seedStore(
   onAirDJs: { id: string | null; dj_name: string }[] = [],
-  entriesBody: unknown = priorEntries
+  entriesBody: JsonBodyType = priorEntries
 ) {
   server.use(
     http.get(`${TEST_BACKEND_URL}/flowsheet/`, () =>
-      HttpResponse.json(entriesBody as JsonBodyType)
+      HttpResponse.json(entriesBody)
     ),
     http.get(`${TEST_BACKEND_URL}/flowsheet/latest`, () =>
       HttpResponse.json(SEEDED_NOW_PLAYING)

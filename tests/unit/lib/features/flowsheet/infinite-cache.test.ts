@@ -214,7 +214,7 @@ describe("currentShowId", () => {
   it.each<{
     name: string;
     pages: FlowsheetEntry[][];
-    onAir?: number | null;
+    onAir?: number;
     expected: number;
   }>([
     { name: "the on-air show over the first row's", pages: [LATE_ON_TOP], onAir: LIVE, expected: LIVE },
@@ -225,8 +225,7 @@ describe("currentShowId", () => {
     { name: "the on-air show when every row is an orphan", pages: [[song(24, 3, -1)]], onAir: LIVE, expected: LIVE },
     { name: "the on-air show before it has any row", pages: [[song(20, 2, ENDED)]], onAir: LIVE, expected: LIVE },
     { name: "the on-air show of an empty feed", pages: [[]], onAir: LIVE, expected: LIVE },
-    { name: "the first row's show when nobody is on air", pages: [[song(20, 2, ENDED)]], onAir: null, expected: ENDED },
-    { name: "the first row's show when on air is unknown", pages: [[song(20, 2, ENDED)]], expected: ENDED },
+    { name: "the first row's show when no on-air show is known", pages: [[song(20, 2, ENDED)]], expected: ENDED },
     // Only -1 is the orphan sentinel: a marker's show_id is another negative.
     { name: "an optimistic show start over a stale on-air show", pages: [[song(-40, 13, -40), song(20, 2, ENDED)]], onAir: ENDED, expected: -40 },
     { name: "an optimistic show start under a newer optimistic row", pages: [[song(-41, 14, -1), song(-40, 13, -40)]], onAir: ENDED, expected: -40 },

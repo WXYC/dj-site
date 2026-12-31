@@ -257,7 +257,7 @@ export function createTestFlowsheetEntry(
 /** The `getInfiniteEntries` cache holding `pages`, each in the server's order. */
 export function createTestEntriesCache(
   pages: FlowsheetEntry[][],
-  onAirShowId?: number | null
+  onAirShowId?: number
 ): { pages: FlowsheetEntriesPage[]; pageParams: number[] } {
   return {
     pages: pages.map((entries) => ({ entries, onAirShowId })),
