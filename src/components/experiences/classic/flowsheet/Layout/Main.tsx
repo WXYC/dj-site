@@ -40,8 +40,8 @@ export default function Main() {
     isFetchingNextPage,
     isFetching,
   } = useFlowsheet();
-  const { live, currentShow } = useShowControl();
-  const { phase, showId, playlist, done, endShow } = useOwnShow();
+  const { live } = useShowControl();
+  const { phase, showId, rowsShowId, playlist, done, endShow } = useOwnShow();
   const isLiveShow = phase === "live";
   const isFinishing = phase === "finishing";
   const [switchEntries] = useSwitchEntriesMutation();
@@ -64,7 +64,7 @@ export default function Main() {
     // show's: the feed may already lead with the next DJ's.
     return partitionFlowsheetEntries(
       [...current, ...previous],
-      showId ?? currentShow,
+      rowsShowId ?? -1,
       true
     ).current;
   }, [
@@ -73,8 +73,7 @@ export default function Main() {
     isLiveShow,
     isFinishing,
     playlist,
-    showId,
-    currentShow,
+    rowsShowId,
   ]);
 
   const handleUpdate = (entryId: number, data: UpdateRequestBody) => {

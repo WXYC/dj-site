@@ -74,10 +74,12 @@ const openRows = () => endedShowRows().slice(1);
 
 type Options = {
   program?: Partial<(typeof SEED_CATALOG)[number]>;
+  /** Leaves the show's playlist unanswered, so it is never confirmed as theirs. */
+  unconfirmed?: boolean;
 };
 
 /** The outgoing DJ's Classic page, live on their own show. */
-async function openLivePage({ program }: Options = {}) {
+async function openLivePage({ program, unconfirmed = false }: Options = {}) {
   const specialty = program ? { ...SEED_CATALOG[0], ...program } : null;
   const feed = flowsheetFeedFake({
     rows: openRows(),
@@ -87,9 +89,9 @@ async function openLivePage({ program }: Options = {}) {
       { id: ENDED_SHOW, start_time: "2026-12-30T16:00:00.000Z", specialty },
       { id: LIVE_SHOW, start_time: "2026-12-30T18:00:00.000Z", specialty: null },
     ] as never,
-    playlists: [
-      showPlaylistOf(ENDED_SHOW, OUTGOING, openRows(), { specialty }),
-    ],
+    playlists: unconfirmed
+      ? []
+      : [showPlaylistOf(ENDED_SHOW, OUTGOING, openRows(), { specialty })],
   });
   server.use(
     ...feed.handlers,
@@ -98,9 +100,11 @@ async function openLivePage({ program }: Options = {}) {
   const view = renderWithProviders(<Main />);
   await screen.findByText("la paradoja");
   await waitFor(() => expect(feed.playlistReads).toContain(ENDED_SHOW));
-  await waitFor(() =>
-    expect(view.store.getState().flowsheet.ownShow?.showId).toBe(ENDED_SHOW)
-  );
+  if (!unconfirmed) {
+    await waitFor(() =>
+      expect(view.store.getState().flowsheet.ownShow?.showId).toBe(ENDED_SHOW)
+    );
+  }
 
   /** Reads one of the two again, as a poll does. */
   const reread = async (which: "WhoIsLive" | "Flowsheet") => {
@@ -705,24 +709,84 @@ describe("leaving", () => {
   });
 
   it("keeps the page through End Show before the show is confirmed as theirs", async () => {
-    const feed = flowsheetFeedFake({
-      rows: openRows(),
-      onAir: { show_id: ENDED_SHOW },
-      liveDjId: OUTGOING,
-    });
-    server.use(...feed.handlers);
-    const page = renderWithProviders(<Main />);
-    await screen.findByText("la paradoja");
+    const page = await openLivePage({ unconfirmed: true });
     typeSong();
     const input = field("songTitle");
-    const end = holdResponse("post", `${TEST_BACKEND_URL}/flowsheet/end`, () =>
+    const { click, end } = endShow(page, () =>
       HttpResponse.json({ message: "down" }, { status: 503 })
     );
-    await page.user.click(screen.getByText("End Show"));
+    await click();
     expectTypedText(input);
     expect(rowOf("la paradoja")).toBeInTheDocument();
     end.release();
     await end.answered;
+    expectTypedText(input);
+  });
+
+  it.each([
+    ["a feed read", ["Flowsheet"]],
+    ["a feed read and a roster still naming the DJ", ["Flowsheet", "WhoIsLive"]],
+  ] as const)(
+    "keeps an unconfirmed show's rows, not the next DJ's, through %s during End Show",
+    async (_name, reads) => {
+      const page = await openLivePage({ unconfirmed: true });
+      typeSong();
+      const input = field("songTitle");
+      const { click } = endShow(page, () => HttpResponse.json({}));
+      await click();
+      page.takeOver();
+      page.feed.liveDjId = OUTGOING;
+      for (const which of reads) {
+        await page.reread(which);
+        await renderedFrame();
+        expectNoNewDjRows();
+        expect(rowOf("la paradoja")).toBeInTheDocument();
+        expectTypedText(input);
+      }
+    }
+  );
+
+  it("goes to the sign-on page with no message when the show is confirmed only during End Show", async () => {
+    const page = await openLivePage({ unconfirmed: true });
+    const { click, end } = endShow(page, () => HttpResponse.json({}));
+    await click();
+    page.feed.playlists = [showPlaylistOf(ENDED_SHOW, OUTGOING, openRows())];
+    await page.reread("WhoIsLive");
+    await waitFor(() =>
+      expect(page.store.getState().flowsheet.ownShow?.showId).toBe(ENDED_SHOW)
+    );
+
+    page.endOwnShow();
+    page.feed.liveDjId = undefined;
+    end.release();
+    await end.answered;
+    await page.reread("WhoIsLive");
+    await waitFor(() => expect(signOn()).not.toBeNull());
+    expect(screen.queryByText(MESSAGE)).toBeNull();
+  });
+
+  it("does not offer the previous DJ's rows when End Show is pressed just after signing on", async () => {
+    const feed = flowsheetFeedFake({ rows: endedShowRows(), onAir: null });
+    server.use(...feed.handlers);
+    // Unanswered, so the show is known only by its optimistic marker.
+    const join = holdResponse("post", `${TEST_BACKEND_URL}/flowsheet/join`, () =>
+      HttpResponse.json({})
+    );
+    const page = renderWithProviders(<Main />);
+    await waitFor(() => expect(signOn()).not.toBeNull());
+    await page.user.click(signOn()!);
+    await waitFor(() => expect(join.calls.count).toBe(1));
+    await screen.findByText("End Show");
+    typeSong();
+    const input = field("songTitle");
+    const end = holdResponse("post", `${TEST_BACKEND_URL}/flowsheet/end`, () =>
+      HttpResponse.json({})
+    );
+    await page.user.click(screen.getByText("End Show"));
+    await waitFor(() => expect(end.calls.count).toBe(1));
+    await renderedFrame();
+    expect(screen.queryByText("la paradoja")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Actions" })).toBeNull();
     expectTypedText(input);
   });
 
