@@ -4,9 +4,8 @@ import { authClient, authFetch } from "@/lib/features/authentication/client";
 import { authErrorMessage } from "@/lib/features/authentication/auth-fetch";
 import { adminApi } from "@/lib/features/admin/api";
 import { useAppDispatch } from "@/lib/hooks";
-import { CAPABILITIES, type Capability } from "@wxyc/shared/auth-client";
 import { ADMIN_TONES } from "@/lib/features/experiences/modern/tokens/roles";
-import { CAPABILITY_PRESENTATION } from "./capabilityPresentation";
+import { CAPABILITY_PRESENTATION, ROSTER_CAPABILITIES, type RosterCapability } from "./capabilityPresentation";
 import { resolveOrganizationIdAdmin } from "@/lib/features/authentication/organization-utils";
 import { isPendingManagerReview } from "@/lib/features/admin/roster-filter";
 import {
@@ -210,7 +209,7 @@ export default function AccountEditForm({
     }
   };
 
-  const handleCapabilityToggle = async (capability: Capability) => {
+  const handleCapabilityToggle = async (capability: RosterCapability) => {
     const hasCapability = savedCapabilities.includes(capability);
     const newCapabilities = hasCapability
       ? savedCapabilities.filter((c) => c !== capability)
@@ -453,7 +452,7 @@ export default function AccountEditForm({
       <FormControl>
         <FormLabel>Capabilities</FormLabel>
         <Stack direction="row" spacing={1}>
-          {CAPABILITIES.map((capability) => {
+          {ROSTER_CAPABILITIES.map((capability) => {
             const { label, Icon, tone, grantTooltip, removeTooltip } = CAPABILITY_PRESENTATION[capability];
             const holds = savedCapabilities.includes(capability);
             return (

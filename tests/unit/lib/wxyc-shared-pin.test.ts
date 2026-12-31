@@ -1,10 +1,10 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import type { RequestLineMode, SpotlightRole } from "@wxyc/shared/dtos";
+import type { DiscogsLinkProvenance, ShowPlaylistDJ } from "@wxyc/shared/dtos";
 
 // Both types first appear in the pinned release; importing them makes tsc
 // fail on an older install, and the version check makes vitest fail too.
-export type PinnedReleaseTypes = [RequestLineMode, SpotlightRole];
+export type PinnedReleaseTypes = [DiscogsLinkProvenance, ShowPlaylistDJ];
 
 const readVersion = (path: string): string =>
   JSON.parse(readFileSync(path, "utf8")).version;
@@ -13,7 +13,7 @@ describe("@wxyc/shared pin", () => {
   it("installs the release the manifest pins, exactly", () => {
     const pinned = JSON.parse(readFileSync("package.json", "utf8"))
       .dependencies["@wxyc/shared"];
-    expect(pinned).toBe("12.11.0");
+    expect(pinned).toBe("12.24.0");
     expect(readVersion("node_modules/@wxyc/shared/package.json")).toBe(pinned);
   });
 });

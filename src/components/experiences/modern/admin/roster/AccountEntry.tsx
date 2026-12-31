@@ -8,8 +8,7 @@ import {
 } from "@/lib/features/authentication/types";
 import { useAppDispatch } from "@/lib/hooks";
 import { ADMIN_TONES } from "@/lib/features/experiences/modern/tokens/roles";
-import { CAPABILITY_PRESENTATION } from "./capabilityPresentation";
-import { CAPABILITIES } from "@wxyc/shared/auth-client";
+import { CAPABILITY_PRESENTATION, ROSTER_CAPABILITIES } from "./capabilityPresentation";
 import { Settings } from "@mui/icons-material";
 import {
   Chip,
@@ -28,7 +27,7 @@ export const AccountEntry = ({
   organizationSlug: string;
 }) => {
   const dispatch = useAppDispatch();
-  const badges = CAPABILITIES.filter((c) => account.capabilities?.includes(c));
+  const badges = ROSTER_CAPABILITIES.filter((c) => account.capabilities?.includes(c));
 
   return (
     <tr>
