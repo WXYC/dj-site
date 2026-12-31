@@ -26,6 +26,11 @@ export type OwnShow = {
   phase: "live" | "checking" | "finishing" | "signOn";
   /** The show confirmed as this DJ's, or null while none is. */
   showId: number | null;
+  /**
+   * The show whose feed rows may be listed while `checking`: theirs or, while
+   * End Show is answered before one is confirmed, the one on screen at the press.
+   */
+  rowsShowId: number | null;
   playlist: ShowPlaylistWire | undefined;
   /** Leaves an unfinished playlist for the sign-on page. */
   done: () => void;
@@ -181,9 +186,11 @@ export function useOwnShow(): OwnShow {
   );
   // Nothing is concluded while End Show is being answered: the roster already
   // omits this DJ, and the playlist may say that their own request ended it.
-  const [ending, setEnding] = useState(false);
+  // Holds the show on screen when it was pressed: the feed's current show can
+  // become the previous or the next DJ's before the answer.
+  const [ending, setEnding] = useState<number | null>(null);
   const end =
-    hintAt !== null && playlist && !ending
+    hintAt !== null && playlist && ending === null
       ? endState(playlist, answeredAt)
       : null;
 
@@ -228,22 +235,26 @@ export function useOwnShow(): OwnShow {
   }, [leaving, own, dispatch]);
 
   const endShow = async () => {
-    if (ending) {
+    if (ending !== null) {
       return;
     }
-    setEnding(true);
+    const shown = own ?? currentShow;
+    setEnding(shown);
     if (await leave()) {
-      setLeft(own);
+      setLeft(shown);
     }
-    setEnding(false);
+    setEnding(null);
   };
 
   const phase = (): OwnShow["phase"] => {
     if (own === null) {
+      if (ending !== null) {
+        return "checking";
+      }
       if (left !== null || notTheirs !== null) {
         return "signOn";
       }
-      return live ? "live" : ending ? "checking" : "signOn";
+      return live ? "live" : "signOn";
     }
     if (leaving) {
       return "signOn";
@@ -257,6 +268,7 @@ export function useOwnShow(): OwnShow {
   return {
     phase: phase(),
     showId: own,
+    rowsShowId: own ?? ending,
     playlist,
     done: () => setLeft(own),
     endShow,
