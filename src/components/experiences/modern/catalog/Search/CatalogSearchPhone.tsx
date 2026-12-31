@@ -13,7 +13,14 @@ import { useCatalogQueryResults, useCatalogQuerySearch } from "@/src/hooks/catal
 import { tabularNumsSx } from "@/src/utilities/modern/recordTableSx";
 import { Box, Button, Typography } from "@mui/joy";
 import { useId, type ReactNode } from "react";
-import { countText, ReadingParts, STATUS_COPY, useAnnouncement } from "./CatalogSearchStatus";
+import {
+  closeSpellingParts,
+  countText,
+  guessedText,
+  ReadingParts,
+  STATUS_COPY,
+  useAnnouncement,
+} from "./CatalogSearchStatus";
 
 /** What stands between a sentence and the one after it. */
 const separatorAfter = (text: string) => (/[.…]$/.test(text) ? " " : ". ");
@@ -25,15 +32,19 @@ const separatorAfter = (text: string) => (/[.…]$/.test(text) ? " " : ". ");
  */
 function usePhoneSearch() {
   const { rows, hasActiveQuery } = useCatalogQuerySearch();
-  const { results, total, isAnswered, isTotalPartial, hasPartialRow, isError } = useCatalogQueryResults();
+  const { results, total, closestSpelling, isAnswered, isTotalPartial, hasPartialRow, isError } =
+    useCatalogQueryResults();
   const isSent = hasActiveQuery && !hasPartialRow;
+  const reading = readCatalogSearch(rows);
+  const answer = isSent && !isError && isAnswered ? { total, shown: results.length, isTotalPartial } : undefined;
 
   return {
-    reading: readCatalogSearch(rows),
+    reading,
     hasPartialRow,
     isFailed: isSent && isError,
     isSearching: isSent && !isError && !isAnswered,
-    answer: isSent && !isError && isAnswered ? { total, shown: results.length, isTotalPartial } : undefined,
+    answer,
+    guess: reading && answer ? guessedText(rows, reading.unusedRows, { closestSpelling, total }) : undefined,
   };
 }
 
@@ -50,7 +61,7 @@ export function PhoneSearchSummary({
   fallback: string;
   children: (label: ReactNode, name?: string) => ReactNode;
 }) {
-  const { reading, hasPartialRow, isSearching, answer } = usePhoneSearch();
+  const { reading, hasPartialRow, isSearching, answer, guess } = usePhoneSearch();
   if (!reading) {
     return children(fallback);
   }
@@ -65,12 +76,15 @@ export function PhoneSearchSummary({
   }
   const unused = hasPartialRow ? "" : unusedRowsSentence(reading.unusedRows);
   const line = count && unused ? `${count}${separatorAfter(count)}${unused}` : count || unused;
-  const read = readingText(reading, { short: true }) || fallback;
+  const shownReading = guess
+    ? { ...reading, parts: [{ text: "Close spellings of " }, { text: guess, strong: true as const }] }
+    : reading;
+  const read = readingText(shownReading, { short: true }) || fallback;
 
   return (
     <>
       {children(
-        reading.parts.length > 0 ? <ReadingParts parts={reading.parts} /> : fallback,
+        shownReading.parts.length > 0 ? <ReadingParts parts={shownReading.parts} /> : fallback,
         line ? `${read}${separatorAfter(read)}${line}` : read,
       )}
       <Typography
@@ -98,14 +112,15 @@ function foundText({ total, isTotalPartial }: { total: number; isTotalPartial: b
  * like an answer.
  */
 function SheetSentence() {
-  const { reading, hasPartialRow, isFailed, answer } = usePhoneSearch();
+  const { reading, hasPartialRow, isFailed, answer, guess } = usePhoneSearch();
   let parts: ReadingPart[] = [];
   if (hasPartialRow) {
     parts = [{ text: STATUS_COPY.partialRow }];
   } else if (reading && reading.parts.length > 0) {
     const outcome = isFailed ? SEARCH_FAILED_TEXT : answer ? foundText(answer) : "";
-    const tail = outcome && `${separatorAfter(readingText(reading))}${outcome}`;
-    parts = [{ text: `${reading.lead} ` }, ...reading.parts, { text: tail }];
+    const said = guess ? closeSpellingParts(guess) : [{ text: `${reading.lead} ` }, ...reading.parts];
+    const tail = outcome && `${separatorAfter(said.map((part) => part.text).join(""))}${outcome}`;
+    parts = [...said, { text: tail }];
   } else if (isFailed) {
     parts = [{ text: SEARCH_FAILED_TEXT }];
   }

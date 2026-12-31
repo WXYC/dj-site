@@ -57,20 +57,21 @@ function stubScreen(width: "phone" | "wide") {
   return listened;
 }
 
-const answer = (total: number, rows = total) =>
+const answer = (total: number, rows = total, closestSpelling?: boolean) =>
   HttpResponse.json({
     results: Array.from({ length: rows }, (_, index) => createTestAlbumSearchResult({ id: index + 1 })),
     total,
     page: 0,
     totalPages: 1,
+    closest_spelling: closestSpelling,
   });
 
-function serve(total = 14, rows = total) {
+function serve(total = 14, rows = total, closestSpelling?: boolean) {
   const requests: URLSearchParams[] = [];
   server.use(
     http.get(QUERY_URL, ({ request }) => {
       requests.push(new URL(request.url).searchParams);
-      return answer(total, rows);
+      return answer(total, rows, closestSpelling);
     }),
   );
   return requests;
@@ -376,6 +377,77 @@ describe("the phone search with search help on", () => {
     );
   });
 
+  const guessed = (typed: string) => `Nothing matches ${typed} as typed. Showing close spellings.`;
+
+  it.each<[string, Partial<CatalogSearchRow>[], number, string, string, string]>([
+    ["one word", [{ value: " sterolab " }], 9, "sterolab", "9 records", "9 found."],
+    ["several words", [{ value: "juana molnia" }], 9, "juana molnia", "9 records", "9 found."],
+    ["two rows", [{ value: "juana" }, { value: "molnia" }], 9, "juana molnia", "9 records", "9 found."],
+    ["one record", [{ value: "sterolab" }], 1, "sterolab", "1 record", "1 found."],
+    [
+      "a row beside one that is not being used",
+      [{ value: "sterolab" }, { value: '"peng' }],
+      9,
+      "sterolab",
+      "9 records. The second row is not being used.",
+      "9 found.",
+    ],
+  ])("says the records are close spellings for %s", async (_name, rows, total, typed, count, found) => {
+    serve(total, total, true);
+    const rendered = renderPhone(...rows);
+
+    await waitFor(() => expect(trigger().textContent).toBe(`Close spellings of ${typed}`));
+    expect(countLine()!.textContent).toBe(count);
+    expect(trigger()).toHaveAccessibleName(`Close spellings of ${typed}. ${count}`);
+    expect(marked(trigger())).toEqual([typed]);
+
+    await openSheet(rendered);
+    const said = `${guessed(typed)} ${found}`;
+    await waitFor(() => expect(sentence()?.textContent).toBe(said));
+    expect(marked(sentence()!)).toEqual([typed]);
+    await waitFor(() => expect(announced()).toEqual([said]));
+  });
+
+  it.each<[string, boolean | undefined]>([
+    ["says it is no guess", false],
+    ["says nothing of it", undefined],
+  ])("reads the search back as usual when the answer %s", async (_name, closestSpelling) => {
+    serve(9, 9, closestSpelling);
+    const rendered = renderPhone({ value: "sterolab" });
+    const reading = "sterolab in an artist, album, label or song";
+
+    await waitFor(() => expect(countLine()?.textContent).toBe("9 records"));
+    expect(trigger()).toHaveAccessibleName(`${reading}. 9 records`);
+    await openSheet(rendered);
+    await waitFor(() => expect(sentence()?.textContent).toBe(`Records with ${reading}. 9 found.`));
+  });
+
+  it("does not claim close spellings when a rotation filter leaves none of them", async () => {
+    serve(3, 3, true);
+    const rendered = renderPhone({ value: "sterolab" });
+    act(() => {
+      rendered.store.dispatch(catalogSlice.actions.setFilter({ tags: ["H"] }));
+    });
+    const reading = "sterolab in an artist, album, label or song";
+
+    await waitFor(() => expect(countLine()?.textContent).toBe("No records"));
+    expect(trigger()).toHaveAccessibleName(`${reading}. No records`);
+    await openSheet(rendered);
+    await waitFor(() => expect(sentence()?.textContent).toBe(`Records with ${reading}. None found.`));
+  });
+
+  it("does not carry a guess over to a search not yet answered", async () => {
+    serve(9, 9, true);
+    const { store } = renderPhone({ value: "sterolab" });
+    await waitFor(() => expect(trigger()).toHaveTextContent("Close spellings of sterolab"));
+
+    holdResponse("get", QUERY_URL, () => answer(14));
+    type(store, TWO_ARTIST_WORDS);
+
+    expect(trigger()).toHaveTextContent(TWO_ARTIST_READING);
+    expect(trigger()).not.toHaveTextContent("Close spellings");
+  });
+
   it.each([
     ["a press from the keyboard", 0, "matador"],
     ["a single click", 1, "matador"],
@@ -471,7 +543,7 @@ describe.each([
 
   it("shows the raw query and sends no search of its own", async () => {
     stubScreen(width);
-    const requests = serve();
+    const requests = serve(9, 9, true);
     const store = makeStore();
     type(store, TWO_ARTIST_WORDS);
     renderWithProviders(<MobileSearchBar color="primary" />, { store });
