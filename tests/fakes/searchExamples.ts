@@ -1,8 +1,9 @@
 import { http, HttpResponse } from "msw";
 import type { LibrarySearchExamplesResponse } from "@wxyc/shared";
+import { TEST_BACKEND_URL } from "../helpers/constants";
 import { server } from "./server";
 
-const URL = `${process.env.NEXT_PUBLIC_BACKEND_URL || "http://localhost:3001"}/library/search-examples`;
+export const SEARCH_EXAMPLES_URL = `${TEST_BACKEND_URL}/library/search-examples`;
 
 /** A day's set with every line filled. */
 export const DAILY_EXAMPLES = {
@@ -20,12 +21,10 @@ export const searchExamplesAnswer = (examples: LibrarySearchExamplesResponse["ex
 export function serveSearchExamples(respond: () => Response | Promise<Response> = () => searchExamplesAnswer()) {
   const calls = { count: 0 };
   server.use(
-    http.get(URL, () => {
+    http.get(SEARCH_EXAMPLES_URL, () => {
       calls.count += 1;
       return respond();
     }),
   );
   return calls;
 }
-
-export const SEARCH_EXAMPLES_URL = URL;

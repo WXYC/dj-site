@@ -29,6 +29,7 @@ import {
   searchExamplesAnswer,
   serveSearchExamples,
 } from "@/tests/fakes/searchExamples";
+import { searchExamplesResult, searchExamplesSettled } from "@/tests/helpers/search-examples-settled";
 
 const mockAuth = vi.hoisted(() => ({ id: "dj-me", authority: 1 as number }));
 vi.mock("@/src/hooks/authenticationHooks", async () => {
@@ -795,13 +796,6 @@ describe("the day's examples in the panel", () => {
   const FIXED = EXAMPLES.map((example) => example.text);
   const DAILY = Object.values(DAILY_EXAMPLES);
   const shown = () => options().map((option) => option.querySelector("[data-example]")!.textContent);
-  const answered = (store: Store) => catalogApi.endpoints.getSearchExamples.select()(store.getState());
-
-  async function settled(store: Store) {
-    await waitFor(() => expect(answered(store).isSuccess || answered(store).isError).toBe(true));
-    await renderedFrame();
-  }
-
   async function reopen(rendered: ReturnType<typeof setUp>) {
     await rendered.user.keyboard("{Escape}");
     await expectClosed();
@@ -812,7 +806,7 @@ describe("the day's examples in the panel", () => {
   it("lists the served texts", async () => {
     serveSearchExamples();
     const { store, open } = setUp();
-    await settled(store);
+    await searchExamplesSettled(store);
 
     await open();
 
@@ -823,7 +817,7 @@ describe("the day's examples in the panel", () => {
     serveSearchExamples();
     const requests = serve();
     const { store, open, user } = setUp();
-    await settled(store);
+    await searchExamplesSettled(store);
     await open();
 
     await user.click(exampleOption("label:merge"));
@@ -848,7 +842,7 @@ describe("the day's examples in the panel", () => {
     const { store, open } = setUp();
     await waitFor(() => expect(calls.count).toBe(1));
     await act(() => vi.advanceTimersByTimeAsync(BACKEND_REQUEST_TIMEOUT_MS));
-    await waitFor(() => expect(answered(store).isError).toBe(true));
+    await waitFor(() => expect(searchExamplesResult(store).isError).toBe(true));
     await renderedFrame();
 
     await open();
@@ -867,7 +861,7 @@ describe("the day's examples in the panel", () => {
   ])("lists the fixed examples when the answer has %s", async (_name, body) => {
     serveSearchExamples(() => HttpResponse.json(body as null));
     const { store, open } = setUp();
-    await settled(store);
+    await searchExamplesSettled(store);
 
     await open();
 
@@ -881,7 +875,7 @@ describe("the day's examples in the panel", () => {
 
     held.release();
     await held.answered;
-    await settled(rendered.store);
+    await searchExamplesSettled(rendered.store);
 
     expect(shown()).toEqual(FIXED);
     await reopen(rendered);
@@ -892,7 +886,7 @@ describe("the day's examples in the panel", () => {
     stubScreen({ wide: true, motion: true });
     serveSearchExamples();
     const { store, open } = setUp();
-    await settled(store);
+    await searchExamplesSettled(store);
     await open();
     // Stops the closing transition from finishing, so the panel stays drawn.
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
@@ -920,13 +914,13 @@ describe("the day's examples in the panel", () => {
     const calls = serveSearchExamples(() => searchExamplesAnswer({ ...DAILY_EXAMPLES, song }));
     const { store, open } = setUp();
     onTestFinished(setupListeners(store.dispatch));
-    await settled(store);
+    await searchExamplesSettled(store);
 
     song = "back, baby";
     await act(async () => {
       await happen();
     });
-    await waitFor(() => expect(answered(store).data?.examples.song).toBe(song));
+    await waitFor(() => expect(searchExamplesResult(store).data?.examples.song).toBe(song));
     await renderedFrame();
     await open();
 
@@ -941,6 +935,6 @@ describe("the day's examples in the panel", () => {
     await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
 
     expect(calls.count).toBe(0);
-    expect(answered(store).isUninitialized).toBe(true);
+    expect(searchExamplesResult(store).isUninitialized).toBe(true);
   });
 });

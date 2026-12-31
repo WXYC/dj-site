@@ -3,6 +3,7 @@
  * the query builder sends for that text and of what `readCatalogSearch` reads
  * back.
  */
+import type { LibrarySearchExamplesResponse } from "@wxyc/shared";
 import { isCatalogTrackSearchUiEnabled } from "./flags";
 
 export type CatalogSearchExample = {
@@ -13,7 +14,7 @@ export type CatalogSearchExample = {
 };
 
 /** Which lesson a line teaches; a day's text for a line has to teach the same one. */
-export type CatalogSearchExampleLine = "song" | "phrase" | "without" | "either" | "label";
+export type CatalogSearchExampleLine = keyof LibrarySearchExamplesResponse["examples"];
 
 export type DailySearchExamples = Partial<Record<CatalogSearchExampleLine, string>>;
 

@@ -24,19 +24,21 @@ export function useCatalogSearchExamples({
   held: boolean;
 }): CatalogSearchExample[] {
   // The search box stays mounted for as long as the page is open, and the set changes daily.
-  const { data } = useGetSearchExamplesQuery(undefined, {
+  const { examples } = useGetSearchExamplesQuery(undefined, {
     skip: !enabled,
     refetchOnMountOrArgChange: 3600,
     refetchOnFocus: true,
     pollingInterval: 3_600_000,
     skipPollingIfUnfocused: true,
+    // A refetch that brings the same set re-renders nothing.
+    selectFromResult: ({ data }) => ({ examples: data?.examples }),
   });
   const [wasHeld, setWasHeld] = useState(false);
   const [daily, setDaily] = useState<DailySearchExamples>();
   if (held !== wasHeld) {
     setWasHeld(held);
     if (held) {
-      setDaily(data?.examples);
+      setDaily(examples);
     }
   }
   return catalogSearchExamples({ phone, daily });
