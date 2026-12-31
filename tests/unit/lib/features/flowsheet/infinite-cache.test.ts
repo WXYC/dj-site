@@ -218,6 +218,11 @@ describe("currentShowId", () => {
     expected: number;
   }>([
     { name: "the on-air show over the first row's", pages: [LATE_ON_TOP], onAir: LIVE, expected: LIVE },
+    { name: "a newer show's row over a stale on-air show", pages: [[song(23, 2, LIVE), song(20, 2, ENDED)]], onAir: ENDED, expected: LIVE },
+    { name: "a newer show's row past an orphan, over a stale on-air show", pages: [[song(24, 3, -1), song(23, 2, LIVE), song(20, 2, ENDED)]], onAir: ENDED, expected: LIVE },
+    { name: "a newer show's row under an optimistic song, over a stale on-air show", pages: [[song(-41, 14, ENDED), song(23, 2, LIVE)]], onAir: ENDED, expected: LIVE },
+    { name: "an optimistic show start over a newer show's row", pages: [[song(-40, 13, -40), song(23, 2, LIVE)]], onAir: ENDED, expected: -40 },
+    { name: "the on-air show when every row is an orphan", pages: [[song(24, 3, -1)]], onAir: LIVE, expected: LIVE },
     { name: "the on-air show before it has any row", pages: [[song(20, 2, ENDED)]], onAir: LIVE, expected: LIVE },
     { name: "the on-air show of an empty feed", pages: [[]], onAir: LIVE, expected: LIVE },
     { name: "the first row's show when nobody is on air", pages: [[song(20, 2, ENDED)]], onAir: null, expected: ENDED },

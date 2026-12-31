@@ -39,14 +39,19 @@ export function maxPlayOrder(draft: Pick<InfiniteEntriesDraft, "pages">): number
  *    `show_id` is a fresh negative temp id, and it must win until the refetch,
  *    over the rows and over the cached on-air show alike, or the prior show's
  *    tail stays current and editable during the go-live window.
- * 2. The on-air show the first page's own response named. It travels with the
- *    rows so the two cannot disagree on screen, as a separate request could.
- * 3. The first row's show, when the response named none.
+ * 2. The later of two shows: the on-air show the first page's own response
+ *    named, and the first real row's show. The response names the on-air show
+ *    even when that show has no row yet, and a late entry to an ended show
+ *    cannot outrank it. But rows also enter the cache without a refetch, and
+ *    the on-air show always has the highest show id, so a row from a higher
+ *    one proves the cached on-air show stale.
+ * 3. Whichever of those two is known, when the other is not.
  *
- * Step 3 skips orphaned entries (show_id exactly -1, from convertV2Entry's
- * null mapping): partitionFlowsheetEntries treats currentShow -1 as "nobody is
+ * Orphaned entries (show_id exactly -1, from convertV2Entry's null mapping)
+ * are skipped: partitionFlowsheetEntries treats currentShow -1 as "nobody is
  * live", so one orphaned newest row must not masquerade as that sentinel and
- * flip the whole live show into "previous".
+ * flip the whole live show into "previous". Optimistic rows are skipped too:
+ * their show is only this function's own earlier answer.
  */
 export function currentShowId(draft: Pick<InfiniteEntriesDraft, "pages">): number {
   const firstPage = draft.pages[0];
@@ -59,12 +64,16 @@ export function currentShowId(draft: Pick<InfiniteEntriesDraft, "pages">): numbe
       return e.show_id;
     }
   }
-  if (firstPage?.onAirShowId != null) {
-    return firstPage.onAirShowId;
-  }
+  return Math.max(firstPage?.onAirShowId ?? -1, firstRealRowShowId(draft));
+}
+
+/** The show of the first row the server stored with one, or `-1`. */
+function firstRealRowShowId(draft: Pick<InfiniteEntriesDraft, "pages">): number {
   for (const page of draft.pages) {
     for (const e of page.entries) {
-      if (e.show_id !== -1) return e.show_id;
+      if (e.id >= 0 && e.show_id !== -1) {
+        return e.show_id;
+      }
     }
   }
   return -1;
