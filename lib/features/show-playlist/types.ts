@@ -23,6 +23,12 @@ export type ShowPlaylistWire = {
   /** Null when the sign-off was never recorded, which is permanent. */
   end_time: string | null;
   /**
+   * When the DJs in `show_djs` stop being able to change this show's entries;
+   * null while the show is open. Absent on a server that predates it, which
+   * must read as not editable.
+   */
+  editable_until?: string | null;
+  /**
    * Empty for a show with no membership rows — every show imported from
    * tubafrenzy, which is most of the archive. The handle for those lives in
    * `legacy_dj_name`, so a consumer reading only this field shows no DJ on

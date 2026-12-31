@@ -12,6 +12,7 @@ import {
 } from "./conversions";
 import {
   buildOptimisticEntry,
+  currentShowId,
   insertEntryInFeedOrder,
   maxPlayOrder,
   movePlayOrder,
@@ -441,6 +442,7 @@ export const flowsheetApi = createApi({
           const root = getState() as {
             flowsheetApi: ReturnType<typeof flowsheetApi.reducer>;
           };
+          const { show_id } = arg;
           const cached =
             flowsheetApi.endpoints.getInfiniteEntries.select(undefined)(root);
 
@@ -450,7 +452,13 @@ export const flowsheetApi = createApi({
           // buildOptimisticEntry needs existing data for play_order and show_id.
           // The patch result is deliberately not kept: rollback is id-addressed
           // (removeEntryById in the catch below), never index-addressed undo.
-          if (cached?.data?.pages?.length) {
+          // An add to a show before the current one waits for the server's row:
+          // a temp id sorts above every real one, so an optimistic row would
+          // head the show on the air.
+          if (
+            cached?.data?.pages?.length &&
+            !(show_id !== undefined && show_id < currentShowId(cached.data))
+          ) {
             const { entry, tempId: tid } = buildOptimisticEntry(
               arg,
               cached.data
@@ -486,6 +494,25 @@ export const flowsheetApi = createApi({
               )
             );
             scheduleDeferredFlowsheetRefetch(dispatch, data.id);
+            // An ended show is drawn from its own playlist, not this feed. A
+            // read in flight counts too: it may say the show has ended and
+            // still predate this row. An open show's settled playlist is left
+            // alone, so a live DJ's adds do not each refetch it.
+            if (show_id !== undefined) {
+              const state = getState() as typeof root & {
+                showPlaylistApi: ReturnType<typeof showPlaylistApi.reducer>;
+              };
+              const playlist = showPlaylistApi.endpoints.getShowPlaylist.select({
+                showId: show_id,
+              })(state);
+              if (playlist.isLoading || playlist.data?.editable_until) {
+                dispatch(
+                  showPlaylistApi.util.invalidateTags([
+                    { type: "ShowPlaylist", id: show_id },
+                  ])
+                );
+              }
+            }
           } catch (err) {
             flowsheetMutationCatch("addToFlowsheet", err);
             // Surgical, id-addressed rollback instead of the shared

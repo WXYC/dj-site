@@ -4,7 +4,11 @@ import {
   useGetCurrentShowQuery,
 } from "@/lib/features/flowsheet/api";
 import type { SpotlightRole } from "@wxyc/shared";
-import { refusalSentenceOf } from "@/lib/features/show-playlist/api";
+import { skipToken } from "@reduxjs/toolkit/query";
+import {
+  refusalSentenceOf,
+  useGetShowPlaylistQuery,
+} from "@/lib/features/show-playlist/api";
 
 /**
  * What the who's-on control needs from the open show: whether to offer it, the
@@ -23,9 +27,20 @@ import { refusalSentenceOf } from "@/lib/features/show-playlist/api";
  * leading composer and the dialog both write through `add`. `showId` names the
  * open show, so state tied to one show (the role the composer opened on,
  * whether the DJ asked for the song fields) can reset when the show changes.
+ *
+ * `ownShowId` names the show to write to instead of the one on the air. Once
+ * they differ, because the next DJ has taken over, the program is read from
+ * that show's playlist, so the roles stay those of the DJ's own program.
  */
-export function useWhosOn() {
-  const { data: show } = useGetCurrentShowQuery();
+export function useWhosOn(ownShowId?: number) {
+  const { data: openShow } = useGetCurrentShowQuery();
+  const isOpenShow = ownShowId === undefined || openShow?.id === ownShowId;
+  const { currentData: playlist } = useGetShowPlaylistQuery(
+    isOpenShow ? skipToken : { showId: ownShowId }
+  );
+  // A body that could not be read arrives as an empty playlist with id 0.
+  const ownShow = playlist?.id === ownShowId ? playlist : undefined;
+  const show = isOpenShow ? openShow : ownShow;
   const [addToFlowsheet, { isLoading }] = useAddToFlowsheetMutation();
   const [refusal, setRefusal] = useState<string | null>(null);
 
@@ -44,6 +59,7 @@ export function useWhosOn() {
           entry_type: "spotlight",
           spotlight_role: role,
           spotlight_name: name.trim(),
+          ...(ownShowId !== undefined && { show_id: ownShowId }),
         }).unwrap();
         setRefusal(null);
         return true;
@@ -52,7 +68,7 @@ export function useWhosOn() {
         return false;
       }
     },
-    [addToFlowsheet]
+    [addToFlowsheet, ownShowId]
   );
 
   const available = hasShow && (specialty === null || usualRole !== null);

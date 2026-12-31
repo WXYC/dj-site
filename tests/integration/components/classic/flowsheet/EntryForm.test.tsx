@@ -10,6 +10,7 @@ import {
 import { Rotation } from "@/lib/features/rotation/types";
 import { FlowsheetEntryType } from "@wxyc/shared/dtos";
 import EntryForm from "@/src/components/experiences/classic/flowsheet/EntryForm";
+import { CLOSED_SHOW_SENTENCE } from "@/lib/features/show-playlist/api";
 import type { StationHourBreakpoint } from "@/src/utilities/stationTime";
 
 // The form calls useAddToFlowsheetMutation() directly; mock that hook so we can
@@ -160,6 +161,43 @@ describe("Classic EntryForm — Add a dropdown", () => {
 });
 
 describe("Classic EntryForm — From dropdown", () => {
+  it.each(["track", "talkset", "breakpoint"])(
+    "names the DJ's own show on a %s add when it is given one",
+    async (type) => {
+      const { user } = renderWithProviders(<EntryForm showId={811} />);
+      setFieldValue(getNamedSelect("addEntryType"), type);
+      if (type === "track") {
+        setFieldValue(getNamedInput("artistName"), "Stereolab");
+        setFieldValue(getNamedInput("songTitle"), "Ping Pong");
+      }
+      await user.click(screen.getByRole("button", { name: "Add" }));
+      await waitFor(() =>
+        expect(addToFlowsheetMock).toHaveBeenCalledWith(
+          expect.objectContaining({ show_id: 811 })
+        )
+      );
+    }
+  );
+
+  it("words an add refused because the show has closed, keeps the text, and clears it on the next add", async () => {
+    addToFlowsheetMock.mockReturnValueOnce({
+      unwrap: () =>
+        Promise.reject({ expected: true, sentence: CLOSED_SHOW_SENTENCE }),
+    });
+    const { user } = renderWithProviders(<EntryForm showId={811} />);
+    setFieldValue(getNamedInput("artistName"), "Stereolab");
+    setFieldValue(getNamedInput("songTitle"), "Ping Pong");
+    await user.click(screen.getByRole("button", { name: "Add" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      CLOSED_SHOW_SENTENCE
+    );
+    expect(getNamedInput("songTitle")).toHaveValue("Ping Pong");
+
+    await user.click(screen.getByRole("button", { name: "Add" }));
+    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+  });
+
   it("renders a 'From' select with Rotation / Library / Other when Add a = Track", () => {
     renderWithProviders(<EntryForm />);
     const select = getNamedSelect("releaseType");
