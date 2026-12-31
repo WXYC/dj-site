@@ -40,6 +40,8 @@ import {
   ReleaseCrossReferenceRow,
 } from "@/lib/features/catalog/types";
 import {
+  FlowsheetEntriesPage,
+  FlowsheetEntry,
   FlowsheetQuery,
   FlowsheetSongEntry,
   OnAirDJResponse,
@@ -249,6 +251,17 @@ export function createTestFlowsheetEntry(
     rotation: undefined,
     entry_type: "track",
     ...overrides,
+  };
+}
+
+/** The `getInfiniteEntries` cache holding `pages`, each in the server's order. */
+export function createTestEntriesCache(
+  pages: FlowsheetEntry[][],
+  onAirShowId?: number | null
+): { pages: FlowsheetEntriesPage[]; pageParams: number[] } {
+  return {
+    pages: pages.map((entries) => ({ entries, onAirShowId })),
+    pageParams: pages.map((_, index) => index),
   };
 }
 

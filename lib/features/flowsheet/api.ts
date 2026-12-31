@@ -6,21 +6,20 @@ import { FLOWSHEET_PAGE_SIZE } from "./constants";
 import { scheduleDeferredFlowsheetRefetch } from "./deferred-refetch";
 import {
   convertDJsOnAir,
+  convertFlowsheetPage,
   convertV2Entry,
-  convertV2FlowsheetResponse,
-  extractFlowsheetEntries,
   formatOnAirSummary,
 } from "./conversions";
 import {
   buildOptimisticEntry,
-  insertEntrySortedFirstPage,
+  insertEntryInFeedOrder,
   maxPlayOrder,
   movePlayOrder,
   nextOptimisticTempId,
   patchEntryById,
   removeEntryById,
   replaceEntryIdAllPages,
-  upsertEntrySortedFirstPage,
+  upsertEntryInFeedOrder,
 } from "./infinite-cache";
 import {
   readShowAlreadyOpen,
@@ -37,6 +36,7 @@ import { whosOnCopy, whosOnMessage } from "./whos-on-copy";
 import { classifyForceEndError } from "./force-end-outcome";
 import {
   CurrentShow,
+  FlowsheetEntriesPage,
   FlowsheetEntry,
   FlowsheetShowBlockEntry,
   FlowsheetSpotlightEntry,
@@ -99,14 +99,14 @@ export const flowsheetApi = createApi({
       providesTags: ["NowPlaying"],
     }),
     getInfiniteEntries: builder.infiniteQuery<
-      FlowsheetEntry[],
+      FlowsheetEntriesPage,
       void,
       number
     >({
       infiniteQueryOptions: {
         initialPageParam: 0,
         getNextPageParam: (lastPage, _allPages, lastPageParam) =>
-          lastPage.length < FLOWSHEET_PAGE_SIZE
+          lastPage.entries.length < FLOWSHEET_PAGE_SIZE
             ? undefined
             : lastPageParam + 1,
       },
@@ -115,11 +115,9 @@ export const flowsheetApi = createApi({
           url: `/?page=${pageParam}&limit=${FLOWSHEET_PAGE_SIZE}`,
         };
       },
-      // `backendBaseQuery` soft-fails non-JSON GETs to `{data: null}` (#606);
-      // guard so a gateway interstitial can't crash the transform.
       transformResponse: (
         response: FlowsheetV2PaginatedResponseJSON | FlowsheetV2EntryJSON[] | null
-      ) => (response ? convertV2FlowsheetResponse(extractFlowsheetEntries(response)) : []),
+      ) => convertFlowsheetPage(response),
       providesTags: ["Flowsheet"],
     }),
     getCurrentShow: builder.query<CurrentShow | null, void>({
@@ -263,8 +261,8 @@ export const flowsheetApi = createApi({
           )
         );
         // One optimistic show-start marker seeds both caches: the entries feed
-        // (so `currentShow` — the newest entry's show_id — no longer resolves
-        // to the prior show, leaving its tail editable) and the Now Playing
+        // (so `currentShow` no longer resolves to the prior show, leaving its
+        // tail editable: see `currentShowId`) and the Now Playing
         // card (so "started the set" shows before any song is added, without
         // waiting on the post-join refetch). Fresh (negative) show_id.
         const entriesCache =
@@ -294,7 +292,7 @@ export const flowsheetApi = createApi({
             undefined,
             (draft) => {
               if (!draft.pages.length) return;
-              insertEntrySortedFirstPage(draft, marker);
+              insertEntryInFeedOrder(draft, marker);
             }
           )
         );
@@ -365,11 +363,11 @@ export const flowsheetApi = createApi({
             "getInfiniteEntries",
             undefined,
             (draft) => {
-              for (const page of draft.pages) {
-                for (let i = page.length - 1; i >= 0; i--) {
-                  const entry = page[i];
+              for (const { entries } of draft.pages) {
+                for (let i = entries.length - 1; i >= 0; i--) {
+                  const entry = entries[i];
                   if (entry.show_id < 0 && isFlowsheetStartShowEntry(entry)) {
-                    page.splice(i, 1);
+                    entries.splice(i, 1);
                   }
                 }
               }
@@ -463,7 +461,7 @@ export const flowsheetApi = createApi({
                 "getInfiniteEntries",
                 undefined,
                 (draft) => {
-                  insertEntrySortedFirstPage(draft, entry);
+                  insertEntryInFeedOrder(draft, entry);
                 }
               )
             );
@@ -482,7 +480,7 @@ export const flowsheetApi = createApi({
                   if (tempId !== undefined) {
                     replaceEntryIdAllPages(draft, tempId, data);
                   } else {
-                    upsertEntrySortedFirstPage(draft, data);
+                    upsertEntryInFeedOrder(draft, data);
                   }
                 }
               )
@@ -593,10 +591,8 @@ export const flowsheetApi = createApi({
               // The row's text is worded from role and name, so a renamed
               // who's-on row re-words its message with the name.
               const row = draft.pages
-                .flat()
-                .find((item) => item.id === arg.entry_id) as
-                | FlowsheetEntry
-                | undefined;
+                .flatMap((page) => page.entries)
+                .find((item) => item.id === arg.entry_id);
               if (
                 row &&
                 isFlowsheetSpotlightEntry(row) &&

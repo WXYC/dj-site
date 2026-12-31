@@ -362,6 +362,18 @@ export type FlowsheetV2PaginatedResponseJSON = {
   shows?: FlowsheetRangeShow[];
 };
 
+/** One page of the entries feed, as the entries cache holds it. */
+export type FlowsheetEntriesPage = {
+  /** In the server's order, which is not id order. */
+  entries: FlowsheetEntry[];
+  /**
+   * The show on the air when the server answered this page: null when nobody
+   * is, undefined when the response didn't say (an older server, a failed
+   * on-air lookup).
+   */
+  onAirShowId?: number | null;
+};
+
 /** The open show as the one-row flowsheet page reports it. */
 export type CurrentShow = Pick<FlowsheetRangeShow, "id" | "start_time" | "specialty"> & {
   show_name: string | null;
