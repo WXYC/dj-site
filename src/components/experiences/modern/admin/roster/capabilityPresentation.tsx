@@ -1,4 +1,4 @@
-import type { Capability } from "@wxyc/shared/auth-client";
+import { CAPABILITIES, type Capability } from "@wxyc/shared/auth-client";
 import type { AdminRoleTone } from "@/lib/features/experiences/modern/tokens/roles";
 import { Edit, Language, RateReview, type SvgIconComponent } from "@mui/icons-material";
 
@@ -13,9 +13,13 @@ export type CapabilityPresentation = {
   toast: (name: string, holds: boolean) => string;
 };
 
-/** Exhaustive over `Capability`: a value added to or removed from
+/** The capabilities the roster shows and lets a manager toggle. `archive_admin`
+ * is left out because it has no roster copy; an account that holds it keeps it. */
+export type RosterCapability = Exclude<Capability, "archive_admin">;
+
+/** Exhaustive over `RosterCapability`: a value added to or removed from
  * `@wxyc/shared` is a compile error here until its entry follows. */
-export type CapabilityPresentationMap = Record<Capability, CapabilityPresentation>;
+export type CapabilityPresentationMap = Record<RosterCapability, CapabilityPresentation>;
 
 // editor and webmaster share one sentence shape; reviews_beta words its own.
 const capabilityCopy = (
@@ -47,3 +51,8 @@ export const CAPABILITY_PRESENTATION: CapabilityPresentationMap = {
     toast: (name, holds) => `Reviews beta ${holds ? "removed from" : "granted to"} ${name}`,
   },
 };
+
+/** What the roster renders, in the order `@wxyc/shared` lists them. */
+export const ROSTER_CAPABILITIES = CAPABILITIES.filter(
+  (capability): capability is RosterCapability => capability in CAPABILITY_PRESENTATION,
+);

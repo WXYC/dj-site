@@ -129,6 +129,7 @@ describe("AccountEntry capability badges", () => {
   it.each([
     ["holds nothing", 1, []],
     ["holds only a capability the roster does not list", 1, ["crm_merge"]],
+    ["holds only archive_admin", 1, ["archive_admin"]],
     ["holds a listed capability", 2, ["reviews_beta", "crm_merge"]],
   ])("when the account %s the role cell stacks %i row(s)", (_title, rows, capabilities) => {
     renderAccountEntry({ capabilities });

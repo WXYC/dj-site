@@ -1,16 +1,17 @@
 import { describe, it, expect } from "vitest";
-import { CAPABILITIES, type Capability } from "@wxyc/shared/auth-client";
 import { ADMIN_TONES } from "@/lib/features/experiences/modern/tokens/roles";
 import {
   CAPABILITY_PRESENTATION,
+  ROSTER_CAPABILITIES,
   type CapabilityPresentationMap,
   type CapabilityPresentation,
+  type RosterCapability,
 } from "@/src/components/experiences/modern/admin/roster/capabilityPresentation";
 
 const NAME = "Juana Molina";
 
 // [capability, account holds it, tooltip, confirm, toast]
-const COPY: [Capability, boolean, string, string, string][] = [
+const COPY: [RosterCapability, boolean, string, string, string][] = [
   [
     "editor",
     false,
@@ -68,25 +69,26 @@ describe("CAPABILITY_PRESENTATION copy", () => {
     ["editor", "Editor"],
     ["webmaster", "Webmaster"],
     ["reviews_beta", "Reviews beta"],
-  ] as [Capability, string][])("labels %s as %s", (capability, label) => {
+  ] as [RosterCapability, string][])("labels %s as %s", (capability, label) => {
     expect(CAPABILITY_PRESENTATION[capability].label).toBe(label);
   });
 
   // The tone keys are distinct by construction; what a manager tells apart is
   // the color and variant they resolve to.
   it("gives every capability a badge that looks different", () => {
-    const looks = CAPABILITIES.map((c) => {
+    const looks = ROSTER_CAPABILITIES.map((c) => {
       const { color, variant } = ADMIN_TONES[CAPABILITY_PRESENTATION[c].tone];
       return `${color}/${variant}`;
     });
 
-    expect(new Set(looks).size).toBe(CAPABILITIES.length);
+    expect(new Set(looks).size).toBe(ROSTER_CAPABILITIES.length);
   });
 });
 
 describe("CapabilityPresentationMap coverage", () => {
-  it("has exactly one entry per capability in @wxyc/shared", () => {
-    expect(Object.keys(CAPABILITY_PRESENTATION).sort()).toEqual([...CAPABILITIES].sort());
+  it("covers exactly the capabilities the roster offers", () => {
+    expect(ROSTER_CAPABILITIES).toEqual(["editor", "webmaster", "reviews_beta"]);
+    expect(Object.keys(CAPABILITY_PRESENTATION).sort()).toEqual([...ROSTER_CAPABILITIES].sort());
   });
 
   it("rejects, at compile time, a map that omits a capability", () => {
@@ -97,11 +99,11 @@ describe("CapabilityPresentationMap coverage", () => {
     expect(incomplete).toBeDefined();
   });
 
-  it("rejects, at compile time, an entry for a value @wxyc/shared does not list", () => {
+  it("rejects, at compile time, an entry for a value the roster does not offer", () => {
     const entry: CapabilityPresentation = CAPABILITY_PRESENTATION.editor;
     const extra: CapabilityPresentationMap = {
       ...CAPABILITY_PRESENTATION,
-      // @ts-expect-error not a Capability
+      // @ts-expect-error not a RosterCapability
       crm_merge: entry,
     };
 

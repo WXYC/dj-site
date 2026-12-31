@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { screen, waitFor } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import AccountEditForm from "@/src/components/experiences/modern/admin/roster/AccountEditForm";
 import { createComponentHarness, createTestAccountResult } from "@/tests/helpers";
 import { Authorization, type Account } from "@/lib/features/admin/types";
@@ -395,6 +395,8 @@ describe("AccountEditForm capability toggles", () => {
     ["grants reviews_beta, keeping an unknown capability", ["crm_merge"], ["Reviews beta"], ["crm_merge", "reviews_beta"]],
     ["removes reviews_beta, keeping the others", ["editor", "reviews_beta", "crm_merge"], ["Reviews beta"], ["editor", "crm_merge"]],
     ["removes editor, keeping an unknown capability", ["editor", "crm_merge"], ["Editor"], ["crm_merge"]],
+    ["grants editor, keeping archive_admin", ["archive_admin"], ["Editor"], ["archive_admin", "editor"]],
+    ["removes webmaster, keeping archive_admin", ["webmaster", "archive_admin"], ["Webmaster"], ["archive_admin"]],
     ["grants webmaster to an account with none", [], ["Webmaster"], ["webmaster"]],
     ["grants, then grants another, keeping the first", ["crm_merge"], ["Reviews beta", "Editor"], ["crm_merge", "reviews_beta", "editor"]],
     ["removes, then removes another, keeping the first removal", ["editor", "webmaster", "crm_merge"], ["Webmaster", "Editor"], ["crm_merge"]],
@@ -412,6 +414,22 @@ describe("AccountEditForm capability toggles", () => {
       userId: "user-123",
       data: { capabilities: written },
     });
+  });
+
+  it.each([
+    ["holds nothing", []],
+    ["holds archive_admin", ["archive_admin"]],
+  ])("offers exactly the three roster toggles when the account %s", (_title, held) => {
+    setup({ account: makeAccount({ capabilities: held }) });
+
+    const group = screen.getByText("Capabilities").parentElement!;
+
+    const toggles = within(group).getAllByRole("button");
+
+    expect(toggles).toHaveLength(3);
+    for (const [index, name] of ["Editor", "Webmaster", "Reviews beta"].entries()) {
+      expect(toggles[index]).toHaveAccessibleName(name);
+    }
   });
 
   // The tooltip and the chip's solid fill both read the same held state, so
