@@ -77,18 +77,32 @@ function sentenceParts({ lead, parts, unusedRows }: CatalogSearchReading): Readi
   return [{ text: `${lead} ` }, ...parts, { text: unused && `. ${unused}` }];
 }
 
-/** Stands for the reading when the records are guesses, quoting the searched rows' text as typed. */
-function closeSpellingParts(rows: CatalogSearchRow[], unusedRows: number[]): ReadingPart[] {
-  const typed = rows
+/**
+ * The searched rows' text as typed, to be quoted when the records are guesses;
+ * `undefined` when they are not. A rotation filter can leave none of the
+ * guesses, and then none are being shown.
+ */
+export function guessedText(
+  rows: CatalogSearchRow[],
+  unusedRows: number[],
+  { closestSpelling, total }: { closestSpelling: boolean; total: number },
+): string | undefined {
+  if (!closestSpelling || total === 0) {
+    return undefined;
+  }
+  return rows
     .filter((_, index) => !unusedRows.includes(index + 1))
     .map(({ value }) => value.trim())
     .filter(Boolean)
     .join(" ");
-  const unused = unusedRowsSentence(unusedRows);
+}
+
+/** Stands for the reading when the records are guesses. */
+export function closeSpellingParts(typed: string): ReadingPart[] {
   return [
     { text: "Nothing matches " },
     { text: typed, strong: true },
-    { text: ` as typed. Showing close spellings.${unused && ` ${unused}`}` },
+    { text: " as typed. Showing close spellings." },
   ];
 }
 
@@ -138,10 +152,10 @@ function useStatusLine(): Line {
     if (!isAnswered) {
       return null;
     }
-    // A rotation filter can leave none of the guesses, and then none are being shown.
-    const isGuess = closestSpelling && total > 0;
+    const guess = guessedText(rows, reading.unusedRows, { closestSpelling, total });
+    const unused = unusedRowsSentence(reading.unusedRows);
     return {
-      left: isGuess ? closeSpellingParts(rows, reading.unusedRows) : left,
+      left: guess ? [...closeSpellingParts(guess), { text: unused && ` ${unused}` }] : left,
       right: countText(total, shown, isTotalPartial),
       shown,
     };
