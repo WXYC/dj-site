@@ -17,6 +17,7 @@ import {
   TEST_BACKEND_URL,
 } from "@/tests/helpers";
 import {
+  ENDED_SHOW,
   endedShowRows,
   flowsheetFeedFake,
   lateEntry,
@@ -66,10 +67,10 @@ async function openLivePage(options: {
 type Page = Awaited<ReturnType<typeof openLivePage>>;
 
 /**
- * What a DJ's own late add does to the cache: the POST answers with the stored
- * row. The feed is left without it, so a refetch cannot be what shows it.
+ * What a DJ's own add does to the cache: the POST answers with the stored row.
+ * The feed is left without it, so a refetch cannot be what shows it.
  */
-async function postLateEntry(store: Page["store"], entry: FlowsheetV2EntryJSON) {
+async function postEntry(store: Page["store"], entry: FlowsheetV2EntryJSON) {
   server.use(
     http.post(`${TEST_BACKEND_URL}/flowsheet/`, () => HttpResponse.json(entry))
   );
@@ -136,14 +137,14 @@ describe("a late entry to an ended show, on the live DJ's page", () => {
       onAir: { show_id: LIVE_SHOW },
     });
 
-    await postLateEntry(store, lateEntry(0));
+    await postEntry(store, lateEntry(0));
     await waitFor(() =>
       expect(ids(result.current.flowsheet.entries.previous)).toEqual([
         202, 206, 201, 200, 199,
       ])
     );
 
-    await postLateEntry(store, lateEntry(1));
+    await postEntry(store, lateEntry(1));
     await waitFor(() =>
       expect(ids(result.current.flowsheet.entries.previous)).toEqual([
         202, 207, 206, 201, 200, 199,
@@ -173,7 +174,7 @@ describe("a late entry to an ended show, on the live DJ's page", () => {
       await result.current.flowsheet.fetchNextPage();
     });
 
-    await postLateEntry(store, { ...lateEntry(), id: 400 });
+    await postEntry(store, { ...lateEntry(), id: 400 });
 
     await waitFor(() =>
       expect(ids(result.current.flowsheet.entries.previous)).toEqual([
@@ -181,5 +182,29 @@ describe("a late entry to an ended show, on the live DJ's page", () => {
       ])
     );
     expect(result.current.flowsheet.entries.current).toHaveLength(22);
+  });
+});
+
+describe("the live DJ's first add over a page cached during the show before", () => {
+  it("makes their show current without a refetch", async () => {
+    const [, ...openShowRows] = endedShowRows();
+    const { store, result } = await openLivePage({
+      rows: openShowRows,
+      onAir: { show_id: ENDED_SHOW },
+    });
+    expect(result.current.control.currentShow).toBe(ENDED_SHOW);
+
+    await postEntry(
+      store,
+      createTestV2TrackEntry({ id: 204, show_id: LIVE_SHOW, play_order: 1 })
+    );
+
+    await waitFor(() =>
+      expect(ids(result.current.flowsheet.entries.current)).toEqual([204])
+    );
+    expect(result.current.control.currentShow).toBe(LIVE_SHOW);
+    expect(ids(result.current.flowsheet.entries.previous)).toEqual([
+      201, 200, 199,
+    ]);
   });
 });
