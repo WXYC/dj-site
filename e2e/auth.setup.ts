@@ -246,7 +246,8 @@ const CLASSIC_DJ_USER: ProvisionedIdentity = {
  * takeover run against one of those on a shared CI backend would end a
  * sibling spec's show mid-run. Provisioned the same way as the
  * classic-preference pair above (live admin roster + real onboarding), left
- * at the modern default since the takeover spec never touches classic.
+ * at the modern default: the takeover spec switches A to classic for one test
+ * and back.
  *
  * The identity DATA (username, djName, …) lives in auth.fixture.ts, not
  * here, so the spec can import it directly without importing this file's
