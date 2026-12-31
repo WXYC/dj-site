@@ -18,6 +18,11 @@ export const handlers = [
     return HttpResponse.json({ results: [], total: 0, page: 0, totalPages: 0 });
   }),
 
+  // No line filled, so a spec that is not about the day's examples sees the fixed ones.
+  http.get(`${BACKEND_URL}/library/search-examples`, () => {
+    return HttpResponse.json({ date: "2026-12-30", examples: {} });
+  }),
+
   http.get(`${BACKEND_URL}/library/info`, () => {
     return HttpResponse.json({});
   }),

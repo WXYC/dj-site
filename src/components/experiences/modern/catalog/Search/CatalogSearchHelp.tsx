@@ -2,9 +2,9 @@
 
 import { isCatalogSearchHelpEnabled } from "@/lib/features/catalog/flags";
 import { catalogSlice } from "@/lib/features/catalog/frontend";
-import { catalogSearchExamples } from "@/lib/features/catalog/searchExamples";
 import type { CatalogSearchRow } from "@/lib/features/catalog/types";
 import { useAppDispatch, useAppSelector } from "@/lib/hooks";
+import { useCatalogSearchExamples } from "@/src/hooks/useCatalogSearchExamples";
 import { useMediaQuery } from "@/src/hooks/useMediaQuery";
 import { ClickAwayListener } from "@mui/base/ClickAwayListener";
 import { Box, Link, Typography } from "@mui/joy";
@@ -64,7 +64,8 @@ export function useCatalogSearchHelp(rowId: string, onPick: (text: string) => vo
   const boxId = `${id}-box`;
   const panelId = `${id}-panel`;
   const optionId = (index: number) => `${LISTBOX_ID}-${index}`;
-  const examples = available ? catalogSearchExamples() : [];
+  const offered = useCatalogSearchExamples({ enabled: available, held: open });
+  const examples = available ? offered : [];
 
   const close = useCallback(() => {
     dispatch(catalogSlice.actions.closeSearchHelp());

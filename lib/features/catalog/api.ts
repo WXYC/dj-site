@@ -1,7 +1,11 @@
 import { createApi } from "@reduxjs/toolkit/query/react";
 import type { FetchBaseQueryError } from "@reduxjs/toolkit/query";
 import type { RootState } from "@/lib/store";
-import type { LibraryFilingRequest, LibraryFilingResponse } from "@wxyc/shared";
+import type {
+  LibraryFilingRequest,
+  LibraryFilingResponse,
+  LibrarySearchExamplesResponse,
+} from "@wxyc/shared";
 import { hasLinkedAlbumId } from "../flowsheet/linkage";
 import { backendBaseQuery, LML_BACKED_REQUEST_TIMEOUT_MS } from "../backend";
 import { binApi } from "../bin/api";
@@ -223,6 +227,15 @@ export const catalogApi = createApi({
         expected: true,
       }),
       providesTags: [{ type: "CatalogList", id: "LIST" }],
+    }),
+    getSearchExamples: builder.query<LibrarySearchExamplesResponse | null, void>({
+      query: () => "/search-examples",
+      // There are fixed examples to fall back on, so a failure is neither toasted nor reported.
+      extraOptions: { surfaceNonJsonAsError: true },
+      transformErrorResponse: (error: FetchBaseQueryError) => ({
+        ...error,
+        expected: true,
+      }),
     }),
     searchLibraryQueryInfinite: builder.infiniteQuery<
       LibraryQueryResult,
@@ -1460,6 +1473,7 @@ export const {
   useLazySearchLibraryQueryQuery,
   useSearchLibraryQueryQuery,
   useCountLibraryQueryQuery,
+  useGetSearchExamplesQuery,
   useSearchLibraryQueryInfiniteInfiniteQuery,
   useAddAlbumMutation,
   useUpdateAlbumMutation,
