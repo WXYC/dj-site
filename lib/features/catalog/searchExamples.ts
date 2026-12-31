@@ -12,7 +12,13 @@ export type CatalogSearchExample = {
   tag?: "Exact";
 };
 
+/** Which lesson a line teaches; a day's text for a line has to teach the same one. */
+export type CatalogSearchExampleLine = "song" | "phrase" | "without" | "either" | "label";
+
+export type DailySearchExamples = Partial<Record<CatalogSearchExampleLine, string>>;
+
 export const CATALOG_SEARCH_EXAMPLES: readonly (CatalogSearchExample & {
+  line: CatalogSearchExampleLine;
   needsTrackSearch?: true;
   /** Said in place of `description` when song search is off. */
   withoutTrackSearch?: string;
@@ -20,28 +26,41 @@ export const CATALOG_SEARCH_EXAMPLES: readonly (CatalogSearchExample & {
   wideOnly?: true;
 })[] = [
   {
+    line: "song",
     text: "la paradoja",
     description: "A song title works in any row set to All or Songs",
     needsTrackSearch: true,
   },
-  { text: '"cat power"', description: "Quotes keep whole words together, in that order", tag: "Exact" },
-  { text: "stereolab NOT peng", description: "Leave something out. NOT and OR are written in capitals" },
-  { text: 'stereolab OR "cat power"', description: "Either one", wideOnly: true },
+  { line: "phrase", text: '"cat power"', description: "Quotes keep whole words together, in that order", tag: "Exact" },
+  { line: "without", text: "stereolab NOT peng", description: "Leave something out. NOT and OR are written in capitals" },
+  { line: "either", text: 'stereolab OR "cat power"', description: "Either one", wideOnly: true },
   {
+    line: "label",
     text: "label:matador",
     description: "The same as picking Labels from the menu; artist:, album: and track: work too",
     withoutTrackSearch: "The same as picking Labels from the menu; artist: and album: work too",
   },
 ];
 
-/** The examples that are true of this build, or those of them a phone offers. */
-export function catalogSearchExamples({ phone = false }: { phone?: boolean } = {}): CatalogSearchExample[] {
+/** A served text that cannot be shown, whatever its type, gives way to the fixed one. */
+function dailyText(text: unknown): string | undefined {
+  return typeof text === "string" && text.trim() ? text : undefined;
+}
+
+/**
+ * The examples that are true of this build, or those of them a phone offers,
+ * each with its text from `daily` where that has one.
+ */
+export function catalogSearchExamples({
+  phone = false,
+  daily,
+}: { phone?: boolean; daily?: DailySearchExamples } = {}): CatalogSearchExample[] {
   const tracks = isCatalogTrackSearchUiEnabled();
   return CATALOG_SEARCH_EXAMPLES.filter(
     (example) => (tracks || !example.needsTrackSearch) && !(phone && example.wideOnly),
   ).map(
-    ({ text, tag, description, withoutTrackSearch }) => ({
-      text,
+    ({ line, text, tag, description, withoutTrackSearch }) => ({
+      text: dailyText(daily?.[line]) ?? text,
       description: (!tracks && withoutTrackSearch) || description,
       ...(tag && { tag }),
     }),

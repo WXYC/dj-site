@@ -1,5 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { catalogSearchExamples } from "@/lib/features/catalog/searchExamples";
+import {
+  catalogSearchExamples,
+  type DailySearchExamples,
+} from "@/lib/features/catalog/searchExamples";
 
 const TRACK_FLAG_KEY = "NEXT_PUBLIC_CATALOG_TRACK_SEARCH_UI_ENABLED";
 
@@ -24,6 +27,16 @@ const label = (others: string) => ({
   description: `The same as picking Labels from the menu; ${others} work too`,
 });
 
+const DAILY = {
+  song: "sky kisses",
+  phrase: '"gilberto gil"',
+  without: "james brown NOT funky",
+  either: '"oakley hall" OR "kedr livanskiy"',
+  label: "label:merge",
+};
+
+const texts = (examples: { text: string }[]) => examples.map((example) => example.text);
+
 describe("catalogSearchExamples", () => {
   afterEach(() => {
     vi.unstubAllEnvs();
@@ -45,5 +58,43 @@ describe("catalogSearchExamples", () => {
     vi.stubEnv(TRACK_FLAG_KEY, flag);
 
     expect(catalogSearchExamples({ phone: true }).map((example) => example.text)).toEqual(expected);
+  });
+
+  it("takes all five of the day's texts, keeping what is said about each", () => {
+    vi.stubEnv(TRACK_FLAG_KEY, "true");
+    const fixed = catalogSearchExamples();
+    const served = Object.values(DAILY);
+
+    expect(catalogSearchExamples({ daily: DAILY })).toEqual(
+      fixed.map((example, index) => ({ ...example, text: served[index] })),
+    );
+  });
+
+  it.each<[string, unknown]>([
+    ["absent", undefined],
+    ["null", null],
+    ["empty", ""],
+    ["blank", "   "],
+    ["not a string", 42],
+  ])("keeps the fixed text of a line that is %s", (_name, without) => {
+    vi.stubEnv(TRACK_FLAG_KEY, "true");
+    const daily = { ...DAILY, without } as DailySearchExamples;
+
+    expect(texts(catalogSearchExamples({ daily }))).toEqual([
+      DAILY.song,
+      DAILY.phrase,
+      "stereolab NOT peng",
+      DAILY.either,
+      DAILY.label,
+    ]);
+  });
+
+  it.each([
+    ["a phone still leaves out either", "true", true, [DAILY.song, DAILY.phrase, DAILY.without, DAILY.label]],
+    ["track search off still leaves out song", "", false, [DAILY.phrase, DAILY.without, DAILY.either, DAILY.label]],
+  ])("with the day's texts, %s", (_name, flag, phone, expected) => {
+    vi.stubEnv(TRACK_FLAG_KEY, flag);
+
+    expect(texts(catalogSearchExamples({ phone, daily: DAILY }))).toEqual(expected);
   });
 });
