@@ -49,6 +49,7 @@ const mockSignOut = vi.fn();
 const mockClearTokenCache = vi.fn();
 const mockCompleteOnboarding = vi.fn();
 const mockStationSignup = vi.fn();
+const mockNotify = vi.fn();
 vi.mock("@/lib/features/authentication/client", () => ({
   authClient: {
     updateUser: (...args: any[]) => mockUpdateUser(...args),
@@ -63,6 +64,7 @@ vi.mock("@/lib/features/authentication/client", () => ({
       sendVerificationOtp: (...args: any[]) => mockSendVerificationOtp(...args),
     },
     signOut: (...args: any[]) => mockSignOut(...args),
+    $store: { notify: (...args: any[]) => mockNotify(...args) },
   },
   // On the client, getBaseURL() returns the same-origin `/auth` proxy (see
   // client.ts) — NOT the cross-origin api.wxyc.org URL. Mock the value the
@@ -1235,6 +1237,78 @@ describe("authenticationHooks", () => {
           await vi.advanceTimersByTimeAsync(30000);
         });
         expect(mockPollDeviceToken).toHaveBeenCalledTimes(1);
+      },
+    );
+
+    it.each([
+      {
+        read: "resolves",
+        arrangeRead: () =>
+          mockGetSession.mockResolvedValue({
+            data: { user: { id: "dj-1", hasCompletedOnboarding: true } },
+          }),
+      },
+      {
+        read: "rejects",
+        arrangeRead: () => mockGetSession.mockRejectedValue(new Error("network")),
+      },
+    ])(
+      "after success, signals the session store once on unmount and not before, when the getSession read $read",
+      async ({ arrangeRead }) => {
+        mockPollDeviceToken.mockResolvedValue(SUCCESS_POLL);
+        arrangeRead();
+
+        const { useDeviceAuthorization } = await import("@/src/hooks/authenticationHooks");
+        const { unmount } = renderHook(() => useDeviceAuthorization(), {
+          wrapper: createWrapper(),
+        });
+
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(0);
+        });
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(20000);
+        });
+
+        expect(mockClearTokenCache).toHaveBeenCalled();
+        expect(mockNotify).not.toHaveBeenCalled();
+
+        unmount();
+
+        expect(mockNotify).toHaveBeenCalledExactlyOnceWith("$sessionSignal");
+      },
+    );
+
+    it.each([
+      { httpStatus: 400, code: "authorization_pending" },
+      { httpStatus: 400, code: "slow_down" },
+      { httpStatus: 400, code: "expired_token" },
+      { httpStatus: 400, code: "access_denied" },
+      { httpStatus: 500, code: "server_error" },
+    ])(
+      "does not signal the session store on a $code poll, even on unmount",
+      async ({ httpStatus, code }) => {
+        mockPollDeviceToken.mockResolvedValue({
+          status: httpStatus,
+          body: { error: code, error_description: code },
+        });
+
+        const { useDeviceAuthorization } = await import("@/src/hooks/authenticationHooks");
+        const { unmount } = renderHook(() => useDeviceAuthorization(), {
+          wrapper: createWrapper(),
+        });
+
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(0);
+        });
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(5000);
+        });
+        expect(mockPollDeviceToken).toHaveBeenCalledTimes(1);
+
+        unmount();
+
+        expect(mockNotify).not.toHaveBeenCalled();
       },
     );
 
