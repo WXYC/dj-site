@@ -13,7 +13,7 @@ describe("@wxyc/shared pin", () => {
   it("installs the release the manifest pins, exactly", () => {
     const pinned = JSON.parse(readFileSync("package.json", "utf8"))
       .dependencies["@wxyc/shared"];
-    expect(pinned).toBe("12.24.0");
+    expect(pinned).toBe("12.25.0");
     expect(readVersion("node_modules/@wxyc/shared/package.json")).toBe(pinned);
   });
 });
