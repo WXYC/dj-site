@@ -540,7 +540,12 @@ describe("editing a show's details", () => {
     expect(editDetails()).toBeNull();
   });
 
-  it.each(VIEWS)("does not carry an open dialog's values to another show in %s", async (_name, View) => {
+  it.each(
+    VIEWS.flatMap(([name, View]) => [
+      [name, "a cached", View, [SHOW_ID, next.id]] as const,
+      [name, "an uncached", View, [SHOW_ID]] as const,
+    ])
+  )("closes an open dialog in %s on moving to %s show, and keeps it closed on coming back", async (_name, _next, View, cached) => {
     server.use(
       http.get(PLAYLIST, ({ request }) =>
         HttpResponse.json(
@@ -549,18 +554,18 @@ describe("editing a show's details", () => {
       )
     );
     const store = createTestStore();
-    for (const showId of [SHOW_ID, next.id]) {
+    for (const showId of cached) {
       await store.dispatch(showPlaylistApi.endpoints.getShowPlaylist.initiate({ showId }));
     }
     const { user, rerender } = renderWithProviders(<View showId={SHOW_ID} />, { store });
     await user.click(editDetails()!);
     setFieldValue(screen.getByDisplayValue("Sonamos Hour"), "Typed for the first show");
 
-    rerender(<View showId={next.id} />);
-    expect(screen.queryByDisplayValue("Typed for the first show")).toBeNull();
-    expect(screen.queryByDisplayValue("Sonamos Hour")).toBeNull();
-    await user.click(screen.getByRole("button", { name: "Save" }));
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    for (const showId of [next.id, SHOW_ID]) {
+      rerender(<View showId={showId} />);
+      await waitFor(() => expect(editDetails()).toBeInTheDocument());
+      expect(screen.queryByRole("dialog")).toBeNull();
+    }
     expect(writes).toEqual([]);
   });
 
