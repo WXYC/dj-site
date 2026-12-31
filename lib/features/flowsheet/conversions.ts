@@ -654,6 +654,5 @@ export function convertFlowsheetPage(
   if (Array.isArray(response)) {
     return { entries };
   }
-  const { on_air } = response;
-  return { entries, onAirShowId: on_air ? on_air.show_id : on_air };
+  return { entries, onAirShowId: response.on_air?.show_id };
 }

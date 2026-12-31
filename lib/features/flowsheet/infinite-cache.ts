@@ -5,6 +5,7 @@ import {
 } from "@/src/utilities/stationTime";
 import { FLOWSHEET_PAGE_SIZE } from "./constants";
 import { hasLinkedAlbumId } from "./linkage";
+import { compareCurrentShowOrder } from "./partition";
 import { isFlowsheetBreakpointEntry } from "./types";
 import { whosOnMessage } from "./whos-on-copy";
 import type {
@@ -35,17 +36,14 @@ export function maxPlayOrder(draft: Pick<InfiniteEntriesDraft, "pages">): number
 /**
  * The show on the air, or `-1` if none is known:
  *
- * 1. An optimistic show-start marker's show. Going live pushes a marker whose
- *    `show_id` is a fresh negative temp id, and it must win until the refetch,
- *    over the rows and over the cached on-air show alike, or the prior show's
- *    tail stays current and editable during the go-live window.
- * 2. The later of two shows: the on-air show the first page's own response
- *    named, and the first real row's show. The response names the on-air show
- *    even when that show has no row yet, and a late entry to an ended show
- *    cannot outrank it. But rows also enter the cache without a refetch, and
- *    the on-air show always has the highest show id, so a row from a higher
- *    one proves the cached on-air show stale.
- * 3. Whichever of those two is known, when the other is not.
+ * 1. An optimistic show-start marker's show, a fresh negative temp id. It must
+ *    win until the refetch, or the prior show's tail stays current and
+ *    editable during the go-live window.
+ * 2. The higher of the on-air show the first page's own response named and the
+ *    first stored row's show. The on-air show can have no row yet, and a late
+ *    entry to an ended show cannot outrank it. But rows also enter the cache
+ *    without a refetch, and the on-air show always has the highest show id, so
+ *    a row from a higher one proves the cached on-air show stale.
  *
  * Orphaned entries (show_id exactly -1, from convertV2Entry's null mapping)
  * are skipped: partitionFlowsheetEntries treats currentShow -1 as "nobody is
@@ -54,29 +52,18 @@ export function maxPlayOrder(draft: Pick<InfiniteEntriesDraft, "pages">): number
  * their show is only this function's own earlier answer.
  */
 export function currentShowId(draft: Pick<InfiniteEntriesDraft, "pages">): number {
-  const firstPage = draft.pages[0];
-  for (const e of firstPage?.entries ?? []) {
-    // Optimistic rows lead the feed, and this runs in every entry row.
-    if (e.id >= 0) {
-      break;
-    }
-    if (e.show_id < -1) {
-      return e.show_id;
-    }
-  }
-  return Math.max(firstPage?.onAirShowId ?? -1, firstRealRowShowId(draft));
-}
-
-/** The show of the first row the server stored with one, or `-1`. */
-function firstRealRowShowId(draft: Pick<InfiniteEntriesDraft, "pages">): number {
+  const onAirShowId = draft.pages[0]?.onAirShowId ?? -1;
   for (const page of draft.pages) {
     for (const e of page.entries) {
-      if (e.id >= 0 && e.show_id !== -1) {
+      if (e.show_id < -1) {
         return e.show_id;
+      }
+      if (e.id >= 0 && e.show_id !== -1) {
+        return Math.max(onAirShowId, e.show_id);
       }
     }
   }
-  return -1;
+  return onAirShowId;
 }
 
 /**
@@ -215,12 +202,12 @@ const loggedAt = (entry: FlowsheetEntry): number =>
  * Whether a cached `row` belongs below `entry` in the feed. `id` alone cannot
  * say: a late entry to an ended show has the highest id in the feed.
  *
- * `closesShow` answers for a cached row of `entry`'s own show.
+ * `showEnd` is the cached `show_end` of `entry`'s show, if it has one.
  */
 function isOlderThan(
   row: FlowsheetEntry,
   entry: FlowsheetEntry,
-  closesShow: (row: FlowsheetEntry) => boolean
+  showEnd: FlowsheetEntry | undefined
 ): boolean {
   // Every real row is older than an optimistic one, and a more negative temp
   // id is a later one.
@@ -233,42 +220,25 @@ function isOlderThan(
   if (row.show_id === -1 || entry.show_id === -1) {
     // An orphan has no show to place it by, only the time it was logged. By id
     // alone, one logged during the live show would pull a late entry up to it.
-    const rowAt = loggedAt(row);
-    const entryAt = loggedAt(entry);
-    return rowAt < entryAt || (!(rowAt > entryAt) && row.id < entry.id);
+    // A missing time gives NaN, which falls through to the id like a tie.
+    return (loggedAt(entry) - loggedAt(row) || entry.id - row.id) > 0;
   }
   if (row.show_id !== entry.show_id) {
     return row.show_id < entry.show_id;
   }
-  if (closesShow(row)) {
+  // The markers that end the show: its show_end, and a co-host dj_leave logged
+  // at the same instant (one from earlier is an ordinary row). The server moves
+  // them past each late entry, but the cached copies keep their old play_order
+  // until the refetch, tied with or below the entry's own, so play_order cannot
+  // place them.
+  if (
+    showEnd &&
+    (row.id === showEnd.id ||
+      (row.entry_type === "dj_leave" && row.add_time === showEnd.add_time))
+  ) {
     return false;
   }
-  if (row.play_order !== entry.play_order) {
-    return row.play_order < entry.play_order;
-  }
-  return row.id < entry.id;
-}
-
-/**
- * Whether a row is one of the markers that end `showId`: its `show_end`, or a
- * co-host `dj_leave` logged at the same instant. A co-host who left earlier is
- * an ordinary row.
- *
- * The server moves these past each late entry, but the cached copies keep
- * their old play_order until the refetch, tied with or below the entry's own,
- * so play_order cannot place them.
- */
-function closingMarkerTest(
-  draft: InfiniteEntriesDraft,
-  showId: number
-): (row: FlowsheetEntry) => boolean {
-  const showEnd = draft.pages
-    .flatMap((page) => page.entries)
-    .find((e) => e.show_id === showId && e.entry_type === "show_end");
-  return (row) =>
-    showEnd !== undefined &&
-    (row.id === showEnd.id ||
-      (row.entry_type === "dj_leave" && row.add_time === showEnd.add_time));
+  return compareCurrentShowOrder(row, entry) > 0;
 }
 
 /**
@@ -289,9 +259,11 @@ export function insertEntryInFeedOrder(
     draft.pageParams.push(0);
     return;
   }
-  const closesShow = closingMarkerTest(draft, entry.show_id);
+  const showEnd = draft.pages
+    .flatMap((page) => page.entries)
+    .find((e) => e.show_id === entry.show_id && e.entry_type === "show_end");
   for (const { entries } of draft.pages) {
-    const idx = entries.findIndex((row) => isOlderThan(row, entry, closesShow));
+    const idx = entries.findIndex((row) => isOlderThan(row, entry, showEnd));
     if (idx !== -1) {
       entries.splice(idx, 0, entry);
       return;

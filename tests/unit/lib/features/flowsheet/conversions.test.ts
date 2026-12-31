@@ -1020,18 +1020,20 @@ describe("flowsheet conversions", () => {
         ]);
       });
 
+      it("reports the open show's id", () => {
+        expect(
+          convertFlowsheetPage(body([], { on_air: { show_id: 812 } }))
+        ).toEqual({ entries: [], onAirShowId: 812 });
+      });
+
       it.each([
-        ["the open show's id", body([], { on_air: { show_id: 812 } }), 812],
-        ["null when nobody is on air", body([], { on_air: null }), null],
-        ["undefined when on_air is absent", body([]), undefined],
-        ["undefined when on_air names no show", body([], { on_air: {} }), undefined],
-        ["undefined for a bare array", [], undefined],
-        ["undefined for a soft-failed null body", null, undefined],
-      ])("reports %s", (_name, response, expected) => {
-        expect(convertFlowsheetPage(response)).toStrictEqual(
-          expect.objectContaining({ entries: [] })
-        );
-        expect(convertFlowsheetPage(response).onAirShowId).toBe(expected);
+        ["on_air is null", body([], { on_air: null })],
+        ["on_air is absent", body([])],
+        ["on_air names no show", body([], { on_air: {} })],
+        ["the body is a bare array", []],
+        ["the body soft-failed to null", null],
+      ])("reports no on-air show when %s", (_name, response) => {
+        expect(convertFlowsheetPage(response)).toEqual({ entries: [] });
       });
 
       it("keeps every row of a page that mixes known rows with an unknown one", () => {
