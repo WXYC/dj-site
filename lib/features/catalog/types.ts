@@ -2,6 +2,7 @@ import type {
   AlbumSearchResult,
   ArtistSearchMatch,
   ArtistSearchResponse,
+  DiscogsReleasePrefill as PublishedDiscogsReleasePrefill,
   RotationCard,
 } from "@wxyc/shared/dtos";
 import { Rotation } from "../rotation/types";
@@ -565,8 +566,7 @@ export type AlbumRequestParams = {
 
 /**
  * `GET /library/:id/flowsheet-play-counts` — the release's flowsheet plays,
- * counted by the three disjoint arms a delete can affect. The same fields as
- * the published `FlowsheetPlayCounts`.
+ * counted by the three disjoint arms a delete can affect.
  *
  * `direct` and `rotation_linked` are plays that actually link to this release
  * (via `flowsheet.album_id`, or transitively via `flowsheet.rotation_id` ->
@@ -579,11 +579,7 @@ export type AlbumRequestParams = {
  * total; see `formatReleaseDeletePlayImpact`, the one place that renders
  * them.
  */
-export type FlowsheetPlayCounts = {
-  direct: number;
-  rotation_linked: number;
-  legacy_linked: number;
-};
+export type { FlowsheetPlayCounts } from "@wxyc/shared/dtos";
 
 /** @deprecated use AddAlbumRequestBody */
 export type AlbumParams = AddAlbumRequestBody;
@@ -876,27 +872,19 @@ export type CrossReferencePage<Row> = {
 /**
  * `GET /library/releases/discogs-prefill?url=` — the fields a resolved Discogs
  * release lends the rotation filing bench (BS resolves the pasted link to this
- * via LML). Declared here, not imported from `@wxyc/shared`, so that it can leave
- * out the label id described below. Field names follow `AlbumCreateFields` (`album_title`,
+ * via LML). Field names follow `AlbumCreateFields` (`album_title`,
  * `label`) plus the artist name and the Discogs identifiers.
  *
  * The answer also carries the release's label id, but that is the label's
- * Discogs id, not a WXYC `labels.id`. It is left undeclared on purpose and must
+ * Discogs id, not a WXYC `labels.id`. It is omitted on purpose and must
  * never be sent as `label_id`: a WXYC write reads it as a labels row and refuses
- * the request. The prefill's label is used by name only.
+ * the request. The prefill's label is used by name only. `track_count` is
+ * omitted because the bench does not read it.
  */
-export type DiscogsReleasePrefill = {
-  discogs_release_id: number;
-  discogs_master_id: number | null;
-  artist_name: string;
-  album_title: string;
-  label: string | null;
-  year: number | null;
-  discogs_artist_id: number | null;
-  genres: string[];
-  styles: string[];
-  artwork_url: string | null;
-};
+export type DiscogsReleasePrefill = Omit<
+  PublishedDiscogsReleasePrefill,
+  "discogs_label_id" | "track_count"
+>;
 
 /**
  * `GET /library/deleted`'s query string. Hand-declared because the published

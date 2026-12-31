@@ -125,8 +125,8 @@ describe("formatReleaseDeletePlayImpact", () => {
 });
 
 describe("formatReleaseDeletePlayImpact on a body it cannot count", () => {
-  // `FlowsheetPlayCounts` is hand-written because the endpoint is absent from
-  // the published contract, so nothing gates the backend renaming an arm, and
+  // `FlowsheetPlayCounts` is a compile-time type that nothing checks against
+  // the body the backend sends, and
   // `surfaceNonJsonAsError` only rejects a body that is not JSON. The cast is
   // the point of the test: it reproduces exactly what a well-formed reply with
   // the wrong keys does once TypeScript is out of the picture.

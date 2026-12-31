@@ -12,13 +12,12 @@ function filing(
   codeCompLetter?: string | null,
 ): LibraryFilingResponse {
   return {
-    // The wire type predates `code_comp_letter`; the create arm answers null.
     artist: {
       id: 700,
       genre_id: ROCK_GENRE_ID,
       code_comp_letter: codeCompLetter,
       ...artist,
-    } as LibraryFilingResponse["artist"],
+    },
     release: { artist_id: 700, genre_id: ROCK_GENRE_ID, format_id: 1, ...release },
   };
 }
