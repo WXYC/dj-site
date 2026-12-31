@@ -19,6 +19,13 @@ vi.mock("@/src/components/experiences/classic/flowsheet/StartShow", () => ({
   default: () => null,
 }));
 
+vi.mock("@/lib/features/authentication/client", async () => {
+  const { createAuthClientModuleMock } = await import(
+    "@/tests/helpers/auth-client-mock"
+  );
+  return createAuthClientModuleMock();
+});
+
 let currentShowSpecialty: { name: string } | null = null;
 vi.mock("@/lib/features/flowsheet/api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/features/flowsheet/api")>()),

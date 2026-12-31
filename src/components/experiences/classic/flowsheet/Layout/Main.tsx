@@ -3,18 +3,32 @@
 import "@/src/styles/classic/wxyc.css";
 import "@/src/styles/classic/flowsheet.css";
 import Image from "next/image";
+import { useMemo } from "react";
 import { useFlowsheet, useShowControl } from "@/src/hooks/flowsheetHooks";
+import { useOwnShow } from "@/src/hooks/ownShowHooks";
+import { usePastShowEntryActions } from "@/src/hooks/showPlaylistHooks";
 import EntryForm from "../EntryForm";
 import EntryTable from "../EntryTable";
 import SpecialtyQuestion from "../SpecialtyQuestion";
 import Navigation from "../../Navigation";
 import StartShow from "../StartShow";
+import { convertV2Entry } from "@/lib/features/flowsheet/conversions";
+import {
+  compareCurrentShowOrder,
+  partitionFlowsheetEntries,
+} from "@/lib/features/flowsheet/partition";
 import { UpdateRequestBody } from "@/lib/features/flowsheet/types";
 import {
   useGetCurrentShowQuery,
   useSwitchEntriesMutation,
 } from "@/lib/features/flowsheet/api";
 
+/**
+ * The Classic flowsheet page. When another DJ ends this DJ's show, the page
+ * stays on that show so they can finish its playlist; `useOwnShow` decides
+ * which of the two it is. The form and the table hold what the DJ is typing in
+ * their own state, so both stay mounted across that change.
+ */
 export default function Main() {
   const {
     entries,
@@ -27,35 +41,55 @@ export default function Main() {
     isFetching,
   } = useFlowsheet();
   const { live, leave } = useShowControl();
+  const { phase, showId, playlist, done } = useOwnShow();
+  const isLiveShow = phase === "live";
+  const isFinishing = phase === "finishing";
   const [switchEntries] = useSwitchEntriesMutation();
-  const { program } = useGetCurrentShowQuery(undefined, {
+  const pastShow = usePastShowEntryActions(showId ?? 0);
+  const { liveProgram } = useGetCurrentShowQuery(undefined, {
     skip: !live,
-    selectFromResult: ({ data }) => ({ program: data?.specialty?.name }),
+    selectFromResult: ({ data }) => ({ liveProgram: data?.specialty?.name }),
   });
+  const program = isLiveShow ? liveProgram : playlist?.specialty?.name;
 
-  const currentShowEntries = entries.current;
-  const previousEntries = entries.previous;
-
-  // End Show signs off the radio show only — the DJ stays logged in. Once
-  // `live` flips false (leaveShow tag invalidation), this component renders
-  // StartShow, the locked-out-of-show page.
-  const endShow = () => {
-    leave();
-  };
+  const { current, previous } = entries;
+  const rows = useMemo(() => {
+    if (isLiveShow || showId === null) {
+      return current;
+    }
+    if (isFinishing && playlist) {
+      return playlist.entries.map(convertV2Entry).sort(compareCurrentShowOrder);
+    }
+    // Not yet confirmed as ended, so still the feed's rows, but only this
+    // show's: the feed may already lead with the next DJ's.
+    return partitionFlowsheetEntries([...current, ...previous], showId, true)
+      .current;
+  }, [current, previous, isLiveShow, isFinishing, playlist, showId]);
 
   const handleUpdate = (entryId: number, data: UpdateRequestBody) => {
-    updateFlowsheet({ entry_id: entryId, data });
+    const update = isFinishing ? pastShow.updateFlowsheet : updateFlowsheet;
+    update({ entry_id: entryId, data });
   };
 
   const handleDelete = (entryId: number) => {
     if (confirm("Are you sure you want to delete this entry?")) {
-      removeFromFlowsheet(entryId);
+      const remove = isFinishing
+        ? pastShow.removeFromFlowsheet
+        : removeFromFlowsheet;
+      remove(entryId);
     }
   };
 
   const handleReorder = async (sourceId: number, targetId: number) => {
-    const target = currentShowEntries.find((e) => e.id === targetId);
-    if (!target || !("play_order" in target)) return;
+    const source = rows.find((e) => e.id === sourceId);
+    const target = rows.find((e) => e.id === targetId);
+    if (!source || !target) {
+      return;
+    }
+    if (isFinishing) {
+      pastShow.reorder(source, target.play_order);
+      return;
+    }
     try {
       await switchEntries({
         entry_id: sourceId,
@@ -74,7 +108,7 @@ export default function Main() {
     );
   }
 
-  if (!live) {
+  if (phase === "signOn") {
     return (
       <div style={{ width: "100%", margin: "0 auto" }}>
         <Navigation />
@@ -92,10 +126,15 @@ export default function Main() {
           className="label"
           onClick={(e) => {
             e.preventDefault();
-            endShow();
+            // End Show signs off the radio show only; the DJ stays logged in.
+            if (isFinishing) {
+              done();
+            } else {
+              leave();
+            }
           }}
         >
-          End Show
+          {isFinishing ? "Done" : "End Show"}
         </a>
       </div>
       <div style={{ textAlign: "center", margin: "12px 0 8px" }}>
@@ -110,18 +149,29 @@ export default function Main() {
           style={{ border: 0 }}
         />
       </div>
-      <SpecialtyQuestion />
-      <EntryForm isLive={live} />
+      {/* Asks about the show on the air, which may be the next DJ's. */}
+      {isLiveShow && <SpecialtyQuestion />}
+      {isFinishing && (
+        <div
+          className="label"
+          role="status"
+          style={{ textAlign: "center", margin: "8px 0" }}
+        >
+          Your show has ended. You can still finish your playlist.
+        </div>
+      )}
+      <EntryForm showId={showId ?? undefined} finishing={isFinishing} />
       <div className="redlabel" style={{ textAlign: "center" }}></div>
       <div style={{ textAlign: "center" }}>
         <EntryTable
-          entries={currentShowEntries}
-          previousEntries={previousEntries}
+          entries={rows}
+          previousEntries={isLiveShow ? previous : undefined}
           program={program}
           onUpdate={handleUpdate}
           onDelete={handleDelete}
           onReorder={handleReorder}
-          hasNextPage={hasNextPage}
+          // Older pages hold only other shows once this one is not the live one.
+          hasNextPage={isLiveShow && hasNextPage}
           isLoadingMore={isFetchingNextPage}
           isFetching={isFetching}
           onLoadMore={fetchNextPage}

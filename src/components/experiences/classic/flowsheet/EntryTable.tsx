@@ -38,7 +38,9 @@ export default function EntryTable({
   onLoadMore,
 }: {
   entries: FlowsheetEntry[];
-  previousEntries: FlowsheetEntry[];
+  /** Omitted when there is no previous show to offer, which also hides the
+   *  control that opens it. */
+  previousEntries?: FlowsheetEntry[];
   /** The open set's program, named on its start-of-show row. */
   program?: string;
   onUpdate: (entryId: number, data: UpdateRequestBody) => void;
@@ -69,7 +71,7 @@ export default function EntryTable({
   // Anything in `previousEntries` is older than this show's first row, which is
   // the failsafe for a show whose start marker never got logged.
   const reachedShowStart =
-    entries.some(isFlowsheetStartShowEntry) || previousEntries.length > 0;
+    entries.some(isFlowsheetStartShowEntry) || !!previousEntries?.length;
 
   // A page merge must not land while a drag is deciding a row's new position.
   // Classic's drag state is component-local (unlike Modern's, which suppresses
@@ -147,7 +149,7 @@ export default function EntryTable({
               </tr>
             )}
           </tbody>
-          {showPrevious && (
+          {showPrevious && previousEntries && (
             <tbody id="previousEntries" className="flowsheetEntryData">
               {previousEntries.map((entry, index) => (
                 <EntryRow
@@ -161,20 +163,22 @@ export default function EntryTable({
             </tbody>
           )}
         </table>
-        <div
-          className="text"
-          style={{ textAlign: "center", padding: "10px 0" }}
-        >
-          <a
-            href="#"
-            onClick={(e) => {
-              e.preventDefault();
-              setShowPrevious(!showPrevious);
-            }}
+        {previousEntries && (
+          <div
+            className="text"
+            style={{ textAlign: "center", padding: "10px 0" }}
           >
-            {showPrevious ? "Hide" : "Show"} the flowsheet from the previous show
-          </a>
-        </div>
+            <a
+              href="#"
+              onClick={(e) => {
+                e.preventDefault();
+                setShowPrevious(!showPrevious);
+              }}
+            >
+              {showPrevious ? "Hide" : "Show"} the flowsheet from the previous show
+            </a>
+          </div>
+        )}
       </InfiniteScroll>
     </div>
   );

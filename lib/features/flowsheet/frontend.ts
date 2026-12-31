@@ -78,6 +78,7 @@ export const defaultFlowsheetFrontendState: FlowsheetFrontendState = {
   queue: [],
   queueIdCounter: 0,
   isDragging: false,
+  ownShow: null,
 };
 
 export const flowsheetSlice = createAppSlice({
@@ -329,6 +330,20 @@ export const flowsheetSlice = createAppSlice({
     setIsDragging: (state, action: PayloadAction<boolean>) => {
       state.isDragging = action.payload;
     },
+    /**
+     * Keeps the show the DJ is on, so that if somebody else ends it they can
+     * come back to it from another page. Tagged with the DJ because the next
+     * one to sign in may be on the same computer.
+     */
+    rememberOwnShow: (
+      state,
+      action: PayloadAction<{ showId: number; userId: string }>
+    ) => {
+      state.ownShow = action.payload;
+    },
+    forgetOwnShow: (state) => {
+      state.ownShow = null;
+    },
     reset: () => defaultFlowsheetFrontendState,
   },
   selectors: {
@@ -342,5 +357,6 @@ export const flowsheetSlice = createAppSlice({
     getIsDragging: (state) => state.isDragging,
     getConfirmedArtist: (state) => state.search.confirmedArtist,
     getResetEpoch: (state) => state.search.resetEpoch,
+    getOwnShow: (state) => state.ownShow,
   },
 });

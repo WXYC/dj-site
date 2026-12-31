@@ -35,12 +35,15 @@ export default function EntryForm({
   onSuccess,
   isLive = true,
   showId,
+  finishing = false,
 }: {
   onSuccess?: () => void;
   isLive?: boolean;
   /** The DJ's own show, sent with every add so that one made after the next DJ
    *  takes over still lands on it. Omitted while that show is not known. */
   showId?: number;
+  /** That show has ended, so the server refuses it a breakpoint. */
+  finishing?: boolean;
 }) {
   const dispatch = useAppDispatch();
   const [addToFlowsheet, { isLoading }] = useAddToFlowsheetMutation();
@@ -55,9 +58,12 @@ export default function EntryForm({
   // roles. If it stops (the current show refetches onto a program without a
   // usual role, or onto no show), the select has no option for the value, so
   // the form falls back to Track rather than keep a name field and Add the
-  // select no longer shows.
-  const entryType: EntryType =
-    isRoleEntry && !whosOn.available ? "track" : selectedEntryType;
+  // select no longer shows. Breakpoint falls back the same way once the show
+  // has ended.
+  const isWithdrawn =
+    (isRoleEntry && !whosOn.available) ||
+    (selectedEntryType === "breakpoint" && finishing);
+  const entryType: EntryType = isWithdrawn ? "track" : selectedEntryType;
   // Defaults to WXYC Library: DJs pull from the library far more often than
   // rotation, so rotation-first cost an extra switch on most entries.
   const [releaseType, setReleaseType] = useState<ReleaseType>("libraryRelease");
@@ -82,9 +88,11 @@ export default function EntryForm({
   // Residue: nothing re-renders the form on an hour boundary, so an untouched
   // message keeps naming its hour after the clock rolls past :30, until the
   // DJ's next action re-derives it.
-  const [breakpointRejection, setBreakpointRejection] = useState<string | null>(
-    null
-  );
+  const [lastBreakpointRejection, setBreakpointRejection] = useState<
+    string | null
+  >(null);
+  const breakpointRejection =
+    entryType === "breakpoint" ? lastBreakpointRejection : null;
 
   const { data: rotationData } = useGetRotationQuery();
   const breakpointHours = useCurrentBreakpointHours();
@@ -350,7 +358,9 @@ export default function EntryForm({
             {/* Renders the exact string the submit path writes, rather than
                 re-joining an hour label with the suffix, so the option cannot
                 name an hour it will not log. */}
-            <option value="breakpoint">{stationBreakpointMessage()}</option>
+            {!finishing && (
+              <option value="breakpoint">{stationBreakpointMessage()}</option>
+            )}
           </select>
           {entryType !== "track" && (
             <>
