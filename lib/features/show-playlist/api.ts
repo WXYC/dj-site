@@ -103,16 +103,16 @@ export const showPlaylistApi = createApi({
         url: "/playlist",
         params: { show_id: showId },
       }),
-      // An archived show changes only when a manager fixes a row, and that
-      // invalidates this tag, so a revisit within the window is served from
-      // cache rather than refetched.
+      // A revisit within the window draws the cached rows at once, while
+      // `useShowPlaylist` reads them again.
       keepUnusedDataFor: 600,
       providesTags: (_result, _error, { showId }) => [
         { type: "ShowPlaylist", id: showId },
       ],
-      // The shared base query soft-fails an unparseable body to null, so a
-      // transform that assumes a parsed body throws on exactly the responses
-      // that soft-fail exists to absorb.
+      // A failed read leaves the cached rows in place; the empty playlist an
+      // unparseable body would otherwise become replaces them, and any row
+      // being edited with them.
+      extraOptions: { surfaceNonJsonAsError: true },
       transformResponse: (response: ShowPlaylistWire | null) =>
         response ?? EMPTY_SHOW_PLAYLIST,
     }),

@@ -1,7 +1,13 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
-import { renderWithProviders, server, TEST_BACKEND_URL } from "@/tests/helpers";
+import {
+  createTestStore,
+  holdResponse,
+  renderWithProviders,
+  server,
+  TEST_BACKEND_URL,
+} from "@/tests/helpers";
 import {
   createTestV2MessageEntry,
   createTestV2ShowEndEntry,
@@ -12,8 +18,10 @@ import { Authorization } from "@/lib/features/admin/types";
 import {
   CLOSED_SHOW_SENTENCE,
   NOT_ON_SHOW_SENTENCE,
+  showPlaylistApi,
 } from "@/lib/features/show-playlist/api";
 import ShowView from "@/src/components/experiences/classic/playlists/ShowView";
+import ModernShowView from "@/src/components/experiences/modern/previous-sets/ShowView";
 
 const mockAuth = vi.hoisted(() => ({ id: "dj-me", authority: 1 as number }));
 vi.mock("@/src/hooks/authenticationHooks", async (importOriginal) => {
@@ -392,4 +400,54 @@ describe("classic ShowView entry editing", () => {
       expect(rowOf("la paradoja").id).toBe("");
     },
   );
+});
+
+describe("opening a show already in the cache", () => {
+  it.each([
+    ["classic", ShowView],
+    ["modern", ModernShowView],
+  ])("reads it again in %s, showing the cached rows and no loading line meanwhile", async (_name, View) => {
+    mockAuth.authority = Authorization.DJ;
+    servePlaylist(onAir);
+    const store = createTestStore();
+    await store.dispatch(
+      showPlaylistApi.endpoints.getShowPlaylist.initiate({ showId: SHOW_ID })
+    );
+    const again = holdResponse("get", `${TEST_BACKEND_URL}/flowsheet/playlist`, () =>
+      HttpResponse.json({
+        ...onAir,
+        entries: [...onAir.entries, track(3003, 3, "Cosoco")],
+      })
+    );
+    renderWithProviders(<View showId={SHOW_ID} />, { store });
+    expect(screen.getAllByText("la paradoja").length).toBeGreaterThan(0);
+    await waitFor(() => expect(again.calls.count).toBe(1));
+    expect(screen.queryByText("Loading…")).toBeNull();
+    expect(screen.queryByRole("progressbar")).toBeNull();
+
+    again.release();
+    await again.answered;
+    expect((await screen.findAllByText("Cosoco")).length).toBeGreaterThan(0);
+    expect(again.calls.count).toBe(1);
+  });
+
+  it.each([
+    ["classic", ShowView],
+    ["modern", ModernShowView],
+  ])("keeps the cached rows in %s when the new read has no readable body", async (_name, View) => {
+    mockAuth.authority = Authorization.DJ;
+    servePlaylist(onAir);
+    const store = createTestStore();
+    await store.dispatch(
+      showPlaylistApi.endpoints.getShowPlaylist.initiate({ showId: SHOW_ID })
+    );
+    const again = holdResponse("get", `${TEST_BACKEND_URL}/flowsheet/playlist`, () =>
+      HttpResponse.html("<html></html>")
+    );
+    renderWithProviders(<View showId={SHOW_ID} />, { store });
+    await waitFor(() => expect(again.calls.count).toBe(1));
+    again.release();
+    await again.answered;
+    expect(screen.getAllByText("la paradoja").length).toBeGreaterThan(0);
+  });
 });
