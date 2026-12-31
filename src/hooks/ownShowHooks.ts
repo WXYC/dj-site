@@ -17,7 +17,8 @@ export type OwnShow = {
   /**
    * - `live`: the live flowsheet, as the who-is-live roster and the feed say.
    * - `checking`: something says the DJ's show may have ended, and its playlist
-   *   has not confirmed it. The page stays as it is.
+   *   has not confirmed it, or End Show has not been answered. The page stays as
+   *   it is.
    * - `finishing`: somebody else ended the show and its playlist is still open
    *   to the DJ.
    * - `signOn`: the DJ has no show to work on.
@@ -28,13 +29,15 @@ export type OwnShow = {
   playlist: ShowPlaylistWire | undefined;
   /** Leaves an unfinished playlist for the sign-on page. */
   done: () => void;
+  /** Ends the show, and goes to the sign-on page once the server has. */
+  endShow: () => Promise<void>;
 };
 
 /**
  * A show's playlist, asked for again until the answer was requested no earlier
  * than `since`, the time of the read that raised the question: a playlist
  * cached from before it cannot settle it. A failed ask waits for `since` to
- * move, which it does with the next poll.
+ * move, which it does with the next poll, and leaves the last answer in place.
  */
 function usePlaylistAsOf(showId: number | null, since: number | null) {
   const {
@@ -59,7 +62,7 @@ function usePlaylistAsOf(showId: number | null, since: number | null) {
   }, [outdated, since, refetch]);
 
   return {
-    // A body that could not be read arrives as an empty playlist with id 0.
+    // A null body arrives as an empty playlist with id 0.
     playlist: currentData?.id === showId ? currentData : undefined,
     upToDate: settled && isSuccess && !outdated,
     answeredAt: fulfilledTimeStamp,
@@ -93,7 +96,7 @@ function endState(playlist: ShowPlaylistWire, answeredAt: number) {
 export function useOwnShow(): OwnShow {
   const dispatch = useAppDispatch();
   const { info } = useRegistry();
-  const { live, currentShow } = useShowControl();
+  const { live, currentShow, leave } = useShowControl();
   const userId = info?.id;
 
   const { rosterReadAt } = useWhoIsLiveQuery(undefined, {
@@ -124,8 +127,11 @@ export function useOwnShow(): OwnShow {
     candidate,
     candidate === null ? null : Math.max(rosterReadAt, feedReadAt)
   );
+  // One who has left is still listed; the roster can go on naming them.
   const listsUser =
-    asked.playlist?.show_djs.some((dj) => String(dj.id) === userId) ?? false;
+    asked.playlist?.show_djs.some(
+      (dj) => String(dj.id) === userId && dj.active !== false
+    ) ?? false;
   // An ended show is not one to start working on: this DJ may have ended it,
   // with the roster still naming them.
   const confirmed =
@@ -167,12 +173,19 @@ export function useOwnShow(): OwnShow {
     own !== null && (offAir || movedOn)
       ? Math.max(offAir ? rosterReadAt : 0, movedOn ? feedReadAt : 0)
       : null;
+  // While finishing, a co-host may be changing the same show. Following the
+  // feed's reads gives the playlist both the live stream's prompts and the poll.
   const { playlist, upToDate, answeredAt } = usePlaylistAsOf(
     own,
-    isFinishing ? null : hintAt
+    isFinishing ? feedReadAt : hintAt
   );
+  // Nothing is concluded while End Show is being answered: the roster already
+  // omits this DJ, and the playlist may say that their own request ended it.
+  const [ending, setEnding] = useState(false);
   const end =
-    hintAt !== null && playlist ? endState(playlist, answeredAt) : null;
+    hintAt !== null && playlist && !ending
+      ? endState(playlist, answeredAt)
+      : null;
 
   // One off-air read can be stale, so a show the server says is open is given
   // up only after a second one.
@@ -210,13 +223,27 @@ export function useOwnShow(): OwnShow {
   // by an answer rather than an event.
   useEffect(() => {
     if (leaving) {
-      dispatch(flowsheetSlice.actions.forgetOwnShow());
+      dispatch(flowsheetSlice.actions.forgetOwnShow(own));
     }
-  }, [leaving, dispatch]);
+  }, [leaving, own, dispatch]);
+
+  const endShow = async () => {
+    if (ending) {
+      return;
+    }
+    setEnding(true);
+    if (await leave()) {
+      setLeft(own);
+    }
+    setEnding(false);
+  };
 
   const phase = (): OwnShow["phase"] => {
     if (own === null) {
-      return live && left === null && notTheirs === null ? "live" : "signOn";
+      if (left !== null || notTheirs !== null) {
+        return "signOn";
+      }
+      return live ? "live" : ending ? "checking" : "signOn";
     }
     if (leaving) {
       return "signOn";
@@ -232,5 +259,6 @@ export function useOwnShow(): OwnShow {
     showId: own,
     playlist,
     done: () => setLeft(own),
+    endShow,
   };
 }

@@ -676,27 +676,60 @@ describe("leaving", () => {
     expectNoNewDjRows();
   });
 
-  it("goes straight to the sign-on page on End Show, with no message after stale reads", async () => {
+  it("keeps the page until End Show is answered, then goes to the sign-on page with no message", async () => {
     const page = await openLivePage();
-    const { click, end } = endShow(page, () => HttpResponse.json({}));
+    typeSong();
+    const input = field("songTitle");
+    const { click, end } = endShow(page, () => HttpResponse.json({ id: ENDED_SHOW }));
     await click();
-    expect(signOn()).not.toBeNull();
+    await click();
+    expectTypedText(input);
+    expect(rowOf("la paradoja")).toBeInTheDocument();
 
+    // The server has ended the show; a poll sees that before the answer lands.
     page.endOwnShow();
-    end.release();
-    await end.answered;
-    // The roster still names the DJ for one more read.
-    await page.reread("WhoIsLive");
     page.feed.liveDjId = undefined;
     await page.reread("WhoIsLive");
     await page.reread("Flowsheet");
-    await waitFor(() => expect(signOn()).not.toBeNull());
+    expectTypedText(input);
+    expect(screen.queryByText(MESSAGE)).toBeNull();
+
+    end.release();
+    await end.answered;
+    expect(end.calls.count).toBe(1);
+    expect(signOn()).not.toBeNull();
+    await page.reread("WhoIsLive");
+    expect(signOn()).not.toBeNull();
     expect(screen.queryByText(MESSAGE)).toBeNull();
     expect(page.store.getState().flowsheet.ownShow).toBeNull();
   });
 
-  it("returns to the live flowsheet when End Show fails", async () => {
+  it("keeps the page through End Show before the show is confirmed as theirs", async () => {
+    const feed = flowsheetFeedFake({
+      rows: openRows(),
+      onAir: { show_id: ENDED_SHOW },
+      liveDjId: OUTGOING,
+    });
+    server.use(...feed.handlers);
+    const page = renderWithProviders(<Main />);
+    await screen.findByText("la paradoja");
+    typeSong();
+    const input = field("songTitle");
+    const end = holdResponse("post", `${TEST_BACKEND_URL}/flowsheet/end`, () =>
+      HttpResponse.json({ message: "down" }, { status: 503 })
+    );
+    await page.user.click(screen.getByText("End Show"));
+    expectTypedText(input);
+    expect(rowOf("la paradoja")).toBeInTheDocument();
+    end.release();
+    await end.answered;
+    expectTypedText(input);
+  });
+
+  it("returns to the live flowsheet, text intact, when End Show fails", async () => {
     const page = await openLivePage();
+    typeSong();
+    const input = field("songTitle");
     const { click, end } = endShow(page, () =>
       HttpResponse.json({ message: "down" }, { status: 503 })
     );
@@ -704,28 +737,154 @@ describe("leaving", () => {
     end.release();
     await end.answered;
     expect(await screen.findByText("End Show")).toBeInTheDocument();
-    await waitFor(() =>
-      expect(page.store.getState().flowsheet.ownShow?.showId).toBe(ENDED_SHOW)
-    );
-    expect(signOn()).toBeNull();
+    expectTypedText(input);
+    expect(screen.queryByText(MESSAGE)).toBeNull();
+    expect(page.store.getState().flowsheet.ownShow?.showId).toBe(ENDED_SHOW);
   });
-});
 
-describe("the roster still naming a DJ who was taken over", () => {
-  it("gives them the sign-on page, not the new DJ's flowsheet, when End Show is refused", async () => {
+  it("lets the DJ finish when End Show is refused because the next DJ already ended the show", async () => {
     const page = await openLivePage();
-    page.takeOver({ editable_until: null });
-    page.feed.liveDjId = OUTGOING;
-    await page.reread("Flowsheet");
-    await waitFor(() => expect(page.feed.playlistReads).toContain(LIVE_SHOW));
+    typeSong();
+    const input = field("songTitle");
+    page.takeOver();
     const { click, end } = endShow(page, () =>
-      HttpResponse.json({ message: "Not on this show" }, { status: 400 })
+      HttpResponse.json(
+        { message: "Bad Request: DJ not a member of show" },
+        { status: 400 }
+      )
     );
     await click();
     end.release();
     await end.answered;
-    await waitFor(() => expect(signOn()).not.toBeNull());
+    expect(await screen.findByText(MESSAGE)).toBeInTheDocument();
+    expectTypedText(input);
     expectNoNewDjRows();
+  });
+});
+
+describe("keeping the playlist current while finishing", () => {
+  /** A co-host's song, saved to the show since the page last read it. */
+  const coHostAdds = (page: Page) => {
+    page.feed.playlists[0].entries = endedShowRows(1);
+  };
+
+  it("shows a co-host's change on the next read, keeping typed text and an open row", async () => {
+    const page = await openFinishingPage();
+    typeSong();
+    const input = field("songTitle");
+    await page.user.click(
+      within(rowOf("la paradoja")).getByRole("button", { name: "Actions" })
+    );
+    await page.user.click(screen.getByRole("menuitem", { name: "Edit" }));
+    setFieldValue(field("track_title"), "Cosoco");
+    const row = field("track_title");
+
+    coHostAdds(page);
+    await page.reread("Flowsheet");
+    expect(await screen.findByText("Ping Pong")).toBeInTheDocument();
+    expectTypedText(input);
+    expect(field("track_title")).toBe(row);
+    expect(row).toHaveValue("Cosoco");
+  });
+
+  it("finishes a drag that a read lands in the middle of", async () => {
+    const page = await openFinishingPage();
+    fireEvent.dragStart(rowOf("Call Your Name"));
+    coHostAdds(page);
+    await page.reread("Flowsheet");
+    await screen.findByText("Ping Pong");
+    fireEvent.dragOver(rowOf("la paradoja"));
+    fireEvent.drop(rowOf("la paradoja"));
+    await waitFor(() => expect(page.feed.writes).toHaveLength(1));
+    expect(page.feed.writes[0].body).toEqual({ entry_id: 200, new_position: 3 });
+  });
+
+  it.each([
+    ["fails", () => HttpResponse.json({ message: "down" }, { status: 503 })],
+    ["has no readable body", () => HttpResponse.html("<html></html>")],
+  ])("keeps the page and its rows when a read %s", async (_name, respond) => {
+    const page = await openFinishingPage();
+    typeSong();
+    const input = field("songTitle");
+    // The feed has moved past this show, so only its playlist holds the rows.
+    page.feed.rows = LIVE_SHOW_ROWS;
+    let asks = 0;
+    server.use(
+      http.get(`${TEST_BACKEND_URL}/flowsheet/playlist`, () => {
+        asks += 1;
+        return respond();
+      })
+    );
+    await page.reread("Flowsheet");
+    await waitFor(() => expect(asks).toBe(1));
+    await renderedFrame();
+    expect(screen.getByText(MESSAGE)).toBeInTheDocument();
+    expect(rowOf("la paradoja")).toBeInTheDocument();
+    expectTypedText(input);
+  });
+
+  it("shows an edit sent just before the takeover whose answer lands after the playlist", async () => {
+    const page = await openLivePage();
+    const patch = holdResponse("patch", `${TEST_BACKEND_URL}/flowsheet/`, () => {
+      const [show] = page.feed.playlists;
+      show.entries = show.entries.map((e) =>
+        e.id === 201 ? ({ ...e, track_title: "Cosoco" } as typeof e) : e
+      );
+      return HttpResponse.json({});
+    });
+    await page.user.click(
+      within(rowOf("la paradoja")).getByRole("button", { name: "Actions" })
+    );
+    await page.user.click(screen.getByRole("menuitem", { name: "Edit" }));
+    setFieldValue(field("track_title"), "Cosoco");
+    await page.user.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(patch.calls.count).toBe(1));
+    page.takeOver();
+    await page.reread("WhoIsLive");
+    await screen.findByText(MESSAGE);
+    expect(screen.queryByText("Cosoco")).toBeNull();
+
+    patch.release();
+    await patch.answered;
+    expect(await screen.findByText("Cosoco")).toBeInTheDocument();
+  });
+});
+
+describe("the roster still naming a DJ", () => {
+  it("does not take back a co-host who has left the open show", async () => {
+    const feed = flowsheetFeedFake({
+      rows: openRows(),
+      onAir: { show_id: ENDED_SHOW },
+      liveDjId: OUTGOING,
+      playlists: [
+        showPlaylistOf(ENDED_SHOW, OUTGOING, openRows(), {
+          show_djs: [
+            { id: INCOMING, dj_name: "Test DJ", active: true },
+            { id: OUTGOING, dj_name: "Test DJ", active: false },
+          ],
+        }),
+      ],
+    });
+    server.use(...feed.handlers);
+    const { store } = renderWithProviders(<Main />);
+    await waitFor(() => expect(signOn()).not.toBeNull());
+    expect(feed.playlistReads).toContain(ENDED_SHOW);
+    expect(store.getState().flowsheet.ownShow).toBeNull();
+  });
+
+  it("moves to the DJ's next show when the old one's end is read at the same moment", async () => {
+    const page = await openLivePage();
+    page.takeOver({ editable_until: oneHourAgo() });
+    page.feed.playlists[1] = showPlaylistOf(LIVE_SHOW, OUTGOING, LIVE_SHOW_ROWS);
+    page.feed.liveDjId = OUTGOING;
+    await page.reread("Flowsheet");
+    await waitFor(() =>
+      expect(page.store.getState().flowsheet.ownShow?.showId).toBe(LIVE_SHOW)
+    );
+    await renderedFrame();
+    expect(page.store.getState().flowsheet.ownShow?.showId).toBe(LIVE_SHOW);
+    expect(rowOf("Back, Baby")).toBeInTheDocument();
+    expect(signOn()).toBeNull();
   });
 
   it("moves a DJ who started another show elsewhere to that show", async () => {
