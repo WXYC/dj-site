@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import {
   createTestStore,
@@ -8,6 +8,7 @@ import {
   server,
   TEST_BACKEND_URL,
 } from "@/tests/helpers";
+import { setFieldValue } from "@/tests/helpers/field-value";
 import {
   createTestV2MessageEntry,
   createTestV2ShowEndEntry,
@@ -92,6 +93,9 @@ const servePlaylist = (body: ReturnType<typeof show>) =>
 
 const ended = show({ end_time: "2026-08-23T00:01:00.000Z" });
 const onAir = show({ end_time: null, show_djs: [{ id: "dj-me", dj_name: "Me" }] });
+/** Found while a dialog is open too, which hides the page behind it. */
+const editDetails = () =>
+  screen.queryByRole("button", { name: "Edit show details", hidden: true });
 const rowOf = (title: string) => screen.getByText(title).closest("tr")!;
 
 beforeEach(() => {
@@ -402,21 +406,18 @@ describe("classic ShowView entry editing", () => {
   );
 });
 
-const FAILED_READS = (
-  [
-    ["classic", ShowView],
-    ["modern", ModernShowView],
-  ] as const
-).flatMap(([name, View]) => [
+const VIEWS = [
+  ["classic", ShowView],
+  ["modern", ModernShowView],
+] as const;
+
+const FAILED_READS = VIEWS.flatMap(([name, View]) => [
   [name, "has no readable body", View, () => HttpResponse.html("<html></html>")] as const,
   [name, "fails", View, () => HttpResponse.json({ message: "down" }, { status: 503 })] as const,
 ]);
 
 describe("opening a show already in the cache", () => {
-  it.each([
-    ["classic", ShowView],
-    ["modern", ModernShowView],
-  ])("reads it again in %s, showing the cached rows and no loading line meanwhile", async (_name, View) => {
+  it.each(VIEWS)("reads it again in %s, showing the cached rows and no loading line meanwhile", async (_name, View) => {
     mockAuth.authority = Authorization.DJ;
     servePlaylist(onAir);
     const store = createTestStore();
@@ -472,7 +473,7 @@ describe("walking to a show not in the cache", () => {
         show_djs: [{ id: "dj-other", dj_name: "Test DJ" }],
       })
     );
-    const { user, rerender } = renderWithProviders(<View showId={SHOW_ID} />);
+    const { rerender } = renderWithProviders(<View showId={SHOW_ID} />);
     expect((await screen.findAllByText("la paradoja")).length).toBeGreaterThan(0);
     expect(screen.getByText(/Disc Jockey: Test DJ/)).toBeInTheDocument();
 
@@ -486,7 +487,111 @@ describe("walking to a show not in the cache", () => {
     expect(screen.queryByText(/Disc Jockey/)).toBeNull();
     expect(screen.queryByText("Sonamos Hour")).toBeNull();
     expect(screen.getByText(/No entries recorded for this show/)).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Edit show details" }));
+    expect(editDetails()).toBeNull();
+  });
+});
+
+describe("editing a show's details", () => {
+  const PLAYLIST = `${TEST_BACKEND_URL}/flowsheet/playlist`;
+  const next = { ...ended, id: SHOW_ID + 1, show_name: "Drag City Hour" };
+  let writes: unknown[] = [];
+
+  beforeEach(() => {
+    mockAuth.authority = Authorization.MD;
+    writes = [];
+    server.use(
+      http.get(`${TEST_BACKEND_URL}/specialty-shows`, () => HttpResponse.json([])),
+      http.patch(`${TEST_BACKEND_URL}/flowsheet/shows/:id`, async ({ request }) => {
+        writes.push(await request.json());
+        return HttpResponse.json({});
+      }),
+    );
+  });
+
+  it.each(VIEWS)("is not offered in %s until a show opened cold has loaded", async (_name, View) => {
+    const read = holdResponse("get", PLAYLIST, () => HttpResponse.json(ended));
+    renderWithProviders(<View showId={SHOW_ID} />);
+    await waitFor(() => expect(read.calls.count).toBe(1));
+    expect(editDetails()).toBeNull();
+    read.release();
+    await read.answered;
+    expect(editDetails()).toBeInTheDocument();
+  });
+
+  it.each(VIEWS)("is not offered in %s until a show walked to has loaded", async (_name, View) => {
+    servePlaylist(ended);
+    const { rerender } = renderWithProviders(<View showId={SHOW_ID} />);
+    await waitFor(() => expect(editDetails()).toBeInTheDocument());
+    const read = holdResponse("get", PLAYLIST, () => HttpResponse.json(next));
+    rerender(<View showId={next.id} />);
+    await waitFor(() => expect(read.calls.count).toBe(1));
+    expect(editDetails()).toBeNull();
+    read.release();
+    await read.answered;
+    expect(editDetails()).toBeInTheDocument();
+  });
+
+  it.each(FAILED_READS)("is not offered in %s when a cold read %s", async (_name, _failure, View, respond) => {
+    const read = holdResponse("get", PLAYLIST, respond);
+    renderWithProviders(<View showId={SHOW_ID} />);
+    await waitFor(() => expect(read.calls.count).toBe(1));
+    read.release();
+    await read.answered;
+    expect(editDetails()).toBeNull();
+  });
+
+  it.each(VIEWS)("does not carry an open dialog's values to another show in %s", async (_name, View) => {
+    server.use(
+      http.get(PLAYLIST, ({ request }) =>
+        HttpResponse.json(
+          new URL(request.url).searchParams.get("show_id") === String(next.id) ? next : ended
+        )
+      )
+    );
+    const store = createTestStore();
+    for (const showId of [SHOW_ID, next.id]) {
+      await store.dispatch(showPlaylistApi.endpoints.getShowPlaylist.initiate({ showId }));
+    }
+    const { user, rerender } = renderWithProviders(<View showId={SHOW_ID} />, { store });
+    await user.click(editDetails()!);
+    setFieldValue(screen.getByDisplayValue("Sonamos Hour"), "Typed for the first show");
+
+    rerender(<View showId={next.id} />);
+    expect(screen.queryByDisplayValue("Typed for the first show")).toBeNull();
     expect(screen.queryByDisplayValue("Sonamos Hour")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(writes).toEqual([]);
+  });
+
+  it.each(VIEWS)("keeps the button and an open dialog's edits through a refresh in %s", async (_name, View) => {
+    servePlaylist(ended);
+    const { user, store } = renderWithProviders(<View showId={SHOW_ID} />);
+    await waitFor(() => expect(editDetails()).toBeInTheDocument());
+    await user.click(editDetails()!);
+    const input = screen.getByDisplayValue("Sonamos Hour");
+    setFieldValue(input, "Sonamos Night");
+
+    const read = holdResponse("get", PLAYLIST, () =>
+      HttpResponse.json({ ...ended, entries: [...ended.entries, track(3003, 3, "Cosoco")] })
+    );
+    act(() => {
+      void store.dispatch(
+        showPlaylistApi.endpoints.getShowPlaylist.initiate(
+          { showId: SHOW_ID },
+          { forceRefetch: true, subscribe: false }
+        )
+      );
+    });
+    await waitFor(() => expect(read.calls.count).toBe(1));
+    const expectUnchanged = () => {
+      expect(screen.getByDisplayValue("Sonamos Night")).toBe(input);
+      expect(editDetails()).toBeInTheDocument();
+    };
+    expectUnchanged();
+    read.release();
+    await read.answered;
+    expect(screen.getAllByText("Cosoco").length).toBeGreaterThan(0);
+    expectUnchanged();
   });
 });

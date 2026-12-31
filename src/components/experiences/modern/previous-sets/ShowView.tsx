@@ -100,7 +100,7 @@ export default function ShowView({
           {show.djName && (
             <Typography level="body-sm">Disc Jockey: {show.djName}</Typography>
           )}
-          {canEdit && (
+          {canEdit && show.isLoaded && (
             <Button size="sm" variant="outlined" color="neutral" onClick={() => setEditing(true)}>
               {specialtyCopy.editDetails}
             </Button>
@@ -128,8 +128,10 @@ export default function ShowView({
         </Box>
       </Sheet>
 
-      {editing && (
+      {/* Mounted per loaded show: it copies the show's values when it mounts. */}
+      {editing && show.isLoaded && (
         <EditShowDetailsDialog
+          key={showId}
           showId={showId}
           specialty={show.specialty}
           showName={show.showName}
