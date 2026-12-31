@@ -92,7 +92,7 @@ export default function ShowView({
             </th>
             <th style={{ width: "40%", textAlign: "left" }} className="redlabel">
               {show.djName ? `Disc Jockey: ${show.djName}` : null}
-              {canEdit && (
+              {canEdit && show.isLoaded && (
                 <>
                   <br />
                   <button type="button" onClick={() => setEditing(true)}>
@@ -105,8 +105,10 @@ export default function ShowView({
         </tbody>
       </table>
 
-      {editing && (
+      {/* Mounted per loaded show: it copies the show's values when it mounts. */}
+      {editing && show.isLoaded && (
         <EditShowDetailsDialog
+          key={showId}
           showId={showId}
           specialty={show.specialty}
           showName={show.showName}

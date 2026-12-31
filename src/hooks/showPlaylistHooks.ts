@@ -65,6 +65,12 @@ export type ShowPlaylist = {
   djIds: string[];
   entries: ReturnType<typeof v2ToRangeShape>[];
   isLoading: boolean;
+  /**
+   * The fields above are this show's own, and stay so while it refreshes. False
+   * before the first answer or after a failed one, when they are placeholders
+   * an editor must not start from.
+   */
+  isLoaded: boolean;
   /** The id resolved to no show — a typo or a scraped URL, not an outage. */
   notFound: boolean;
 };
@@ -87,6 +93,8 @@ export function useShowPlaylist(showId: number | null): ShowPlaylist {
   );
   // Rows already on screen are not announced as loading while they refresh.
   const isLoading = isFetching && data === undefined;
+  // A null body arrives as an empty playlist with id 0.
+  const isLoaded = data !== undefined && data.id === showId;
 
   // Only a 404 means "no such show". Telling a DJ their show does not exist
   // because the response failed to parse is a different, wrong claim.
@@ -149,9 +157,10 @@ export function useShowPlaylist(showId: number | null): ShowPlaylist {
         .sort((a, b) => a.play_order - b.play_order)
         .map(v2ToRangeShape),
       isLoading,
+      isLoaded,
       notFound,
     };
-  }, [data, isLoading, notFound]);
+  }, [data, isLoading, isLoaded, notFound]);
 }
 
 /**
