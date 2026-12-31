@@ -1,3 +1,4 @@
+import { Profiler } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   act,
@@ -67,6 +68,14 @@ vi.mock("@/src/components/experiences/classic/Navigation", () => ({
   default: () => null,
 }));
 
+const FAILED_READS: [string, () => Response][] = [
+  ["fails", () => HttpResponse.json({ message: "down" }, { status: 503 })],
+  ["has no readable body", () => HttpResponse.html("<html></html>")],
+];
+
+/** Two reads answered in the same millisecond are one read to the page. */
+const nextMillisecond = () => new Promise((resolve) => setTimeout(resolve, 2));
+
 const inOneHour = () => new Date(Date.now() + 3_600_000).toISOString();
 const oneHourAgo = () => new Date(Date.now() - 3_600_000).toISOString();
 
@@ -97,7 +106,12 @@ async function openLivePage({ program, unconfirmed = false }: Options = {}) {
     ...feed.handlers,
     http.get(`${TEST_BACKEND_URL}/specialty-shows`, () => HttpResponse.json([]))
   );
-  const view = renderWithProviders(<Main />);
+  let commits = 0;
+  const view = renderWithProviders(
+    <Profiler id="flowsheet" onRender={() => (commits += 1)}>
+      <Main />
+    </Profiler>
+  );
   await screen.findByText("la paradoja");
   await waitFor(() => expect(feed.playlistReads).toContain(ENDED_SHOW));
   if (!unconfirmed) {
@@ -108,8 +122,7 @@ async function openLivePage({ program, unconfirmed = false }: Options = {}) {
 
   /** Reads one of the two again, as a poll does. */
   const reread = async (which: "WhoIsLive" | "Flowsheet") => {
-    // Two reads answered in one millisecond would be one read to the page.
-    await new Promise((resolve) => setTimeout(resolve, 2));
+    await nextMillisecond();
     const again = { forceRefetch: true, subscribe: false };
     await act(async () => {
       await (which === "WhoIsLive"
@@ -144,7 +157,7 @@ async function openLivePage({ program, unconfirmed = false }: Options = {}) {
     feed.liveDjId = INCOMING;
   };
 
-  return { ...view, feed, reread, takeOver, endOwnShow };
+  return { ...view, feed, reread, takeOver, endOwnShow, commits: () => commits };
 }
 
 type Page = Awaited<ReturnType<typeof openLivePage>>;
@@ -165,6 +178,12 @@ const optionValues = () => Array.from(entryType().options, (o) => o.value);
 const add = () => screen.getByRole("button", { name: "Add" });
 const rowOf = (title: string) =>
   screen.getByText(title).closest("tr") as HTMLTableRowElement;
+const menuItem = async (page: Page, title: string, name: RegExp) => {
+  await page.user.click(
+    within(rowOf(title)).getByRole("button", { name: "Actions" })
+  );
+  await page.user.click(await screen.findByRole("menuitem", { name }));
+};
 const signOn = () =>
   screen.queryByRole("button", { name: "Sign on and Start the Show!" });
 const typeSong = () => {
@@ -290,10 +309,7 @@ describe("Classic flowsheet when the next DJ takes over", () => {
     expect(screen.queryByText(MESSAGE)).toBeNull();
   });
 
-  it.each([
-    ["fails", () => HttpResponse.json({ message: "down" }, { status: 503 })],
-    ["has no readable body", () => HttpResponse.html("<html></html>")],
-  ])("keeps the page when the playlist read %s, and the next poll asks again", async (_name, respond) => {
+  it.each(FAILED_READS)("keeps the page when the playlist read %s, and the next poll asks again", async (_name, respond) => {
     const page = await openLivePage();
     typeSong();
     const input = field("songTitle");
@@ -333,6 +349,14 @@ describe("whose show it is", () => {
     expect(page.feed.playlistReads).toEqual([ENDED_SHOW]);
   });
 
+  it("does not re-render a settled live page on a roster poll that changes nothing", async () => {
+    const page = await openLivePage();
+    await page.reread("WhoIsLive");
+    const before = page.commits();
+    await page.reread("WhoIsLive");
+    expect(page.commits()).toBe(before);
+  });
+
   it("keeps the flowsheet up while a playlist from before the DJ joined is read again", async () => {
     const beforeJoining = showPlaylistOf(ENDED_SHOW, INCOMING, openRows());
     const feed = flowsheetFeedFake({
@@ -346,7 +370,7 @@ describe("whose show it is", () => {
       showPlaylistApi.endpoints.getShowPlaylist.initiate({ showId: ENDED_SHOW })
     );
     // The reads that say the DJ is live must be later than the playlist's.
-    await new Promise((resolve) => setTimeout(resolve, 2));
+    await nextMillisecond();
     feed.liveDjId = OUTGOING;
     const asked = holdResponse(
       "get",
@@ -386,10 +410,7 @@ describe("whose show it is", () => {
 describe("a row open for editing", () => {
   it("keeps its unsaved text through the takeover", async () => {
     const page = await openLivePage();
-    await page.user.click(
-      within(rowOf("la paradoja")).getByRole("button", { name: "Actions" })
-    );
-    await page.user.click(screen.getByRole("menuitem", { name: "Edit" }));
+    await menuItem(page, "la paradoja", /edit/i);
     setFieldValue(field("track_title"), "Cosoco");
     const input = field("track_title");
     page.takeOver();
@@ -529,13 +550,6 @@ describe("the rows while finishing", () => {
     expect(within(song).getByLabelText("Drag to reorder")).toBeInTheDocument();
     expectNoNewDjRows();
   });
-
-  const menuItem = async (page: Page, title: string, name: RegExp) => {
-    await page.user.click(
-      within(rowOf(title)).getByRole("button", { name: "Actions" })
-    );
-    await page.user.click(await screen.findByRole("menuitem", { name }));
-  };
 
   it("edits a row", async () => {
     const page = await openFinishingPage();
@@ -836,10 +850,7 @@ describe("keeping the playlist current while finishing", () => {
     const page = await openFinishingPage();
     typeSong();
     const input = field("songTitle");
-    await page.user.click(
-      within(rowOf("la paradoja")).getByRole("button", { name: "Actions" })
-    );
-    await page.user.click(screen.getByRole("menuitem", { name: "Edit" }));
+    await menuItem(page, "la paradoja", /edit/i);
     setFieldValue(field("track_title"), "Cosoco");
     const row = field("track_title");
 
@@ -863,10 +874,7 @@ describe("keeping the playlist current while finishing", () => {
     expect(page.feed.writes[0].body).toEqual({ entry_id: 200, new_position: 3 });
   });
 
-  it.each([
-    ["fails", () => HttpResponse.json({ message: "down" }, { status: 503 })],
-    ["has no readable body", () => HttpResponse.html("<html></html>")],
-  ])("keeps the page and its rows when a read %s", async (_name, respond) => {
+  it.each(FAILED_READS)("keeps the page and its rows when a read %s", async (_name, respond) => {
     const page = await openFinishingPage();
     typeSong();
     const input = field("songTitle");
@@ -896,10 +904,7 @@ describe("keeping the playlist current while finishing", () => {
       );
       return HttpResponse.json({});
     });
-    await page.user.click(
-      within(rowOf("la paradoja")).getByRole("button", { name: "Actions" })
-    );
-    await page.user.click(screen.getByRole("menuitem", { name: "Edit" }));
+    await menuItem(page, "la paradoja", /edit/i);
     setFieldValue(field("track_title"), "Cosoco");
     await page.user.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(patch.calls.count).toBe(1));

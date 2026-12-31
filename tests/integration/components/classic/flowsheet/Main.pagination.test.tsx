@@ -44,6 +44,7 @@ const mockUseShowControl = vi.fn();
 
 vi.mock("@/src/hooks/flowsheetHooks", () => ({
   useFlowsheet: () => mockUseFlowsheet(),
+  useFlowsheetActions: () => ({}),
   useShowControl: () => mockUseShowControl(),
 }));
 

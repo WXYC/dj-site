@@ -89,6 +89,9 @@ function endState(playlist: ShowPlaylistWire, answeredAt: number) {
     : "over";
 }
 
+/** What was settled about one of the DJ's shows; it says nothing of another. */
+type Decision = { showId: number; is: "finishing" | "left" };
+
 /**
  * Whose show the Classic flowsheet is working on, across a takeover.
  *
@@ -97,6 +100,9 @@ function endState(playlist: ShowPlaylistWire, answeredAt: number) {
  * this DJ's: only its playlist naming them does. A show so confirmed is kept in
  * the flowsheet slice, so an unfinished playlist survives a visit to another
  * page, and is replaced only by a later show confirmed the same way.
+ *
+ * What it has decided, and an End Show in progress, are local state: a page
+ * calls it once and passes the result down.
  */
 export function useOwnShow(): OwnShow {
   const dispatch = useAppDispatch();
@@ -104,12 +110,6 @@ export function useOwnShow(): OwnShow {
   const { live, currentShow, leave } = useShowControl();
   const userId = info?.id;
 
-  const { rosterReadAt } = useWhoIsLiveQuery(undefined, {
-    skip: !userId,
-    selectFromResult: ({ fulfilledTimeStamp }) => ({
-      rosterReadAt: fulfilledTimeStamp ?? 0,
-    }),
-  });
   const { feedReadAt } = useGetInfiniteEntriesInfiniteQuery(undefined, {
     skip: !userId,
     selectFromResult: ({ fulfilledTimeStamp }) => ({
@@ -122,6 +122,16 @@ export function useOwnShow(): OwnShow {
     remembered !== null && remembered.userId === userId
       ? remembered.showId
       : null;
+
+  // The time matters only once something is in doubt. Reading it while the DJ
+  // is live on their own show would re-render the page on every poll.
+  const isSettledLive = live && own !== null && currentShow === own;
+  const { rosterReadAt } = useWhoIsLiveQuery(undefined, {
+    skip: !userId,
+    selectFromResult: ({ fulfilledTimeStamp = 0 }) => ({
+      rosterReadAt: isSettledLive ? 0 : fulfilledTimeStamp,
+    }),
+  });
 
   // The current show, while it is not known to be this DJ's. Ids only grow, so
   // a show before their own is a feed read from before they signed on, and a
@@ -172,8 +182,14 @@ export function useOwnShow(): OwnShow {
 
   const offAir = !live && rosterReadAt > 0;
   const movedOn = own !== null && currentShow > own;
-  const [finishing, setFinishing] = useState<number | null>(null);
-  const isFinishing = own !== null && finishing === own;
+  // Outlives `own`: the roster can go on naming a DJ who has left, and without
+  // it the next DJ's flowsheet would appear. "finishing" is kept once reached:
+  // a refused write rereads the playlist, and an `editable_until` that has just
+  // passed must not take the typed text away.
+  const [decision, setDecision] = useState<Decision | null>(null);
+  const decided =
+    own !== null && decision?.showId === own ? decision.is : null;
+  const isFinishing = decided === "finishing";
   const hintAt =
     own !== null && (offAir || movedOn)
       ? Math.max(offAir ? rosterReadAt : 0, movedOn ? feedReadAt : 0)
@@ -197,42 +213,40 @@ export function useOwnShow(): OwnShow {
   // One off-air read can be stale, so a show the server says is open is given
   // up only after a second one.
   const [offAirSince, setOffAirSince] = useState<number | null>(null);
-  if (offAir && offAirSince === null) {
-    setOffAirSince(rosterReadAt);
-  }
-  if (live && offAirSince !== null) {
-    setOffAirSince(null);
+  const nextOffAirSince = offAir ? (offAirSince ?? rosterReadAt) : null;
+  if (nextOffAirSince !== offAirSince) {
+    setOffAirSince(nextOffAirSince);
   }
   const settledOffAir =
     offAir && offAirSince !== null && rosterReadAt > offAirSince;
 
-  // Kept once reached: a refused write rereads the playlist, and an
-  // `editable_until` that has just passed must not take the typed text away.
-  if (end === "finishable" && !isFinishing) {
-    setFinishing(own);
+  if (own !== null && decided === null) {
+    if (end === "finishable") {
+      setDecision({ showId: own, is: "finishing" });
+    } else if (
+      end === "over" ||
+      (end === "open" && upToDate && settledOffAir)
+    ) {
+      setDecision({ showId: own, is: "left" });
+    }
+  }
+  if (decision !== null && own === null && !live) {
+    setDecision(null);
   }
 
-  // The show the DJ was sent to the sign-on page from. The roster can still
-  // name them, and without this the next DJ's flowsheet would appear.
-  const [left, setLeft] = useState<number | null>(null);
-  const nothingToFinish =
-    !isFinishing &&
-    (end === "over" || (end === "open" && upToDate && settledOffAir));
-  if (nothingToFinish && left !== own) {
-    setLeft(own);
-  }
-  if (left !== null && own === null && !live) {
-    setLeft(null);
-  }
-  const leaving = own !== null && left === own;
-
-  // The remembered show lives in the slice, and `nothingToFinish` is reached
-  // by an answer rather than an event.
+  // The remembered show lives in the slice, and "left" can be reached by an
+  // answer rather than an event.
   useEffect(() => {
-    if (leaving) {
+    if (own !== null && decided === "left") {
       dispatch(flowsheetSlice.actions.forgetOwnShow(own));
     }
-  }, [leaving, own, dispatch]);
+  }, [decided, own, dispatch]);
+
+  const done = () => {
+    if (own !== null) {
+      setDecision({ showId: own, is: "left" });
+    }
+  };
 
   const endShow = async () => {
     if (ending !== null) {
@@ -241,7 +255,7 @@ export function useOwnShow(): OwnShow {
     const shown = own ?? currentShow;
     setEnding(shown);
     if (await leave()) {
-      setLeft(shown);
+      setDecision({ showId: shown, is: "left" });
     }
     setEnding(null);
   };
@@ -251,18 +265,15 @@ export function useOwnShow(): OwnShow {
       if (ending !== null) {
         return "checking";
       }
-      if (left !== null || notTheirs !== null) {
+      if (decision?.is === "left" || notTheirs !== null) {
         return "signOn";
       }
       return live ? "live" : "signOn";
     }
-    if (leaving) {
-      return "signOn";
+    if (decided !== null) {
+      return decided === "left" ? "signOn" : "finishing";
     }
-    if (isFinishing) {
-      return "finishing";
-    }
-    return live && currentShow === own ? "live" : "checking";
+    return isSettledLive ? "live" : "checking";
   };
 
   return {
@@ -270,7 +281,7 @@ export function useOwnShow(): OwnShow {
     showId: own,
     rowsShowId: own ?? ending,
     playlist,
-    done: () => setLeft(own),
+    done,
     endShow,
   };
 }
