@@ -42,7 +42,11 @@ export default function ShowView({
   const show = useShowPlaylist(showId);
   const canEdit = useCanEditShowRows(show);
   const actions = usePastShowEntryActions(showId);
-  const [editing, setEditing] = useState(false);
+  const [editingShowId, setEditingShowId] = useState<number | null>(null);
+  // Cleared, not only compared, so coming back does not reopen the dialog.
+  if (editingShowId !== null && editingShowId !== showId) {
+    setEditingShowId(null);
+  }
 
   useScrollToShowEntry(highlightedEntryId, show.entries.length);
 
@@ -101,7 +105,7 @@ export default function ShowView({
             <Typography level="body-sm">Disc Jockey: {show.djName}</Typography>
           )}
           {canEdit && show.isLoaded && (
-            <Button size="sm" variant="outlined" color="neutral" onClick={() => setEditing(true)}>
+            <Button size="sm" variant="outlined" color="neutral" onClick={() => setEditingShowId(showId)}>
               {specialtyCopy.editDetails}
             </Button>
           )}
@@ -128,15 +132,14 @@ export default function ShowView({
         </Box>
       </Sheet>
 
-      {/* Mounted per loaded show: it copies the show's values when it mounts. */}
-      {editing && show.isLoaded && (
+      {/* Only once loaded: it copies the show's values when it mounts. */}
+      {editingShowId === showId && show.isLoaded && (
         <EditShowDetailsDialog
-          key={showId}
           showId={showId}
           specialty={show.specialty}
           showName={show.showName}
           startTime={show.startTime}
-          onClose={() => setEditing(false)}
+          onClose={() => setEditingShowId(null)}
         />
       )}
 
