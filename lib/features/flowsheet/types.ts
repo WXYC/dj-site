@@ -30,6 +30,8 @@ export type FlowsheetFrontendState = {
   queue: FlowsheetSongEntry[];
   queueIdCounter: number;
   isDragging: boolean;
+  /** The last show confirmed as this DJ's, and which DJ that was. */
+  ownShow: { showId: number; userId: string } | null;
 };
 
 export type FlowsheetQuery = {

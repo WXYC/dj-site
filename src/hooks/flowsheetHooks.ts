@@ -345,6 +345,8 @@ export const useShowControl = () => {
     }
 
     dispatch(flowsheetSlice.actions.clearQueue());
+    // A show this DJ ends is not one they are left to finish.
+    dispatch(flowsheetSlice.actions.forgetOwnShow());
     // Tag invalidation from the mutation handles refetching
     leaveFunction({ dj_id: userData.id });
   };
