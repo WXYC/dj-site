@@ -359,6 +359,7 @@ export const useDeviceAuthorization = () => {
   useEffect(() => {
     let cancelled = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
+    let signedIn = false;
     const clientId =
       process.env.NEXT_PUBLIC_DEVICE_AUTH_CLIENT_ID || "dj-site";
 
@@ -415,6 +416,7 @@ export const useDeviceAuthorization = () => {
           // The successful poll set the session cookie; drop any stale cached
           // bearer (WXYC/dj-site#596), then read the user back off the session.
           clearTokenCache();
+          signedIn = true;
           let user:
             | { id?: string; hasCompletedOnboarding?: boolean }
             | undefined;
@@ -448,6 +450,12 @@ export const useDeviceAuthorization = () => {
     return () => {
       cancelled = true;
       if (timer) clearTimeout(timer);
+      // The raw authFetch poll never refetches better-auth's session store, so
+      // signal it here. Not before unmount: a session seen on /login with a
+      // mismatched theme reloads the page and cancels the navigation.
+      if (signedIn) {
+        authClient.$store.notify("$sessionSignal");
+      }
     };
     // Intentionally keyed only on `restartNonce`: the flow must start exactly
     // once per mount and once per restart(). `router` is deliberately omitted —
