@@ -3,8 +3,8 @@ import {
   convertQueryToSubmission,
   convertDJsOnAir,
   convertRangeEntry,
+  convertFlowsheetPage,
   convertV2Entry,
-  convertV2FlowsheetResponse,
   entryToFreezePayload,
   extractFlowsheetEntries,
   formatOnAirSummary,
@@ -17,6 +17,8 @@ import type {
   FlowsheetBreakpointEntry,
   FlowsheetMessageEntry,
   FlowsheetSpotlightEntry,
+  FlowsheetV2EntryJSON,
+  FlowsheetV2PaginatedResponseJSON,
 } from "@/lib/features/flowsheet/types";
 import {
   isFlowsheetBreakpointEntry,
@@ -857,7 +859,7 @@ describe("flowsheet conversions", () => {
         const entry = createTestV2TrackEntry({ show_id: null });
         const result = convertV2Entry(entry);
 
-        // 0 is a plausible real show id; -1 matches primaryShowId's sentinel
+        // 0 is a plausible real show id; -1 matches currentShowId's sentinel
         // so orphaned entries can never partition into an actual show (#629).
         expect(result.show_id).toBe(-1);
       });
@@ -986,69 +988,67 @@ describe("flowsheet conversions", () => {
       );
     });
 
-    describe("convertV2FlowsheetResponse", () => {
-      it("should convert and sort entries by id descending", () => {
-        const entries = [
-          createTestV2TrackEntry({ id: 1, play_order: 99 }),
-          createTestV2TrackEntry({ id: 3, play_order: 1 }),
-          createTestV2TrackEntry({ id: 2, play_order: 50 }),
-        ];
-        const result = convertV2FlowsheetResponse(entries);
-
-        expect(result.map((e) => e.id)).toEqual([3, 2, 1]);
+    describe("convertFlowsheetPage", () => {
+      const body = (
+        entries: FlowsheetV2EntryJSON[],
+        fields: Partial<FlowsheetV2PaginatedResponseJSON> = {}
+      ): FlowsheetV2PaginatedResponseJSON => ({
+        entries,
+        page: 0,
+        limit: 20,
+        total: entries.length,
+        total_pages: 1,
+        ...fields,
       });
 
-      it("should handle empty array", () => {
-        const result = convertV2FlowsheetResponse([]);
-        expect(result).toEqual([]);
+      // Neither id nor play_order descends here: the late entry (206) follows
+      // its show's last song, and play_order restarts with each show.
+      const SERVER_ORDER = [
+        createTestV2TrackEntry({ id: 204, play_order: 2 }),
+        createTestV2ShowStartEntry({ id: 203, play_order: 1 }),
+        createTestV2ShowEndEntry({ id: 202, play_order: 13 }),
+        createTestV2TrackEntry({ id: 206, play_order: 12 }),
+        createTestV2BreakpointEntry({ id: 201, play_order: 11 }),
+      ];
+
+      it.each([
+        ["a paginated response", body(SERVER_ORDER)],
+        ["a bare array", SERVER_ORDER],
+      ])("keeps the server's order for %s", (_name, response) => {
+        expect(convertFlowsheetPage(response).entries.map((e) => e.id)).toEqual([
+          204, 203, 202, 206, 201,
+        ]);
       });
 
-      it("should handle mixed entry types sorted by id descending", () => {
-        const entries = [
-          createTestV2ShowStartEntry({ id: 1, play_order: 1 }),
-          createTestV2TrackEntry({ id: 2, play_order: 2 }),
-          createTestV2BreakpointEntry({ id: 3, play_order: 3 }),
-          createTestV2TrackEntry({ id: 4, play_order: 4 }),
-          createTestV2ShowEndEntry({ id: 5, play_order: 5 }),
-        ];
-        const result = convertV2FlowsheetResponse(entries);
-
-        expect(result).toHaveLength(5);
-        expect(result[0].id).toBe(5);
-        expect(result[4].id).toBe(1);
+      it.each([
+        ["the open show's id", body([], { on_air: { show_id: 812 } }), 812],
+        ["null when nobody is on air", body([], { on_air: null }), null],
+        ["undefined when on_air is absent", body([]), undefined],
+        ["undefined when on_air names no show", body([], { on_air: {} }), undefined],
+        ["undefined for a bare array", [], undefined],
+        ["undefined for a soft-failed null body", null, undefined],
+      ])("reports %s", (_name, response, expected) => {
+        expect(convertFlowsheetPage(response)).toStrictEqual(
+          expect.objectContaining({ entries: [] })
+        );
+        expect(convertFlowsheetPage(response).onAirShowId).toBe(expected);
       });
 
       it("keeps every row of a page that mixes known rows with an unknown one", () => {
-        const entries = [
-          createTestV2TrackEntry({ id: 1 }),
+        const { entries } = convertFlowsheetPage([
+          createTestV2TrackEntry({ id: 3 }),
           createTestV2SpotlightEntry({
             id: 2,
             spotlight_role: "performer",
             spotlight_name: "Weirs",
           }),
-          createTestV2TrackEntry({ id: 3 }),
-        ];
-        const result = convertV2FlowsheetResponse(entries);
+          createTestV2TrackEntry({ id: 1 }),
+        ]);
 
-        expect(result.map((e) => e.id)).toEqual([3, 2, 1]);
-        expect((result[1] as FlowsheetMessageEntry).message).toBe(
+        expect(entries.map((e) => e.id)).toEqual([3, 2, 1]);
+        expect((entries[1] as FlowsheetMessageEntry).message).toBe(
           "Weirs live in the studio"
         );
-      });
-
-      it("should sort correctly across shows where play_order resets", () => {
-        // Current show: ids 100-102, play_orders 1-3
-        // Previous show: ids 90-92, play_orders 10-12
-        // play_order DESC would wrongly put 92 (po=12) before 102 (po=3)
-        const entries = [
-          createTestV2TrackEntry({ id: 102, play_order: 3 }),
-          createTestV2TrackEntry({ id: 92, play_order: 12 }),
-          createTestV2TrackEntry({ id: 101, play_order: 2 }),
-          createTestV2TrackEntry({ id: 91, play_order: 11 }),
-        ];
-        const result = convertV2FlowsheetResponse(entries);
-
-        expect(result.map((e) => e.id)).toEqual([102, 101, 92, 91]);
       });
     });
 

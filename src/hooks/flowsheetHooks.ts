@@ -21,9 +21,8 @@ import {
   VARIOUS_ARTISTS_REJECTION_MESSAGE,
 } from "@/lib/features/flowsheet/various-artists-guard";
 import {
-  compareEntriesNewestFirst,
+  currentShowId,
   newestLoggedAt,
-  primaryShowId,
 } from "@/lib/features/flowsheet/infinite-cache";
 import {
   readShowAlreadyOpen,
@@ -226,7 +225,7 @@ export const useOpenShowHandoff = (): (() => OpenShowHandoff | null) => {
     // to bind a takeover to. Without the id the prompt could only offer a
     // blind "end whatever is open", which is the informed-consent hole the
     // compare-and-set exists to close.
-    const showId = entries ? primaryShowId(entries) : -1;
+    const showId = entries ? currentShowId(entries) : -1;
     if (showId < 0) return null;
 
     // Named only for the show the prompt is about; a cache that still holds
@@ -270,8 +269,7 @@ export const useShowControl = () => {
     skip,
     pollingInterval: flowsheetPollingInterval,
     selectFromResult: ({ data, isSuccess }) => ({
-      // Newest entry's show_id; pages stay sorted newest-first.
-      currentShow: isSuccess && data ? primaryShowId(data) : -1,
+      currentShow: isSuccess && data ? currentShowId(data) : -1,
     }),
   });
 
@@ -527,8 +525,15 @@ export const useFlowsheet = () => {
   const allEntries = useMemo(() => {
     if (!infiniteData?.pages) return [];
     const map = new Map<number, FlowsheetEntry>();
-    infiniteData.pages.flat().forEach((entry) => map.set(entry.id, entry));
-    return Array.from(map.values()).sort(compareEntriesNewestFirst);
+    // The pages' order is the feed's and is kept: a Map holds a repeated id at
+    // its first position. A row repeats across a page boundary when the feed
+    // grew between the two fetches.
+    for (const page of infiniteData.pages) {
+      for (const entry of page.entries) {
+        map.set(entry.id, entry);
+      }
+    }
+    return Array.from(map.values());
   }, [infiniteData?.pages]);
 
   const actions = useFlowsheetActions();
@@ -584,10 +589,10 @@ export const useCurrentBreakpointHours = (): StationHourBreakpoint[] => {
   return useGetInfiniteEntriesInfiniteQuery(undefined, {
     skip: !userData || userloading,
     selectFromResult: ({ data }) => {
-      const showId = data ? primaryShowId(data) : -1;
+      const showId = data ? currentShowId(data) : -1;
       return {
         breakpointHours: (data?.pages ?? [])
-          .flat()
+          .flatMap((page) => page.entries)
           .filter(isFlowsheetBreakpointEntry)
           .filter((entry) => entry.show_id === showId),
       };
@@ -605,8 +610,8 @@ const NO_MUTATION_STATE = { selectFromResult: () => ({}) };
  * Flowsheet mutation callbacks with no query subscriptions. Row-level
  * components (entry fields, controls, remove buttons, the Mail Bin) must use
  * this instead of useFlowsheet: the full hook subscribes to the entries
- * query and re-sorts every loaded entry per cache update, which multiplied
- * by hundreds of row-level instances is a serious per-update cost.
+ * query and re-partitions every loaded entry per cache update, which
+ * multiplied by hundreds of row-level instances is a serious per-update cost.
  */
 export const useFlowsheetActions = () => {
   const { loading: userloading, info: userData } = useRegistry();
@@ -690,7 +695,7 @@ export const useFlowsheetActions = () => {
 /**
  * Pagination state only — for consumers (InfiniteScroller) that drive
  * fetching but never render entries, sparing them useFlowsheet's per-update
- * flatten/sort/partition work.
+ * flatten/partition work.
  */
 export const useFlowsheetPagination = () => {
   const { loading: userloading, info: userData } = useRegistry();

@@ -157,7 +157,7 @@ describe("ShowView reorder", () => {
     const liveEntries = () =>
       flowsheetApi.endpoints.getInfiniteEntries.select(undefined)(store.getState()).data;
     const liveBefore = structuredClone(liveEntries());
-    expect(liveBefore?.pages.flat().length).toBe(2);
+    expect(liveBefore?.pages.flatMap((page) => page.entries).length).toBe(2);
 
     const bodies: unknown[] = [];
     server.use(

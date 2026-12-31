@@ -33,7 +33,7 @@ describe("flowsheet transformResponse soft-fail guards (#606)", () => {
       })
     );
     expect(result.status).toBe("fulfilled");
-    expect(result.data?.pages[0]).toEqual([]);
+    expect(result.data?.pages[0]).toEqual({ entries: [] });
   });
 
   it("whoIsLive resolves to the off-air shape on a non-JSON body", async () => {

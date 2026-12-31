@@ -13,6 +13,7 @@ import type {
   FlowsheetMessageEntry,
   FlowsheetSongEntry,
 } from "@/lib/features/flowsheet/types";
+import { createTestEntriesCache } from "@/tests/fixtures/fixtures";
 import { TEST_ENTITY_IDS } from "@/tests/helpers/constants";
 
 const SHOW = TEST_ENTITY_IDS.SHOW.CURRENT_SHOW;
@@ -109,13 +110,10 @@ describe("computeDragTarget", () => {
       const target = computeDragTarget(snapshot, finalOrder, entry.id);
       expect(target).not.toBeNull();
 
-      const draft = {
-        pages: [snapshot.map((e) => ({ ...e }))],
-        pageParams: [0],
-      };
+      const draft = createTestEntriesCache([snapshot.map((e) => ({ ...e }))]);
       movePlayOrder(draft, entry.id, target!);
       const { current } = partitionFlowsheetEntries(
-        [...draft.pages[0]].sort(compareCurrentShowOrder),
+        [...draft.pages[0].entries].sort(compareCurrentShowOrder),
         SHOW,
         true
       );

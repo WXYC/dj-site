@@ -20,7 +20,7 @@ function rowMessage(store: ReturnType<typeof createTestStore>) {
   const data = flowsheetApi.endpoints.getInfiniteEntries.select(undefined)(
     store.getState()
   ).data;
-  return (data?.pages ?? []).flat().find((e) => e.id === 7100) as
+  return (data?.pages ?? []).flatMap((page) => page.entries).find((e) => e.id === 7100) as
     | { message: string; spotlight_name: string }
     | undefined;
 }

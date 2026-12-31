@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, vi } from "vitest";
 import { http, HttpResponse } from "msw";
 
 import { flowsheetApi } from "@/lib/features/flowsheet/api";
+import { currentShowId } from "@/lib/features/flowsheet/infinite-cache";
 import { getLiveUpdatesListenerHandle } from "@/lib/features/flowsheet/live-updates-listener";
 import {
   liveUpdatesConnectionReleased,
@@ -11,8 +12,18 @@ import {
 import type { FlowsheetSongEntry } from "@/lib/features/flowsheet/types";
 import { makeStore } from "@/lib/store";
 import { makePublicStore } from "@/lib/store-public";
-import { createTestInsertWirePayload, createTestV2ShowStartEntry } from "@/tests/fixtures/fixtures";
+import {
+  createTestInsertWirePayload,
+  createTestV2ShowStartEntry,
+  createTestV2TrackEntry,
+} from "@/tests/fixtures/fixtures";
 import { TEST_BACKEND_URL } from "@/tests/helpers/constants";
+import {
+  endedShowRows,
+  flowsheetFeedFake,
+  LIVE_SHOW,
+  LIVE_SHOW_ROWS,
+} from "@/tests/fakes/flowsheetFeed";
 import { server } from "@/tests/fakes/server";
 
 // The live-updates connection state is owned per store. Reach a store's
@@ -341,7 +352,7 @@ describe("live-updates listener middleware", () => {
       flowsheetApi.endpoints.getInfiniteEntries.select(undefined)(
         store.getState()
       ).data;
-    expect(cached?.pages?.[0]?.[0]?.id).toBe(9001);
+    expect(cached?.pages?.[0]?.entries[0]?.id).toBe(9001);
 
     const updatedEntry = makeSongEntry({
       id: 9001,
@@ -357,7 +368,7 @@ describe("live-updates listener middleware", () => {
     const after = flowsheetApi.endpoints.getInfiniteEntries.select(undefined)(
       store.getState()
     ).data;
-    expect(after?.pages?.[0]?.[0]).toMatchObject({
+    expect(after?.pages?.[0]?.entries[0]).toMatchObject({
       id: 9001,
       artwork_url: "https://cdn.example/artwork.jpg",
       on_streaming: true,
@@ -393,7 +404,7 @@ describe("live-updates listener middleware", () => {
     const after = flowsheetApi.endpoints.getInfiniteEntries.select(undefined)(
       store.getState()
     ).data;
-    expect(after?.pages?.[0]?.[0]).toMatchObject({
+    expect(after?.pages?.[0]?.entries[0]).toMatchObject({
       id: 9001,
       record_label: "Sonamos",
       show_id: 7000,
@@ -407,7 +418,7 @@ describe("live-updates listener middleware", () => {
     });
     // rotation_bin in particular maps to the converted `rotation` key, so a
     // raw merge would write a field the badge never reads.
-    const patched = after?.pages?.[0]?.[0] as Record<string, unknown>;
+    const patched = after?.pages?.[0]?.entries[0] as Record<string, unknown>;
     expect("metadata_status" in patched).toBe(false);
     expect("rotation_bin" in patched).toBe(false);
     // `add_time` is not a wire-only key: the conversion carries it onto every
@@ -439,7 +450,7 @@ describe("live-updates listener middleware", () => {
     const before = flowsheetApi.endpoints.getInfiniteEntries.select(undefined)(
       store.getState()
     ).data;
-    expect(before?.pages?.[0]?.[0]).toMatchObject({ id: 9010, radio_hour: null });
+    expect(before?.pages?.[0]?.entries[0]).toMatchObject({ id: 9010, radio_hour: null });
 
     store.dispatch(liveUpdatesConnectionRequested());
     getLastMock()._fireMessage(
@@ -458,7 +469,7 @@ describe("live-updates listener middleware", () => {
     const after = flowsheetApi.endpoints.getInfiniteEntries.select(undefined)(
       store.getState()
     ).data;
-    expect(after?.pages?.[0]?.[0]).toMatchObject({
+    expect(after?.pages?.[0]?.entries[0]).toMatchObject({
       id: 9010,
       radio_hour: "2026-08-23T01:00:00.000Z",
     });
@@ -499,7 +510,7 @@ describe("live-updates listener middleware", () => {
     const after = flowsheetApi.endpoints.getInfiniteEntries.select(undefined)(
       store.getState()
     ).data;
-    expect(after?.pages?.[0]?.[0]).toMatchObject({
+    expect(after?.pages?.[0]?.entries[0]).toMatchObject({
       id: 9011,
       radio_hour: "2026-08-23T01:00:00.000Z",
     });
@@ -529,7 +540,7 @@ describe("live-updates listener middleware", () => {
     const before = flowsheetApi.endpoints.getInfiniteEntries.select(undefined)(
       store.getState()
     ).data;
-    expect(before?.pages?.[0]?.[0]).toMatchObject({
+    expect(before?.pages?.[0]?.entries[0]).toMatchObject({
       id: 9003,
       day: "8/28/2026",
       time: "2:00:00 PM",
@@ -566,7 +577,7 @@ describe("live-updates listener middleware", () => {
     const after = flowsheetApi.endpoints.getInfiniteEntries.select(undefined)(
       store.getState()
     ).data;
-    const patched = after?.pages?.[0]?.[0] as Record<string, unknown>;
+    const patched = after?.pages?.[0]?.entries[0] as Record<string, unknown>;
 
     // The only representation of the marker's time on the cached row is
     // day/time. Before this fix, `patched.timestamp` reads the wire's fresh
@@ -673,8 +684,8 @@ describe("live-updates listener middleware", () => {
     ).data;
     // Newest-first: the freshly inserted higher id sorts ahead of the
     // pre-existing lower id on page 0.
-    expect(after?.pages?.[0]?.map((e) => e.id)).toEqual([9002, 5000]);
-    const inserted = after?.pages?.[0]?.[0] as Record<string, unknown>;
+    expect(after?.pages?.[0]?.entries.map((e) => e.id)).toEqual([9002, 5000]);
+    const inserted = after?.pages?.[0]?.entries[0] as Record<string, unknown>;
     expect(inserted).toMatchObject({
       id: 9002,
       track_title: "Back, Baby",
@@ -688,6 +699,68 @@ describe("live-updates listener middleware", () => {
     });
     expect("metadata_status" in inserted).toBe(false);
     expect("add_time" in inserted).toBe(true);
+
+    store.dispatch(liveUpdatesConnectionReleased());
+  });
+
+  it("puts an inserted row on top of the live show, above a late entry with a higher id", async () => {
+    const feed = flowsheetFeedFake({
+      rows: [...LIVE_SHOW_ROWS, ...endedShowRows(1)],
+      onAir: { show_id: LIVE_SHOW },
+    });
+    server.use(...feed.handlers);
+    const store = makeStore();
+    await store
+      .dispatch(flowsheetApi.endpoints.getInfiniteEntries.initiate(undefined))
+      .unwrap();
+    const cache = () =>
+      flowsheetApi.endpoints.getInfiniteEntries.select(undefined)(
+        store.getState()
+      ).data!;
+
+    store.dispatch(liveUpdatesConnectionRequested());
+    getLastMock()._fireMessage(
+      insertFrame(
+        createTestInsertWirePayload({
+          id: 207,
+          show_id: LIVE_SHOW,
+          play_order: 4,
+          add_time: "2026-12-30T18:12:00.000Z",
+        })
+      )
+    );
+
+    expect(cache().pages[0].entries.map((e) => e.id)).toEqual([
+      207, 205, 204, 203, 202, 206, 201, 200, 199,
+    ]);
+    expect(currentShowId(cache())).toBe(LIVE_SHOW);
+
+    store.dispatch(liveUpdatesConnectionReleased());
+  });
+
+  it("reports the on-air show, not an orphan row's, with an update for an unknown id", async () => {
+    const feed = flowsheetFeedFake({
+      rows: [
+        createTestV2TrackEntry({ id: 208, show_id: null }),
+        ...LIVE_SHOW_ROWS,
+      ],
+      onAir: { show_id: LIVE_SHOW },
+    });
+    server.use(...feed.handlers);
+    const store = makeStore();
+    await store
+      .dispatch(flowsheetApi.endpoints.getInfiniteEntries.initiate(undefined))
+      .unwrap();
+
+    store.dispatch(liveUpdatesConnectionRequested());
+    getLastMock()._fireMessage(
+      frame({ type: "update", payload: { id: 99999 }, timestamp: 1 })
+    );
+
+    expect(captureSpy).toHaveBeenCalledWith(
+      "sse_unknown_event_id",
+      expect.objectContaining({ current_show_id: LIVE_SHOW })
+    );
 
     store.dispatch(liveUpdatesConnectionReleased());
   });
@@ -721,7 +794,7 @@ describe("live-updates listener middleware", () => {
         undefined
       )(store.getState()).data;
       const matches = (after?.pages ?? [])
-        .flat()
+        .flatMap((page) => page.entries)
         .filter((e) => e.id === 9001);
       expect(matches).toHaveLength(1);
       expect(matches[0]).toMatchObject({
@@ -759,7 +832,7 @@ describe("live-updates listener middleware", () => {
         "getInfiniteEntries",
         undefined,
         (draft) => {
-          draft.pages[0].unshift({
+          draft.pages[0].entries.unshift({
             id: -777,
             play_order: 2,
             show_id: 7000,
@@ -785,7 +858,7 @@ describe("live-updates listener middleware", () => {
       const after = flowsheetApi.endpoints.getInfiniteEntries.select(
         undefined
       )(store.getState()).data;
-      expect((after?.pages ?? []).flat().some((e) => e.id === 9002)).toBe(
+      expect((after?.pages ?? []).flatMap((page) => page.entries).some((e) => e.id === 9002)).toBe(
         false
       );
 
@@ -1011,7 +1084,7 @@ describe("live-updates listener middleware", () => {
       // 1 seeded row + at most INSERT_PATCH_BURST_LIMIT (5) patched inserts;
       // the remaining three rows arrive via the debounced refetch instead of
       // three more full-cache produces.
-      expect(after?.pages?.[0]).toHaveLength(6);
+      expect(after?.pages?.[0]?.entries).toHaveLength(6);
 
       vi.advanceTimersByTime(600);
       expect(invalidateSpy).toHaveBeenCalledWith(["Flowsheet", "NowPlaying"]);

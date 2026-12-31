@@ -26,7 +26,11 @@ import {
   createTestAlbum,
   createTestArtist,
 } from "@/tests/helpers";
-import { createTestV2MessageEntry } from "@/tests/fixtures/fixtures";
+import {
+  createTestEntriesCache,
+  createTestV2MessageEntry,
+} from "@/tests/fixtures/fixtures";
+import type { FlowsheetEntry } from "@/lib/features/flowsheet/types";
 
 // Mock authentication hooks
 const mockUserInfo = {
@@ -109,7 +113,7 @@ const mockUseGetEntriesQuery = vi.fn(() => ({
 }));
 
 const mockUseGetInfiniteEntriesInfiniteQuery = vi.fn(() => ({
-  data: { pages: [mockFlowsheetData] },
+  data: createTestEntriesCache([mockFlowsheetData]),
   isLoading: false,
   isSuccess: true,
   isError: false,
@@ -220,7 +224,7 @@ describe("flowsheetHooks", () => {
       isError: false,
     });
     mockUseGetInfiniteEntriesInfiniteQuery.mockReturnValue({
-      data: { pages: [mockFlowsheetData] },
+      data: createTestEntriesCache([mockFlowsheetData]),
       isLoading: false,
       isSuccess: true,
       isError: false,
@@ -845,10 +849,9 @@ describe("flowsheetHooks", () => {
 
     function mockInfiniteEntries(pages: unknown[][]) {
       mockUseGetInfiniteEntriesInfiniteQuery.mockReturnValue({
-        // The default mock is typed to FlowsheetSongEntry[][]; breakpoint and
-        // marker fixtures here are shaped for the filter/map this hook
-        // actually runs, not for that stricter type.
-        data: { pages } as unknown as { pages: (typeof mockFlowsheetData)[] },
+        // Breakpoint and marker fixtures here are shaped for the filter/map
+        // this hook actually runs, not for the full entry type.
+        data: createTestEntriesCache(pages as FlowsheetEntry[][]),
         isLoading: false,
         isSuccess: true,
         isError: false,

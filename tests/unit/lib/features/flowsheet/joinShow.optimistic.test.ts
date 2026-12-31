@@ -1,13 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { http, HttpResponse } from "msw";
+import { http, HttpResponse, type JsonBodyType } from "msw";
 
 import { flowsheetApi } from "@/lib/features/flowsheet/api";
-import {
-  compareEntriesNewestFirst,
-  primaryShowId,
-} from "@/lib/features/flowsheet/infinite-cache";
+import { currentShowId } from "@/lib/features/flowsheet/infinite-cache";
 import { partitionFlowsheetEntries } from "@/lib/features/flowsheet/partition";
-import type { FlowsheetEntry } from "@/lib/features/flowsheet/types";
 import { createTestV2TrackEntry } from "@/tests/fixtures/fixtures";
 import { TEST_BACKEND_URL, TEST_ENTITY_IDS } from "@/tests/helpers/constants";
 import { server } from "@/tests/fakes/server";
@@ -36,8 +32,8 @@ const PAST_SHOW = TEST_ENTITY_IDS.SHOW.PAST_SHOW;
 
 /** Prior show's tail — two tracks that predate the DJ going live. */
 const priorEntries = [
-  createTestV2TrackEntry({ id: 5001, show_id: PAST_SHOW, play_order: 1 }),
   createTestV2TrackEntry({ id: 5002, show_id: PAST_SHOW, play_order: 2 }),
+  createTestV2TrackEntry({ id: 5001, show_id: PAST_SHOW, play_order: 1 }),
 ];
 
 function selectEntriesCache(store: ReturnType<typeof createTestStore>) {
@@ -58,14 +54,15 @@ function selectNowPlayingCache(store: ReturnType<typeof createTestStore>) {
 }
 
 /** The seeded now-playing entry — a real track, not a show marker. */
-const SEEDED_NOW_PLAYING = priorEntries[1];
+const SEEDED_NOW_PLAYING = priorEntries[0];
 
 async function seedStore(
-  onAirDJs: { id: string | null; dj_name: string }[] = []
+  onAirDJs: { id: string | null; dj_name: string }[] = [],
+  entriesBody: unknown = priorEntries
 ) {
   server.use(
     http.get(`${TEST_BACKEND_URL}/flowsheet/`, () =>
-      HttpResponse.json(priorEntries)
+      HttpResponse.json(entriesBody as JsonBodyType)
     ),
     http.get(`${TEST_BACKEND_URL}/flowsheet/latest`, () =>
       HttpResponse.json(SEEDED_NOW_PLAYING)
@@ -98,12 +95,16 @@ describe("joinShow optimistic patch", () => {
     vi.restoreAllMocks();
   });
 
-  it("moves the previous show's entries out of the current-show pane immediately after goLive (#619)", async () => {
-    const store = await seedStore();
+  // The last response still names the prior show when it was open until this
+  // DJ took over.
+  it.each([
+    ["the response named no on-air show", priorEntries],
+    ["the response named the prior show", { entries: priorEntries, on_air: { show_id: PAST_SHOW } }],
+  ])("moves the previous show's entries out of the current-show pane immediately after goLive when %s", async (_name, entriesBody) => {
+    const store = await seedStore([], entriesBody);
 
-    // Sanity: before joining, the newest entry is the prior show, so a naive
-    // currentShow would partition the prior show's tail as current.
-    expect(primaryShowId(selectEntriesCache(store)!)).toBe(PAST_SHOW);
+    // Sanity: before joining, the prior show's tail partitions as current.
+    expect(currentShowId(selectEntriesCache(store)!)).toBe(PAST_SHOW);
 
     // Dispatch without awaiting: the optimistic patch runs synchronously in
     // onQueryStarted, so we inspect the cache during the pre-refetch window.
@@ -115,14 +116,11 @@ describe("joinShow optimistic patch", () => {
     );
 
     const cache = selectEntriesCache(store)!;
-    const currentShow = primaryShowId(cache);
+    const currentShow = currentShowId(cache);
     // currentShow no longer resolves to the previous show.
     expect(currentShow).not.toBe(PAST_SHOW);
 
-    const allEntries = cache.pages
-      .flat()
-      .slice()
-      .sort(compareEntriesNewestFirst) as FlowsheetEntry[];
+    const allEntries = cache.pages.flatMap((page) => page.entries);
     const { current, previous } = partitionFlowsheetEntries(
       allEntries,
       currentShow,
@@ -211,7 +209,7 @@ describe("joinShow optimistic patch", () => {
     // Marker present during the pre-refetch window.
     expect(
       selectEntriesCache(store)!
-        .pages.flat()
+        .pages.flatMap((page) => page.entries)
         .some((e) => e.show_id < 0)
     ).toBe(true);
 
@@ -221,9 +219,9 @@ describe("joinShow optimistic patch", () => {
 
     // leaveShow's optimistic patch drops the orphaned marker immediately...
     const cache = selectEntriesCache(store)!;
-    expect(cache.pages.flat().some((e) => e.show_id < 0)).toBe(false);
+    expect(cache.pages.flatMap((page) => page.entries).some((e) => e.show_id < 0)).toBe(false);
     // ...while the real prior-show entries survive.
-    expect(cache.pages.flat().map((e) => e.id)).toEqual(
+    expect(cache.pages.flatMap((page) => page.entries).map((e) => e.id)).toEqual(
       expect.arrayContaining([5001, 5002])
     );
 

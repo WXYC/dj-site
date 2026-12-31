@@ -81,7 +81,7 @@ describe("failed-mutation undo resync", () => {
       .catch(() => undefined);
 
     const ids = (selectEntriesCache(store)?.pages ?? [])
-      .flat()
+      .flatMap((page) => page.entries)
       .map((e) => e.id);
     expect(ids.some((id) => id < 0)).toBe(false);
     expect(ids).toContain(5000);
@@ -142,7 +142,7 @@ describe("addToFlowsheet no-optimistic fulfillment lane", () => {
     // row), and the row arrives in the cache before the POST resolves — in
     // production via the SSE insert splice, here via the initial GET. The
     // fulfillment lane must keep the id present exactly once:
-    // insertEntrySortedFirstPage alone does not dedupe.
+    // insertEntryInFeedOrder alone does not dedupe.
     const serverEntry = createTestV2TrackEntry({ id: 12345, play_order: 2 });
     let releasePost!: () => void;
     const postGate = new Promise<void>((resolve) => {
@@ -178,7 +178,7 @@ describe("addToFlowsheet no-optimistic fulfillment lane", () => {
     await mutation.unwrap();
 
     const ids = (selectEntriesCache(store)?.pages ?? [])
-      .flat()
+      .flatMap((page) => page.entries)
       .map((e) => e.id);
     expect(ids.filter((id) => id === 12345)).toHaveLength(1);
     expect(ids).toContain(5000);

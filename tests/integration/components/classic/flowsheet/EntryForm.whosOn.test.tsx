@@ -277,7 +277,7 @@ describe("Classic EntryForm — who's-on role entries", () => {
     const cached = flowsheetApi.endpoints.getInfiniteEntries.select(undefined)(
       view.store.getState()
     ).data;
-    expect(cached?.pages.flat().map((e) => e.entry_type)).toEqual(["track"]);
+    expect(cached?.pages.flatMap((page) => page.entries).map((e) => e.entry_type)).toEqual(["track"]);
     expect(toastError).not.toHaveBeenCalled();
 
     await userEvent.selectOptions(addSelect(), "host");

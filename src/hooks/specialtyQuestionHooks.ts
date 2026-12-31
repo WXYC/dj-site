@@ -26,11 +26,13 @@ export function useSpecialtyQuestion() {
     pollingInterval,
   });
   const { data: catalog } = useGetSpecialtyShowsQuery(undefined, { skip: !live });
-  // Pages stay sorted newest-first; an optimistic row's temp id is replaced by
-  // its real one, which still reads as one more row logged.
+  // The feed is newest first, and a late entry to an ended show sorts below
+  // the live show's rows, so it does not count as a row logged here. An
+  // optimistic row's temp id is replaced by its real one, which still reads as
+  // one more row logged.
   const { newestEntryId } = useGetInfiniteEntriesInfiniteQuery(undefined, {
     skip: !live,
-    selectFromResult: ({ data }) => ({ newestEntryId: data?.pages[0]?.[0]?.id ?? null }),
+    selectFromResult: ({ data }) => ({ newestEntryId: data?.pages[0]?.entries[0]?.id ?? null }),
   });
   const [declined, setDeclined] = useState(readDeclinedShows);
 

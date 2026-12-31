@@ -6,7 +6,11 @@ import { safeCaptureException } from "@/lib/error-reporting";
 import type { AppDispatch, RootState } from "@/lib/store";
 import { flowsheetApi } from "./api";
 import { convertV2Entry } from "./conversions";
-import { insertEntrySortedFirstPage, patchEntryById } from "./infinite-cache";
+import {
+  currentShowId,
+  insertEntryInFeedOrder,
+  patchEntryById,
+} from "./infinite-cache";
 import {
   liveUpdatesConnectionReleased,
   liveUpdatesConnectionRequested,
@@ -344,7 +348,7 @@ export function createLiveUpdatesListenerMiddleware(
     )(state).data;
 
     const inInfinite = (infiniteData?.pages ?? []).some((page) =>
-      page.some((e) => e.id === payload.id)
+      page.entries.some((e) => e.id === payload.id)
     );
     const inNowPlaying = nowPlayingData?.id === payload.id;
 
@@ -399,14 +403,11 @@ export function createLiveUpdatesListenerMiddleware(
       return;
     }
 
-    const currentShowId =
-      (infiniteData?.pages ?? []).find((p) => p.length > 0)?.[0]?.show_id ??
-      null;
     safeCapture(SSE_EVENTS.UNKNOWN_EVENT_ID, {
       surface,
       event_type: "update",
       payload_id: payload.id,
-      current_show_id: currentShowId,
+      current_show_id: infiniteData ? currentShowId(infiniteData) : null,
     });
     scheduleDebouncedInvalidate(dispatch, ["Flowsheet"]);
   }
@@ -495,7 +496,7 @@ export function createLiveUpdatesListenerMiddleware(
     }
 
     const alreadyCached = infiniteData.pages.some((page) =>
-      page.some((e) => e.id === payload.id)
+      page.entries.some((e) => e.id === payload.id)
     );
     if (alreadyCached) {
       scheduleDebouncedInvalidate(dispatch, ["NowPlaying"]);
@@ -503,7 +504,7 @@ export function createLiveUpdatesListenerMiddleware(
     }
 
     const hasPendingOptimisticAdd = infiniteData.pages.some((page) =>
-      page.some((e) => e.id < 0 && "track_title" in e)
+      page.entries.some((e) => e.id < 0 && "track_title" in e)
     );
     if (hasPendingOptimisticAdd) {
       return;
@@ -523,7 +524,7 @@ export function createLiveUpdatesListenerMiddleware(
             "getInfiniteEntries",
             undefined,
             (draft) => {
-              insertEntrySortedFirstPage(draft, entry);
+              insertEntryInFeedOrder(draft, entry);
             }
           )
         );

@@ -12,6 +12,7 @@ import { formatNameList } from "./name-list";
 import { seedableArtistName } from "./various-artists-guard";
 import { whosOnMessage } from "./whos-on-copy";
 import {
+  FlowsheetEntriesPage,
   FlowsheetEntry,
   FlowsheetQuery,
   FlowsheetSongEntry,
@@ -222,7 +223,7 @@ export function convertV2Entry(entry: FlowsheetV2EntryJSON): FlowsheetEntry {
   const base = {
     id: entry.id,
     play_order: entry.play_order,
-    // -1 mirrors primaryShowId's no-show sentinel; 0 collides with a real
+    // -1 mirrors currentShowId's no-show sentinel; 0 collides with a real
     // show id and would mis-partition orphaned entries into it (#629).
     show_id: entry.show_id ?? -1,
     // Kept raw alongside the formatted `day`/`time` the marker variants also
@@ -538,7 +539,7 @@ export function convertRangeEntry(entry: FlowsheetRangeEntryWire): FlowsheetEntr
   const base = {
     id: entry.id,
     play_order: entry.play_order,
-    // -1 mirrors primaryShowId's no-show sentinel; 0 collides with a real show
+    // -1 mirrors currentShowId's no-show sentinel; 0 collides with a real show
     // id and would mis-partition unattributed entries into it.
     show_id: entry.show_id ?? -1,
     add_time: entry.add_time,
@@ -634,10 +635,25 @@ export function extractFlowsheetEntries(
   return Array.isArray(response) ? response : response.entries;
 }
 
-export function convertV2FlowsheetResponse(
-  entries: FlowsheetV2EntryJSON[]
-): FlowsheetEntry[] {
-  return entries
-    .map(convertV2Entry)
-    .sort((a, b) => b.id - a.id);
+/**
+ * One `GET /flowsheet` response as a page of the entries cache.
+ *
+ * The rows keep the server's order. It cannot be rebuilt here: a late entry to
+ * an ended show has the feed's highest id, and shares its show's last
+ * `add_time` to the microsecond, which a `Date` truncates.
+ *
+ * Null is `backendBaseQuery`'s soft-failed non-JSON body.
+ */
+export function convertFlowsheetPage(
+  response: FlowsheetV2PaginatedResponseJSON | FlowsheetV2EntryJSON[] | null
+): FlowsheetEntriesPage {
+  if (!response) {
+    return { entries: [] };
+  }
+  const entries = extractFlowsheetEntries(response).map(convertV2Entry);
+  if (Array.isArray(response)) {
+    return { entries };
+  }
+  const { on_air } = response;
+  return { entries, onAirShowId: on_air ? on_air.show_id : on_air };
 }
