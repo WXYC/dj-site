@@ -1,5 +1,6 @@
 import type { BrowserContext, Page } from "@playwright/test";
 import path from "path";
+import { setExperienceViaAccount } from "../../helpers/experience";
 import { FlowsheetPage } from "../../pages/flowsheet.page";
 // The repo's extended `test`, not `@playwright/test`'s, so a guard added to the
 // shared one later (a console-error assertion, a per-test cleanup) covers this
@@ -289,6 +290,96 @@ test.describe("Go-live takeover", () => {
     await expect(flowsheetA.liveStatus).toContainText("Off Air", { timeout: 10000 });
 
     await flowsheetB.leave();
+  });
+
+  /**
+   * The outgoing DJ's side of a takeover, in the Classic flowsheet: the page
+   * they are typing in stays on their own show. A is switched to Classic for
+   * this test and back afterwards, because a retry of this serial group starts
+   * again from A's modern page.
+   */
+  test("7. a Classic DJ who is taken over keeps what they typed and finishes their own show", async () => {
+    // Two interface switches and a handoff; on a page without the live stream
+    // the roster poll alone takes a minute to notice the takeover.
+    test.setTimeout(240_000);
+    const song = `Ping Pong ${Date.now()}`;
+
+    await setExperienceViaAccount(pageA, "classic", "/dashboard/help");
+    try {
+      await pageA.goto("/dashboard/flowsheet");
+      const signOn = pageA.getByRole("button", {
+        name: "Sign on and Start the Show!",
+      });
+      await expect(signOn).toBeEnabled({ timeout: 15000 });
+      // Until this read answers, the page does not know the show is A's.
+      const ownPlaylist = pageA.waitForResponse(
+        (r) => r.url().includes("/flowsheet/playlist") && r.ok(),
+        { timeout: 30000 }
+      );
+      await signOn.click();
+      await ownPlaylist;
+
+      const songInput = pageA.locator("#songTitle");
+      await expect(songInput).toBeVisible({ timeout: 10000 });
+      await songInput.fill(song);
+      const typedInto = await songInput.elementHandle();
+
+      await flowsheetB.goto();
+      await flowsheetB.waitForEntriesLoaded();
+      await expect(flowsheetB.goLiveButton).toBeEnabled({ timeout: 10000 });
+      await flowsheetB.goLiveButton.click();
+      await expect(pageB.getByTestId("go-live-handoff-dialog")).toBeVisible({
+        timeout: 15000,
+      });
+      const decision = await decideHandoff(flowsheetB, "go-live-handoff-takeover");
+      const showA = decision.expectedShowId;
+      const showB = decision.body.id;
+      expect(typeof showA).toBe("number");
+      expect(showB).not.toBe(showA);
+
+      await expect(
+        pageA.getByText("Your show has ended. You can still finish your playlist.")
+      ).toBeVisible({ timeout: 90000 });
+      await expect(songInput).toHaveValue(song);
+      expect(await typedInto?.evaluate((el) => el.isConnected)).toBe(true);
+
+      await pageA.locator("#artistName").fill("Stereolab");
+      const [added] = await Promise.all([
+        pageA.waitForResponse(
+          (r) =>
+            new URL(r.url()).pathname.endsWith("/flowsheet/") &&
+            r.request().method() === "POST",
+          { timeout: 15000 }
+        ),
+        pageA.locator("#submitButton").click(),
+      ]);
+      expect(added.ok()).toBe(true);
+      expect(added.request().postDataJSON()).toMatchObject({ show_id: showA });
+      await expect(
+        pageA.locator("tr.entry-row").filter({ hasText: song })
+      ).toBeVisible({ timeout: 15000 });
+
+      const titlesOf = async (showId: unknown) => {
+        const response = await pageA.request.get(
+          new URL(`playlist?show_id=${showId}`, added.url()).toString()
+        );
+        expect(response.ok()).toBe(true);
+        const playlist = (await response.json()) as {
+          entries: { track_title?: string | null }[];
+        };
+        return playlist.entries.map((entry) => entry.track_title);
+      };
+      expect(await titlesOf(showA)).toContain(song);
+      expect(await titlesOf(showB)).not.toContain(song);
+
+      await pageA.getByText("Done", { exact: true }).click();
+      await expect(signOn).toBeVisible({ timeout: 10000 });
+      await flowsheetB.leave();
+    } finally {
+      // Classic draws its "no such page" screen before any role check, so a DJ
+      // account gets the switch here; modern then redirects it home.
+      await setExperienceViaAccount(pageA, "modern", "/dashboard/admin/roster");
+    }
   });
 });
 
