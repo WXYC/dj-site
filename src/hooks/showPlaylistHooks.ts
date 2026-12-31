@@ -79,12 +79,14 @@ export type ShowPlaylist = {
 export function useShowPlaylist(showId: number | null): ShowPlaylist {
   // Read again on opening: a show still on the air, or finished late by its
   // DJs, can have gained rows since the cached copy.
-  const { data, currentData, isFetching, error } = useGetShowPlaylistQuery(
+  // `currentData`, not `data`: that keeps the last show's answer while this one
+  // loads or after it fails, which would be drawn, and edited, as this one's.
+  const { currentData: data, isFetching, error } = useGetShowPlaylistQuery(
     showId === null ? skipToken : { showId },
     { refetchOnMountOrArgChange: true },
   );
   // Rows already on screen are not announced as loading while they refresh.
-  const isLoading = isFetching && currentData === undefined;
+  const isLoading = isFetching && data === undefined;
 
   // Only a 404 means "no such show". Telling a DJ their show does not exist
   // because the response failed to parse is a different, wrong claim.

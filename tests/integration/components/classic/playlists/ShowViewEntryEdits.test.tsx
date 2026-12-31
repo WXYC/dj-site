@@ -402,6 +402,16 @@ describe("classic ShowView entry editing", () => {
   );
 });
 
+const FAILED_READS = (
+  [
+    ["classic", ShowView],
+    ["modern", ModernShowView],
+  ] as const
+).flatMap(([name, View]) => [
+  [name, "has no readable body", View, () => HttpResponse.html("<html></html>")] as const,
+  [name, "fails", View, () => HttpResponse.json({ message: "down" }, { status: 503 })] as const,
+]);
+
 describe("opening a show already in the cache", () => {
   it.each([
     ["classic", ShowView],
@@ -431,23 +441,52 @@ describe("opening a show already in the cache", () => {
     expect(again.calls.count).toBe(1);
   });
 
-  it.each([
-    ["classic", ShowView],
-    ["modern", ModernShowView],
-  ])("keeps the cached rows in %s when the new read has no readable body", async (_name, View) => {
+  it.each(FAILED_READS)("keeps the cached rows in %s when the new read %s", async (_name, _failure, View, respond) => {
     mockAuth.authority = Authorization.DJ;
     servePlaylist(onAir);
     const store = createTestStore();
     await store.dispatch(
       showPlaylistApi.endpoints.getShowPlaylist.initiate({ showId: SHOW_ID })
     );
-    const again = holdResponse("get", `${TEST_BACKEND_URL}/flowsheet/playlist`, () =>
-      HttpResponse.html("<html></html>")
-    );
+    const again = holdResponse("get", `${TEST_BACKEND_URL}/flowsheet/playlist`, respond);
     renderWithProviders(<View showId={SHOW_ID} />, { store });
     await waitFor(() => expect(again.calls.count).toBe(1));
     again.release();
     await again.answered;
     expect(screen.getAllByText("la paradoja").length).toBeGreaterThan(0);
+  });
+});
+
+describe("walking to a show not in the cache", () => {
+  beforeEach(() => {
+    server.use(
+      http.get(`${TEST_BACKEND_URL}/specialty-shows`, () => HttpResponse.json([]))
+    );
+  });
+
+  it.each(FAILED_READS)("draws nothing of the last show in %s when the read %s", async (_name, _failure, View, respond) => {
+    mockAuth.authority = Authorization.MD;
+    servePlaylist(
+      show({
+        end_time: "2026-08-23T00:01:00.000Z",
+        show_djs: [{ id: "dj-other", dj_name: "Test DJ" }],
+      })
+    );
+    const { user, rerender } = renderWithProviders(<View showId={SHOW_ID} />);
+    expect((await screen.findAllByText("la paradoja")).length).toBeGreaterThan(0);
+    expect(screen.getByText(/Disc Jockey: Test DJ/)).toBeInTheDocument();
+
+    const next = holdResponse("get", `${TEST_BACKEND_URL}/flowsheet/playlist`, respond);
+    rerender(<View showId={SHOW_ID + 1} />);
+    await waitFor(() => expect(next.calls.count).toBe(1));
+    next.release();
+    await next.answered;
+
+    expect(screen.queryAllByText("la paradoja")).toEqual([]);
+    expect(screen.queryByText(/Disc Jockey/)).toBeNull();
+    expect(screen.queryByText("Sonamos Hour")).toBeNull();
+    expect(screen.getByText(/No entries recorded for this show/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Edit show details" }));
+    expect(screen.queryByDisplayValue("Sonamos Hour")).toBeNull();
   });
 });
