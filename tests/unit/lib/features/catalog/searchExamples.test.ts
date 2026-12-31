@@ -3,6 +3,7 @@ import {
   catalogSearchExamples,
   type DailySearchExamples,
 } from "@/lib/features/catalog/searchExamples";
+import { DAILY_EXAMPLES } from "@/tests/fakes/searchExamples";
 
 const TRACK_FLAG_KEY = "NEXT_PUBLIC_CATALOG_TRACK_SEARCH_UI_ENABLED";
 
@@ -26,14 +27,6 @@ const label = (others: string) => ({
   text: "label:matador",
   description: `The same as picking Labels from the menu; ${others} work too`,
 });
-
-const DAILY = {
-  song: "sky kisses",
-  phrase: '"gilberto gil"',
-  without: "james brown NOT funky",
-  either: '"oakley hall" OR "kedr livanskiy"',
-  label: "label:merge",
-};
 
 const texts = (examples: { text: string }[]) => examples.map((example) => example.text);
 
@@ -63,9 +56,9 @@ describe("catalogSearchExamples", () => {
   it("takes all five of the day's texts, keeping what is said about each", () => {
     vi.stubEnv(TRACK_FLAG_KEY, "true");
     const fixed = catalogSearchExamples();
-    const served = Object.values(DAILY);
+    const served = Object.values(DAILY_EXAMPLES);
 
-    expect(catalogSearchExamples({ daily: DAILY })).toEqual(
+    expect(catalogSearchExamples({ daily: DAILY_EXAMPLES })).toEqual(
       fixed.map((example, index) => ({ ...example, text: served[index] })),
     );
   });
@@ -78,23 +71,23 @@ describe("catalogSearchExamples", () => {
     ["not a string", 42],
   ])("keeps the fixed text of a line that is %s", (_name, without) => {
     vi.stubEnv(TRACK_FLAG_KEY, "true");
-    const daily = { ...DAILY, without } as DailySearchExamples;
+    const daily = { ...DAILY_EXAMPLES, without } as DailySearchExamples;
 
     expect(texts(catalogSearchExamples({ daily }))).toEqual([
-      DAILY.song,
-      DAILY.phrase,
+      DAILY_EXAMPLES.song,
+      DAILY_EXAMPLES.phrase,
       "stereolab NOT peng",
-      DAILY.either,
-      DAILY.label,
+      DAILY_EXAMPLES.either,
+      DAILY_EXAMPLES.label,
     ]);
   });
 
   it.each([
-    ["a phone still leaves out either", "true", true, [DAILY.song, DAILY.phrase, DAILY.without, DAILY.label]],
-    ["track search off still leaves out song", "", false, [DAILY.phrase, DAILY.without, DAILY.either, DAILY.label]],
+    ["a phone still leaves out either", "true", true, [DAILY_EXAMPLES.song, DAILY_EXAMPLES.phrase, DAILY_EXAMPLES.without, DAILY_EXAMPLES.label]],
+    ["track search off still leaves out song", "", false, [DAILY_EXAMPLES.phrase, DAILY_EXAMPLES.without, DAILY_EXAMPLES.either, DAILY_EXAMPLES.label]],
   ])("with the day's texts, %s", (_name, flag, phone, expected) => {
     vi.stubEnv(TRACK_FLAG_KEY, flag);
 
-    expect(texts(catalogSearchExamples({ phone, daily: DAILY }))).toEqual(expected);
+    expect(texts(catalogSearchExamples({ phone, daily: DAILY_EXAMPLES }))).toEqual(expected);
   });
 });
