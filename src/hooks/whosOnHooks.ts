@@ -35,11 +35,9 @@ import {
 export function useWhosOn(ownShowId?: number) {
   const { data: openShow } = useGetCurrentShowQuery();
   const isOpenShow = ownShowId === undefined || openShow?.id === ownShowId;
-  const { currentData: playlist } = useGetShowPlaylistQuery(
+  const { currentData: ownShow } = useGetShowPlaylistQuery(
     isOpenShow ? skipToken : { showId: ownShowId }
   );
-  // A body that could not be read arrives as an empty playlist with id 0.
-  const ownShow = playlist?.id === ownShowId ? playlist : undefined;
   const show = isOpenShow ? openShow : ownShow;
   const [addToFlowsheet, { isLoading }] = useAddToFlowsheetMutation();
   const [refusal, setRefusal] = useState<string | null>(null);

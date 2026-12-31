@@ -77,13 +77,17 @@ export type ShowPlaylist = {
  * subscription and no traffic.
  */
 export function useShowPlaylist(showId: number | null): ShowPlaylist {
-  const { data, isFetching, error } = useGetShowPlaylistQuery(
+  // Read again on opening: a show still on the air, or finished late by its
+  // DJs, can have gained rows since the cached copy.
+  const { data, currentData, isFetching, error } = useGetShowPlaylistQuery(
     showId === null ? skipToken : { showId },
+    { refetchOnMountOrArgChange: true },
   );
+  // Rows already on screen are not announced as loading while they refresh.
+  const isLoading = isFetching && currentData === undefined;
 
-  // Only a 404 means "no such show". A soft-failed body also yields the empty
-  // playlist, and telling a DJ their show does not exist because the response
-  // failed to parse is a different, wrong claim.
+  // Only a 404 means "no such show". Telling a DJ their show does not exist
+  // because the response failed to parse is a different, wrong claim.
   const notFound = (error as { status?: number } | undefined)?.status === 404;
 
   return useMemo(() => {
@@ -142,10 +146,10 @@ export function useShowPlaylist(showId: number | null): ShowPlaylist {
       entries: [...(data?.entries ?? [])]
         .sort((a, b) => a.play_order - b.play_order)
         .map(v2ToRangeShape),
-      isLoading: isFetching,
+      isLoading,
       notFound,
     };
-  }, [data, isFetching, notFound]);
+  }, [data, isLoading, notFound]);
 }
 
 /**
