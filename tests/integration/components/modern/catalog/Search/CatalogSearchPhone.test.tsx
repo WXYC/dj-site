@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { Authorization } from "@/lib/features/admin/types";
+import { catalogApi } from "@/lib/features/catalog/api";
 import { catalogSlice } from "@/lib/features/catalog/frontend";
 import type { CatalogSearchRow } from "@/lib/features/catalog/types";
 import { makeStore, type AppStore } from "@/lib/store";
@@ -19,6 +20,12 @@ import {
   server,
   TEST_BACKEND_URL,
 } from "@/tests/helpers";
+import {
+  DAILY_EXAMPLES,
+  SEARCH_EXAMPLES_URL,
+  searchExamplesAnswer,
+  serveSearchExamples,
+} from "@/tests/fakes/searchExamples";
 
 const mockAuth = vi.hoisted(() => ({ id: "dj-me", authority: 1 as number }));
 vi.mock("@/src/hooks/authenticationHooks", async () => {
@@ -639,5 +646,67 @@ describe("what the phone search listens to", () => {
     await renderedFrame();
 
     expect(listened.includes(PHONE_QUERY)).toBe(watches);
+  });
+});
+
+describe("the day's examples in the phone's sheet", () => {
+  const DAILY_PILLS = [DAILY_EXAMPLES.song, DAILY_EXAMPLES.phrase, DAILY_EXAMPLES.without, DAILY_EXAMPLES.label];
+  const shownPills = () => within(pills()!).getAllByRole("button").map((button) => button.textContent);
+  const answered = (store: AppStore) => catalogApi.endpoints.getSearchExamples.select()(store.getState());
+
+  async function settled(store: AppStore) {
+    await waitFor(() => expect(answered(store).isSuccess || answered(store).isError).toBe(true));
+    await renderedFrame();
+  }
+
+  beforeEach(() => {
+    vi.stubEnv(FLAG_KEY, "true");
+    stubScreen("phone");
+  });
+
+  it("offers the served texts, loaded before the sheet opens", async () => {
+    serveSearchExamples();
+    const rendered = renderPhone();
+    await settled(rendered.store);
+
+    await openSheet(rendered);
+
+    expect(shownPills()).toEqual(DAILY_PILLS);
+  });
+
+  it("offers the fixed texts after a failure", async () => {
+    serveSearchExamples(() => new HttpResponse(null, { status: 500 }));
+    const rendered = renderPhone();
+    await settled(rendered.store);
+
+    await openSheet(rendered);
+
+    expect(shownPills()).toEqual(PILLS);
+  });
+
+  it("changes nothing while the sheet is mounted, and takes an answer when it is opened again", async () => {
+    const held = holdResponse("get", SEARCH_EXAMPLES_URL, () => searchExamplesAnswer());
+    const rendered = renderPhone();
+    await openSheet(rendered);
+
+    held.release();
+    await held.answered;
+    await settled(rendered.store);
+
+    expect(shownPills()).toEqual(PILLS);
+    await rendered.user.click(screen.getByRole("button", { name: "Done" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    await openSheet(rendered);
+    expect(shownPills()).toEqual(DAILY_PILLS);
+  });
+
+  it("asks for nothing with search help off", async () => {
+    vi.stubEnv(FLAG_KEY, "");
+    const calls = serveSearchExamples();
+    const rendered = renderPhone();
+    await openSheet(rendered);
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+
+    expect(calls.count).toBe(0);
   });
 });

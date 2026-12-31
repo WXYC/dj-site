@@ -1,7 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
+import { setupListeners } from "@reduxjs/toolkit/query";
+import { toast } from "sonner";
 import { Authorization } from "@/lib/features/admin/types";
+import { BACKEND_REQUEST_TIMEOUT_MS } from "@/lib/features/backend";
+import { catalogApi } from "@/lib/features/catalog/api";
+import { safeCaptureException } from "@/lib/error-reporting";
 import { CATALOG_PRIMARY_ROW_ID, catalogSlice } from "@/lib/features/catalog/frontend";
 import { readCatalogSearch, readingText } from "@/lib/features/catalog/searchReading";
 import type { CatalogSearchField, CatalogSearchRow } from "@/lib/features/catalog/types";
@@ -12,17 +17,29 @@ import { buildCatalogQuery, useCatalogQueryResults } from "@/src/hooks/catalogHo
 import {
   createTestAlbum,
   createTestAlbumSearchResult,
+  holdResponse,
   renderedFrame,
   renderWithProviders,
   server,
   TEST_BACKEND_URL,
 } from "@/tests/helpers";
+import {
+  DAILY_EXAMPLES,
+  SEARCH_EXAMPLES_URL,
+  searchExamplesAnswer,
+  serveSearchExamples,
+} from "@/tests/fakes/searchExamples";
 
 const mockAuth = vi.hoisted(() => ({ id: "dj-me", authority: 1 as number }));
 vi.mock("@/src/hooks/authenticationHooks", async () => {
   const { createAuthenticationHookMock } = await import("@/tests/helpers/auth-hook-mock");
   return createAuthenticationHookMock(mockAuth);
 });
+
+vi.mock("@/lib/error-reporting", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/error-reporting")>()),
+  safeCaptureException: vi.fn(),
+}));
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }) }));
 
@@ -756,5 +773,174 @@ describe("the Things to try panel", () => {
       await expectClosed();
       expect(rows(store)[0].value).toBe("juana");
     });
+  });
+});
+
+describe("the day's examples in the panel", () => {
+  beforeEach(() => {
+    mockAuth.authority = Authorization.DJ;
+    vi.stubEnv(FLAG_KEY, "true");
+    vi.stubEnv(TRACK_FLAG_KEY, "true");
+    stubScreen({ wide: true });
+    vi.mocked(safeCaptureException).mockClear();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  const FIXED = EXAMPLES.map((example) => example.text);
+  const DAILY = Object.values(DAILY_EXAMPLES);
+  const shown = () => options().map((option) => option.querySelector("[data-example]")!.textContent);
+  const answered = (store: Store) => catalogApi.endpoints.getSearchExamples.select()(store.getState());
+
+  async function settled(store: Store) {
+    await waitFor(() => expect(answered(store).isSuccess || answered(store).isError).toBe(true));
+    await renderedFrame();
+  }
+
+  async function reopen(rendered: ReturnType<typeof setUp>) {
+    await rendered.user.keyboard("{Escape}");
+    await expectClosed();
+    act(() => input().blur());
+    await rendered.open();
+  }
+
+  it("lists the served texts", async () => {
+    serveSearchExamples();
+    const { store, open } = setUp();
+    await settled(store);
+
+    await open();
+
+    expect(shown()).toEqual(DAILY);
+  });
+
+  it("picks a served label example into a row with the Labels menu", async () => {
+    serveSearchExamples();
+    const requests = serve();
+    const { store, open, user } = setUp();
+    await settled(store);
+    await open();
+
+    await user.click(exampleOption("label:merge"));
+
+    expect(rows(store)).toEqual([expect.objectContaining({ value: "merge", field: "label" })]);
+    expect(menu()).toHaveTextContent("Labels");
+    await waitFor(() => expect(requests.map((params) => params.get("q"))).toEqual(["label:merge"]));
+  });
+
+  it.each<[string, () => Response | Promise<Response>]>([
+    ["a 500", () => new HttpResponse(null, { status: 500 })],
+    [
+      "a 404 HTML page",
+      () => new HttpResponse("<!DOCTYPE html><p>Cannot GET</p>", { status: 404, headers: { "Content-Type": "text/html" } }),
+    ],
+    ["a network error", () => HttpResponse.error()],
+    ["no answer before the request times out", () => new Promise<Response>(() => {})],
+  ])("lists the fixed examples, saying nothing, after %s", async (_name, respond) => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const toasted = vi.spyOn(toast, "error");
+    const calls = serveSearchExamples(respond);
+    const { store, open } = setUp();
+    await waitFor(() => expect(calls.count).toBe(1));
+    await act(() => vi.advanceTimersByTimeAsync(BACKEND_REQUEST_TIMEOUT_MS));
+    await waitFor(() => expect(answered(store).isError).toBe(true));
+    await renderedFrame();
+
+    await open();
+
+    expect(shown()).toEqual(FIXED);
+    expect(toasted).not.toHaveBeenCalled();
+    expect(safeCaptureException).not.toHaveBeenCalled();
+  });
+
+  it.each<[string, unknown]>([
+    ["a null body", null],
+    ["no examples", { date: "2026-12-30" }],
+    ["null examples", { date: "2026-12-30", examples: null }],
+    ["lines that are not strings", { date: "2026-12-30", examples: { song: 7, label: ["merge"] } }],
+    ["blank lines", { date: "2026-12-30", examples: { song: "", label: "  " } }],
+  ])("lists the fixed examples when the answer has %s", async (_name, body) => {
+    serveSearchExamples(() => HttpResponse.json(body as null));
+    const { store, open } = setUp();
+    await settled(store);
+
+    await open();
+
+    expect(shown()).toEqual(FIXED);
+  });
+
+  it("changes nothing while it is open, and takes an answer at the next opening", async () => {
+    const held = holdResponse("get", SEARCH_EXAMPLES_URL, () => searchExamplesAnswer());
+    const rendered = setUp();
+    await rendered.open();
+
+    held.release();
+    await held.answered;
+    await settled(rendered.store);
+
+    expect(shown()).toEqual(FIXED);
+    await reopen(rendered);
+    expect(shown()).toEqual(DAILY);
+  });
+
+  it("changes nothing while it fades out after closing", async () => {
+    stubScreen({ wide: true, motion: true });
+    serveSearchExamples();
+    const { store, open } = setUp();
+    await settled(store);
+    await open();
+    // Stops the closing transition from finishing, so the panel stays drawn.
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+
+    fireEvent.keyDown(input(), { key: "Escape" });
+    act(() => {
+      store.dispatch(
+        catalogApi.util.updateQueryData("getSearchExamples", undefined, (draft) => {
+          draft!.examples.song = "la paradoja";
+        }),
+      );
+    });
+    await renderedFrame();
+
+    expect(isOpenInStore(store)).toBe(false);
+    expect(shown()).toEqual(DAILY);
+  });
+
+  it.each<[string, () => Promise<unknown>]>([
+    ["an hour passes", () => vi.advanceTimersByTimeAsync(3_600_000)],
+    ["focus returns to the window", async () => window.dispatchEvent(new Event("focus"))],
+  ])("takes a newly served set at the next opening after %s, nothing remounted", async (_name, happen) => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    let song = DAILY_EXAMPLES.song;
+    const calls = serveSearchExamples(() => searchExamplesAnswer({ ...DAILY_EXAMPLES, song }));
+    const { store, open } = setUp();
+    onTestFinished(setupListeners(store.dispatch));
+    await settled(store);
+
+    song = "back, baby";
+    await act(async () => {
+      await happen();
+    });
+    await waitFor(() => expect(answered(store).data?.examples.song).toBe(song));
+    await renderedFrame();
+    await open();
+
+    expect(calls.count).toBe(2);
+    expect(shown()).toEqual([song, ...DAILY.slice(1)]);
+  });
+
+  it("is not asked for with search help off", async () => {
+    vi.stubEnv(FLAG_KEY, "");
+    const calls = serveSearchExamples();
+    const { store } = setUp();
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+
+    expect(calls.count).toBe(0);
+    expect(answered(store).isUninitialized).toBe(true);
   });
 });

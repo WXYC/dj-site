@@ -1,6 +1,5 @@
 "use client";
 
-import { catalogSearchExamples } from "@/lib/features/catalog/searchExamples";
 import {
   readCatalogSearch,
   readingText,
@@ -10,6 +9,7 @@ import {
 import { SEARCH_FAILED_TEXT } from "@/src/components/experiences/modern/previous-sets/FailedSearchNotice";
 import StatusRegion from "@/src/components/experiences/modern/StatusRegion";
 import { useCatalogQueryResults, useCatalogQuerySearch } from "@/src/hooks/catalogHooks";
+import { useCatalogSearchExamples } from "@/src/hooks/useCatalogSearchExamples";
 import { tabularNumsSx } from "@/src/utilities/modern/recordTableSx";
 import { Box, Button, Typography } from "@mui/joy";
 import { useId, type ReactNode } from "react";
@@ -62,6 +62,8 @@ export function PhoneSearchSummary({
   children: (label: ReactNode, name?: string) => ReactNode;
 }) {
   const { reading, hasPartialRow, isSearching, answer, guess } = usePhoneSearch();
+  // Asked for here, ahead of the sheet, so that the day's set is in before the sheet opens.
+  useCatalogSearchExamples({ enabled: true, held: false });
   if (!reading) {
     return children(fallback);
   }
@@ -145,6 +147,7 @@ function SheetSentence() {
 /** What the phone's search sheet adds under its rows: the search read back, and examples to tap. */
 export function PhoneSearchHelp({ onPick }: { onPick: (text: string) => void }) {
   const headingId = useId();
+  const examples = useCatalogSearchExamples({ phone: true, enabled: true, held: true });
 
   return (
     <Box sx={{ display: "flex", flexDirection: "column", gap: 1, pt: 1 }}>
@@ -154,7 +157,7 @@ export function PhoneSearchHelp({ onPick }: { onPick: (text: string) => void }) 
           Things to try
         </Typography>
         <Box sx={{ display: "flex", flexWrap: "wrap", gap: 1 }}>
-          {catalogSearchExamples({ phone: true }).map(({ text }) => (
+          {examples.map(({ text }) => (
             <Button
               key={text}
               size="sm"
