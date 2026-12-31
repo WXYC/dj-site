@@ -1,6 +1,6 @@
 # Flowsheet drag-and-drop — Stage 1: cache semantics + display ordering
 
-**Status: complete.** Steps 1–3 of the drag-and-drop plan.
+**Status: complete.** Steps 1–3 of the drag-and-drop plan. The id DESC ordering described below has since been replaced: the entries cache and the previous shows keep the server's order (`add_time DESC, id DESC`), and `compareEntriesNewestFirst` is gone.
 
 ## Why these changes had to precede any UI work
 
