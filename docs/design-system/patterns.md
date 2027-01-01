@@ -13,7 +13,7 @@ The default shape for any list of records.
   2. title (`title-sm`) over artist (`body-sm`, `text.secondary`), each with a 2-line clamp;
   3. meta cells (location pill, `tabularNumsSx` numbers);
   4. a caption-chip zone;
-  5. `<td className="actions-cell">`, holding a `Stack className="row-actions"` with `rowActionsClusterSx`.
+  5. actions: either a dedicated narrow `⋯` menu column (`width: 48`, as on the Rotation Shelf, where labeled menu items avoid overlapping adjacent metadata and icon fatigue) or `<td className="actions-cell">` holding a `.row-actions` ghost cluster (as in catalog search results).
 - **Grouping:** when the physical shelf groups records (by bin, by card), render one `tbody` per group, headed by a sticky strip row in the group's color. Strips read in uppercase with counts, e.g. "HEAVY · 13 · 3 overdue".
 - A row is focusable (`tabIndex={0}`) and has an accessible name. Enter opens its detail.
 - **Location beats code:** a rotating record shows `RotationLocationPill` (bin + card) where the call number would be, because the call number points at an empty shelf slot.
@@ -46,7 +46,7 @@ The contract, implemented by `recordTableSx` and `GHOST_ACTIONS_HIDE_QUERY`:
 
 ## Menus
 
-- **One component for both paths.** The row's context menu (right-click, the Menu key, or Shift+F10 on a focused row) and its Move/⋯ button open the same menu, scoped to all actions or to one section.
+- **One component for both paths.** The row's context menu (right-click, the Menu key, or Shift+F10 on a focused row) and its `⋯` menu button open the same component, so every path reaches one labeled action list.
 - **Built on Joy `MenuList`** inside a portalled MUI `Popper` + `ClickAwayListener`, with `variant="outlined" size="sm"`, `boxShadow: "md"`, `bgcolor: "background.popup"`, and a minimum width of about 220px.
 - **Item order:** neutral items, then role-gated sections under `ListSubheader`s (`Move to bin`, `Card within Heavy`), then a `ListDivider`, then destructive items **last** (`warning`). The current choice is disabled and shows a `Check`.
 - **Disabled items explain themselves** with secondary text in the item, never a native `title=`.

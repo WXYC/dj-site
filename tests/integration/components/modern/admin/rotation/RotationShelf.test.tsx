@@ -28,9 +28,13 @@ vi.mock("@/lib/features/authentication/client", async () => {
 });
 
 const router = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn() }));
+let currentSearch = "";
 vi.mock("next/navigation", async () => {
   const { createNavigationModuleMock } = await import("@/tests/helpers/navigation-mock");
-  return createNavigationModuleMock(router, { pathname: "/dashboard/admin/rotation", search: () => "" });
+  return createNavigationModuleMock(router, {
+    pathname: "/dashboard/admin/rotation",
+    search: () => currentSearch,
+  });
 });
 
 const toastMock = vi.fn();
@@ -170,13 +174,13 @@ type User = Awaited<ReturnType<typeof renderShelf>>["user"];
 const showRetired = (user: User) => user.click(screen.getByRole("button", { name: /^Retired \d+$/ }));
 const showActive = (user: User) => user.click(screen.getByRole("button", { name: /^Active \d+$/ }));
 
-async function openMoveMenu(user: User, name: string) {
-  await user.click(screen.getByRole("button", { name: `Move: ${name}` }));
+async function openRowMenu(user: User, name: string) {
+  await user.click(screen.getByRole("button", { name: `Actions: ${name}` }));
   return within(await screen.findByRole("menu", { name: `Actions for ${name}` }));
 }
 
 async function moveToBin(user: User, name: string, binLabel: string) {
-  const menu = await openMoveMenu(user, name);
+  const menu = await openRowMenu(user, name);
   await user.click(menu.getByRole("menuitem", { name: `Move to ${binLabel}: ${name}` }));
 }
 
@@ -207,6 +211,7 @@ function holdNextListReads() {
 describe("RotationShelf (list view)", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    currentSearch = "";
   });
 
   it("reads status=all and shows the active rows, with both totals on the status toggle", async () => {
@@ -218,6 +223,8 @@ describe("RotationShelf (list view)", () => {
     expect(within(shelfTable()).getByText(IHOMF_TITLE)).toBeInTheDocument();
     expect(within(shelfTable()).queryByText("Dots and Loops")).not.toBeInTheDocument();
     expect(statusRegion()).toHaveTextContent("4 active records");
+    // Replacement windows is a page-level header action, not a list filter control.
+    expect(screen.queryByRole("button", { name: "Windows" })).not.toBeInTheDocument();
   });
 
   it("shows retired rows behind the toggle, with the retire date and the bin and card they left", async () => {
@@ -374,10 +381,11 @@ describe("RotationShelf (list view)", () => {
     expect(router.push).not.toHaveBeenCalled();
   });
 
-  it("opens a catalogued row's album from its Open button, its context menu, and Enter on the row", async () => {
+  it("opens a catalogued row's album from its Actions menu, its context menu, and Enter on the row", async () => {
     const { user } = await renderShelf();
 
-    await user.click(screen.getByRole("button", { name: "Open: Painless" }));
+    const rowMenu = await openRowMenu(user, "Painless");
+    await user.click(rowMenu.getByRole("menuitem", { name: /Open album/ }));
     expect(router.push).toHaveBeenLastCalledWith("/dashboard/album/9002");
 
     fireEvent.contextMenu(screen.getByTestId("rotation-admin-row-5001"));
@@ -430,14 +438,18 @@ describe("RotationShelf (list view)", () => {
     expect(statusRegion()).toHaveTextContent("1 retired record");
   });
 
-  it("names every per-row control after its release", async () => {
-    await renderShelf();
+  it("names every row's menu button after its release and omits inline icon buttons", async () => {
+    const { user } = await renderShelf();
 
     for (const name of [IHOMF_TITLE, "Painless", "Halo", "Edits"]) {
-      expect(screen.getByRole("button", { name: `Move: ${name}` })).toBeInTheDocument();
-      expect(screen.getByRole("button", { name: `Retire: ${name}` })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: `Actions: ${name}` })).toBeInTheDocument();
     }
-    expect(screen.getAllByRole("button", { name: /^Open: / })).toHaveLength(3);
+    expect(screen.queryByRole("button", { name: /^Open: / })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Move: / })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Retire: / })).not.toBeInTheDocument();
+
+    const menu = await openRowMenu(user, "Painless");
+    expect(menu.getByRole("menuitem", { name: /Retire from rotation/ })).toHaveTextContent("Can be undone");
   });
 
   describe("filters", () => {
@@ -516,7 +528,8 @@ describe("RotationShelf (list view)", () => {
     it("retires and restores an unlinked row through the existing mutations, moving it between presentations", async () => {
       const { fake, user } = await renderShelf();
 
-      await user.click(screen.getByRole("button", { name: "Retire: Edits" }));
+      const retireMenu = await openRowMenu(user, "Edits");
+      await user.click(retireMenu.getByRole("menuitem", { name: /Retire from rotation/ }));
 
       await waitFor(() => expect(screen.queryByTestId("rotation-admin-row-5004")).not.toBeInTheDocument());
       // The bodyless-path kill carries only the rotation id — the server
@@ -530,7 +543,8 @@ describe("RotationShelf (list view)", () => {
       expect(screen.getByRole("button", { name: "Retired 2" })).toBeInTheDocument();
 
       await showRetired(user);
-      await user.click(screen.getByRole("button", { name: "Restore: Edits" }));
+      const restoreMenu = await openRowMenu(user, "Edits");
+      await user.click(restoreMenu.getByRole("menuitem", { name: /Restore to rotation/ }));
 
       await waitFor(() => expect(screen.queryByTestId("rotation-admin-row-5004")).not.toBeInTheDocument());
       expect(fake.updateBodies()).toEqual([{ id: 5004, body: { kill_date: null } }]);
@@ -545,7 +559,8 @@ describe("RotationShelf (list view)", () => {
     it("the retire toast's Undo restores the row", async () => {
       const { fake, user } = await renderShelf();
 
-      await user.click(screen.getByRole("button", { name: "Retire: Painless" }));
+      const menu = await openRowMenu(user, "Painless");
+      await user.click(menu.getByRole("menuitem", { name: /Retire from rotation/ }));
       await waitFor(() => expect(toastMock).toHaveBeenCalledTimes(1));
       expect(toastMock.mock.calls[0][0]).toBe("Retired Painless.");
 
@@ -564,9 +579,15 @@ describe("RotationShelf (list view)", () => {
         http.patch(`${TEST_BACKEND_URL}/library/rotation`, () => HttpResponse.json({}, { status: 500 })),
       );
 
-      await user.click(screen.getByRole("button", { name: "Retire: Painless" }));
+      const menu = await openRowMenu(user, "Painless");
+      await user.click(menu.getByRole("menuitem", { name: /Retire from rotation/ }));
 
-      await waitFor(() => expect(screen.getByRole("button", { name: "Retire: Painless" })).toBeEnabled());
+      await waitFor(() => expect(screen.getByTestId("rotation-admin-row-5002")).toHaveStyle({ opacity: "1" }));
+      const reopened = await openRowMenu(user, "Painless");
+      expect(reopened.getByRole("menuitem", { name: /Retire from rotation/ })).not.toHaveAttribute(
+        "aria-disabled",
+        "true",
+      );
       expect(toastMock).not.toHaveBeenCalled();
       expect(screen.getByTestId("rotation-admin-row-5002")).toBeInTheDocument();
     });
@@ -575,7 +596,8 @@ describe("RotationShelf (list view)", () => {
       const { fake, user } = await renderShelf();
       await showRetired(user);
 
-      await user.click(screen.getByRole("button", { name: "Restore: Dots and Loops" }));
+      const menu = await openRowMenu(user, "Dots and Loops");
+      await user.click(menu.getByRole("menuitem", { name: /Restore to rotation/ }));
 
       await waitFor(() => expect(screen.getByRole("button", { name: "Retired 0" })).toBeInTheDocument());
       expect(fake.updateBodies()).toEqual([{ id: 5005, body: { kill_date: null } }]);
@@ -589,7 +611,7 @@ describe("RotationShelf (list view)", () => {
     it("offers only the row's own bin's cards, with the current card disabled", async () => {
       const { user } = await renderShelf();
 
-      const menu = await openMoveMenu(user, IHOMF_TITLE);
+      const menu = await openRowMenu(user, IHOMF_TITLE);
 
       expect(
         await menu.findByRole("menuitem", { name: `Move to card 1 — Late Aug: ${IHOMF_TITLE}` }),
@@ -605,7 +627,7 @@ describe("RotationShelf (list view)", () => {
       const { fake, user } = await renderShelf();
       await waitFor(() => expect(fake.cardsRequests()).toBe(1));
 
-      const menu = await openMoveMenu(user, IHOMF_TITLE);
+      const menu = await openRowMenu(user, IHOMF_TITLE);
       await user.click(
         await menu.findByRole("menuitem", { name: `Move to card 1 — Late Aug: ${IHOMF_TITLE}` }),
       );
@@ -626,7 +648,7 @@ describe("RotationShelf (list view)", () => {
     it("offers every bin but the row's own", async () => {
       const { user } = await renderShelf();
 
-      const menu = await openMoveMenu(user, IHOMF_TITLE);
+      const menu = await openRowMenu(user, IHOMF_TITLE);
 
       expect(menu.getByRole("menuitem", { name: `Move to Heavy: ${IHOMF_TITLE}` })).toHaveAttribute(
         "aria-disabled",
@@ -649,7 +671,7 @@ describe("RotationShelf (list view)", () => {
       // so an add without `urls` would be a move that destroys the record's
       // curated links. Still no card_id: an omitted card is the server's cue
       // to file on the target bin's newest card, and the retire is the same
-      // bodyless-path kill the Retire button issues.
+      // bodyless-path kill the Retire action issues.
       await waitFor(() =>
         expect(fake.addBodies()).toEqual([
           {
@@ -673,7 +695,7 @@ describe("RotationShelf (list view)", () => {
       // The move lock releases once the post-move refetch lands: the new
       // row's own bin items are live again.
       await waitFor(() => expect(shelfTable()).toHaveAttribute("aria-busy", "false"));
-      const menu = await openMoveMenu(user, IHOMF_TITLE);
+      const menu = await openRowMenu(user, IHOMF_TITLE);
       expect(menu.getByRole("menuitem", { name: `Move to Heavy: ${IHOMF_TITLE}` })).not.toHaveAttribute(
         "aria-disabled",
         "true",
@@ -684,21 +706,22 @@ describe("RotationShelf (list view)", () => {
       expect(screen.getByTestId("rotation-admin-row-5001")).toBeInTheDocument();
     });
 
-    it("focuses the menu's first enabled item when the Move button opens it", async () => {
+    it("focuses the menu's first enabled item when the Actions button opens it", async () => {
       const { user } = await renderShelf();
 
-      await openMoveMenu(user, IHOMF_TITLE);
+      await openRowMenu(user, IHOMF_TITLE);
+      await waitFor(() => expect(screen.getByRole("menuitem", { name: /Open album/ })).toHaveFocus());
+      await closeMenus(user);
 
-      // Heavy is the row's own bin, so the first enabled item is Medium.
-      await waitFor(() =>
-        expect(screen.getByRole("menuitem", { name: `Move to Medium: ${IHOMF_TITLE}` })).toHaveFocus(),
-      );
+      // Unlinked row has no Open album item, so focus lands on the first enabled move bin.
+      await openRowMenu(user, "Edits");
+      await waitFor(() => expect(screen.getByRole("menuitem", { name: "Move to Heavy: Edits" })).toHaveFocus());
     });
 
     it("caps the menu at the viewport's remaining height and scrolls it, so every card stays reachable", async () => {
       const { user } = await renderShelf();
 
-      await openMoveMenu(user, IHOMF_TITLE);
+      await openRowMenu(user, IHOMF_TITLE);
       const menu = screen.getByRole("menu", { name: `Actions for ${IHOMF_TITLE}` });
 
       await waitFor(() => expect(menu.parentElement?.style.maxHeight).toMatch(/^\d+px$/));
@@ -706,16 +729,16 @@ describe("RotationShelf (list view)", () => {
       expect(menu).toHaveStyle({ overflowY: "auto", maxHeight: menu.parentElement!.style.maxHeight });
     });
 
-    it("closes the menu on Escape and hands focus back to the Move button", async () => {
+    it("closes the menu on Escape and hands focus back to the Actions button", async () => {
       const { user } = await renderShelf();
 
-      await openMoveMenu(user, IHOMF_TITLE);
+      await openRowMenu(user, IHOMF_TITLE);
       await waitFor(() => expect(screen.getByRole("menu").contains(document.activeElement)).toBe(true));
 
       await user.keyboard("{Escape}");
 
       await waitFor(() => expect(screen.queryByRole("menu")).not.toBeInTheDocument());
-      expect(screen.getByRole("button", { name: `Move: ${IHOMF_TITLE}` })).toHaveFocus();
+      expect(screen.getByRole("button", { name: `Actions: ${IHOMF_TITLE}` })).toHaveFocus();
     });
 
     it("reaches the same move from the row's context menu", async () => {
@@ -739,7 +762,7 @@ describe("RotationShelf (list view)", () => {
 
       // Every row still reads its old bin until that refetch lands, so a
       // second move now would file a second active entry.
-      const menu = await openMoveMenu(user, "Painless");
+      const menu = await openRowMenu(user, "Painless");
       for (const label of ["Heavy", "Medium", "Light"]) {
         expect(menu.getByRole("menuitem", { name: `Move to ${label}: Painless` })).toHaveAttribute(
           "aria-disabled",
@@ -758,7 +781,7 @@ describe("RotationShelf (list view)", () => {
       });
       await waitFor(() => expect(shelfTable()).toHaveAttribute("aria-busy", "false"));
 
-      const released = await openMoveMenu(user, "Painless");
+      const released = await openRowMenu(user, "Painless");
       expect(released.getByRole("menuitem", { name: "Move to Light: Painless" })).not.toHaveAttribute(
         "aria-disabled",
         "true",
@@ -780,8 +803,8 @@ describe("RotationShelf (list view)", () => {
       // triggers no refetch, so a lock that only ever released on refetch
       // completion would wedge the row here.
       expect(fake.killBodies()).toEqual([]);
-      await waitFor(() => expect(screen.getByRole("button", { name: `Move: ${IHOMF_TITLE}` })).toBeEnabled());
-      const menu = await openMoveMenu(user, IHOMF_TITLE);
+      await waitFor(() => expect(screen.getByTestId("rotation-admin-row-5001")).toHaveStyle({ opacity: "1" }));
+      const menu = await openRowMenu(user, IHOMF_TITLE);
       expect(menu.getByRole("menuitem", { name: `Move to Medium: ${IHOMF_TITLE}` })).not.toHaveAttribute(
         "aria-disabled",
         "true",
@@ -805,7 +828,7 @@ describe("RotationShelf (list view)", () => {
       await waitFor(() => expect(shelfTable()).toHaveAttribute("aria-busy", "false"));
       // The failed refetch never renders as an outage over last-good rows.
       expect(screen.queryByText("Could not load the rotation list.")).not.toBeInTheDocument();
-      const menu = await openMoveMenu(user, "Painless");
+      const menu = await openRowMenu(user, "Painless");
       expect(menu.getByRole("menuitem", { name: "Move to Medium: Painless" })).not.toHaveAttribute(
         "aria-disabled",
         "true",
@@ -825,8 +848,13 @@ describe("RotationShelf (list view)", () => {
       // The record still exists in the new bin — the failure mode is a
       // duplicate to clean up, never a lost record.
       await screen.findByTestId("rotation-admin-row-5006");
-      // And the old entry is still active alongside it, with its own Retire.
-      expect(rowFor(5001).getByRole("button", { name: `Retire: ${IHOMF_TITLE}` })).toBeInTheDocument();
+      // And the old entry is still active alongside it, with its own Retire action.
+      await user.click(rowFor(5001).getByRole("button", { name: `Actions: ${IHOMF_TITLE}` }));
+      const oldMenu = within(await screen.findByRole("menu", { name: `Actions for ${IHOMF_TITLE}` }));
+      expect(oldMenu.getByRole("menuitem", { name: /Retire from rotation/ })).not.toHaveAttribute(
+        "aria-disabled",
+        "true",
+      );
       expect(fake.addBodies()).toHaveLength(1);
       await waitFor(() =>
         expect(toastErrorMock).toHaveBeenCalledWith(
@@ -881,7 +909,7 @@ describe("RotationShelf (list view)", () => {
       const untitled = listRow({ ...CHUQUI_UNLINKED, album_title: null });
       const { fake, user } = await renderShelf([untitled]);
 
-      const menu = await openMoveMenu(user, "Chuquimamani-Condori");
+      const menu = await openRowMenu(user, "Chuquimamani-Condori");
 
       for (const label of ["Heavy", "Light", "Medium"]) {
         expect(
@@ -958,8 +986,8 @@ describe("RotationShelf (list view)", () => {
       it("also retires that row — never an invisible in-bin duplicate", async () => {
         const { fake, user } = await renderShelf([...ALL_ROWS, IHOMF_M_DUP]);
 
-        // The title is on both duplicate rows; the H row's Move is the first.
-        await user.click(screen.getAllByRole("button", { name: `Move: ${IHOMF_TITLE}` })[0]);
+        // The title is on both duplicate rows; the H row's Actions menu is the first.
+        await user.click(screen.getAllByRole("button", { name: `Actions: ${IHOMF_TITLE}` })[0]);
         const menu = within(await screen.findByRole("menu", { name: `Actions for ${IHOMF_TITLE}` }));
         await user.click(menu.getByRole("menuitem", { name: `Move to Medium: ${IHOMF_TITLE}` }));
 
@@ -980,7 +1008,7 @@ describe("RotationShelf (list view)", () => {
           }),
         );
 
-        await user.click(screen.getAllByRole("button", { name: `Move: ${IHOMF_TITLE}` })[0]);
+        await user.click(screen.getAllByRole("button", { name: `Actions: ${IHOMF_TITLE}` })[0]);
         const menu = within(await screen.findByRole("menu", { name: `Actions for ${IHOMF_TITLE}` }));
         await user.click(menu.getByRole("menuitem", { name: `Move to Medium: ${IHOMF_TITLE}` }));
 
@@ -1012,9 +1040,7 @@ describe("RotationShelf (list view)", () => {
       const { user } = await renderShelf();
       await showRetired(user);
 
-      expect(screen.queryByRole("button", { name: "Move: Dots and Loops" })).not.toBeInTheDocument();
-      fireEvent.contextMenu(screen.getByTestId("rotation-admin-row-5005"));
-      const menu = within(await screen.findByRole("menu", { name: "Actions for Dots and Loops" }));
+      const menu = await openRowMenu(user, "Dots and Loops");
       expect(menu.queryByRole("menuitem", { name: /^Move to / })).not.toBeInTheDocument();
       expect(menu.getByRole("menuitem", { name: /Restore to rotation/ })).toBeInTheDocument();
       expect(rowFor(5005).getByLabelText("Medium rotation, card 1")).toBeInTheDocument();
@@ -1440,5 +1466,20 @@ describe("RotationShelf (list view)", () => {
     expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
     expect(screen.queryByRole("table", { name: "Rotation shelf" })).not.toBeInTheDocument();
     expect(screen.queryByText("The rotation shelf is empty.")).not.toBeInTheDocument();
+  });
+
+  it("still opens the Replacement windows dialog when ?windows=1 is set during a list outage", async () => {
+    currentSearch = "windows=1";
+    server.use(
+      http.get(`${TEST_BACKEND_URL}/library/rotation`, () => HttpResponse.json({ error: "boom" }, { status: 500 })),
+      http.get(`${TEST_BACKEND_URL}/library/rotation/cards`, () => HttpResponse.json([])),
+      http.get(`${TEST_BACKEND_URL}/library/rotation/thresholds`, () =>
+        HttpResponse.json({ window_days: { H: 60, M: 60, L: 60, S: 60 }, card_stale_days: 30 }),
+      ),
+    );
+    renderWithProviders(<RotationShelf />);
+
+    expect(await screen.findByText("Could not load the rotation list.")).toBeInTheDocument();
+    expect(await screen.findByRole("dialog", { name: "Replacement windows" })).toBeInTheDocument();
   });
 });

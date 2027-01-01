@@ -54,6 +54,9 @@ vi.mock("@/src/components/experiences/modern/Header/PageHeader", () => ({
 vi.mock("@/src/components/experiences/modern/admin/rotation/shelf/AddToRotationButton", () => ({
   default: () => <a href="/dashboard/admin/rotation/new">Add to rotation</a>,
 }));
+vi.mock("@/src/components/experiences/modern/admin/rotation/shelf/RotationWindowsButton", () => ({
+  default: () => <button type="button">Replacement windows</button>,
+}));
 vi.mock("@/src/components/experiences/modern/admin/rotation/shelf/RotationShelf", () => ({
   default: () => <div data-testid="rotation-shelf" />,
 }));
@@ -111,6 +114,8 @@ describe("rotation list page", () => {
     expect(mockRedirect).not.toHaveBeenCalled();
     expect(mockNotFound).not.toHaveBeenCalled();
     expect(getByTestId("rotation-shelf")).toBeInTheDocument();
+    expect(getByTestId("page-header")).toHaveTextContent("Replacement windows");
+    expect(getByTestId("page-header")).toHaveTextContent("Add to rotation");
   });
 
   it("still reaches the page for a station manager", async () => {

@@ -98,6 +98,18 @@ describe("RotationShelf by card", () => {
   });
 
   describe("card headers", () => {
+    it("keeps the Active/Retired toggle visible and leaves By-card view when Retired is chosen", async () => {
+      const { user } = await renderCards();
+
+      expect(screen.getByRole("button", { name: "Active 0" })).toHaveAttribute("aria-pressed", "true");
+      const retiredButton = screen.getByRole("button", { name: "Retired 0" });
+      expect(retiredButton).toHaveAttribute("aria-pressed", "false");
+
+      await user.click(retiredButton);
+
+      expect(router.replace).toHaveBeenCalledWith("/dashboard/admin/rotation", { scroll: false });
+    });
+
     it("groups every bin's cards under its strip, with names, counts, and an add affordance", async () => {
       await renderCards();
 

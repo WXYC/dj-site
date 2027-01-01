@@ -18,7 +18,7 @@ Run through this before opening a PR that touches modern UI. Each item points to
 - [ ] Identity fields clamp to two lines. No native `title=` tooltips; use a Joy Tooltip plus the full accessible name.
 
 ## Interaction
-- [ ] Row actions follow the ghost-actions contract: visible by default, hidden only under `(hover: hover) and (pointer: fine)`, never clickable while hidden. → [patterns](patterns.md#ghost-actions)
+- [ ] Inline row-action clusters follow the ghost-actions contract (visible by default, hidden only under `(hover: hover) and (pointer: fine)`, never clickable while hidden); menu-only rows use a dedicated non-overlapping `⋯` column. → [patterns](patterns.md#ghost-actions)
 - [ ] Every row action is also in the row's context menu, which opens from right-click, the Menu key, and Shift+F10.
 - [ ] Menus use `useMenuFocus`, a flat item array, and destructive items last. → [patterns](patterns.md#menus)
 - [ ] Every per-row control's accessible name names its row.

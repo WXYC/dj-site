@@ -5,7 +5,6 @@ import { Fragment, useMemo, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
 import {
-  Box,
   Button,
   Chip,
   Input,
@@ -18,7 +17,7 @@ import {
   ToggleButtonGroup,
   Typography,
 } from "@mui/joy";
-import { Add, Search, TimerOutlined, TuneOutlined } from "@mui/icons-material";
+import { Add, Search, TimerOutlined } from "@mui/icons-material";
 import { isoDateToUTCDays, isPastWindow } from "@/lib/features/rotation/age";
 import {
   rotationRowPresentation,
@@ -131,7 +130,7 @@ function SkeletonRows({ columns }: { columns: number }): JSX.Element {
               <Skeleton variant="text" level="body-sm" width="60%" />
             </td>
           ))}
-          <td className="actions-cell" />
+          <td style={{ width: 48 }} />
         </tr>
       ))}
     </>
@@ -272,11 +271,46 @@ export default function RotationShelf({ now: nowProp }: { now?: Date } = {}): JS
       void withPending(row.rotation_id, () => moveRow(row, target), "move"),
   });
 
+  const windowsDialog = (
+    <ConfirmDialog
+      open={windowsOpen}
+      onClose={() => setParam("windows", null)}
+      role="dialog"
+      title="Replacement windows"
+      sx={{ width: 460, maxWidth: "100%" }}
+      actions={<></>}
+    >
+      <Typography level="body-sm" textColor="text.secondary" sx={{ mb: 1.5 }}>
+        How long a record stays in its bin before it shows as overdue.
+      </Typography>
+      <RotationThresholdsForm
+        rows={rows ?? null}
+        now={now}
+        onSaved={() => setParam("windows", null)}
+        actions={(save) => (
+          <Stack direction="row" spacing={1} justifyContent="flex-end" sx={{ pt: 1 }}>
+            <Button variant="plain" color="neutral" onClick={() => setParam("windows", null)}>
+              Cancel
+            </Button>
+            {save}
+          </Stack>
+        )}
+      />
+    </ConfirmDialog>
+  );
+
   // Absence-of-list, not the error flag: a background refetch can leave
   // isError true while the last-good rows are still on screen, and a
   // query-fed list must never render an outage as "there are none".
+  // Keep the windows dialog mounted here too because its trigger lives in the
+  // page header and thresholds are fetched independently of the list read.
   if (isError && rows == null) {
-    return <ReadRetryAlert message="Could not load the rotation list." onRetry={() => void refetch()} />;
+    return (
+      <>
+        <ReadRetryAlert message="Could not load the rotation list." onRetry={() => void refetch()} />
+        {windowsDialog}
+      </>
+    );
   }
 
   const loading = rows == null;
@@ -476,15 +510,6 @@ export default function RotationShelf({ now: nowProp }: { now?: Date } = {}): JS
             Overdue {totalOverdue}
           </Chip>
         )}
-        <Button
-          size="sm"
-          variant="plain"
-          color="neutral"
-          startDecorator={<TuneOutlined fontSize="small" />}
-          onClick={() => setParam("windows", "1")}
-        >
-          Windows
-        </Button>
         <Select
           size="sm"
           value={effectiveSort}
@@ -498,27 +523,46 @@ export default function RotationShelf({ now: nowProp }: { now?: Date } = {}): JS
           <Option value="newest">Newest first</Option>
           {windows != null && <Option value="overdue">Most overdue</Option>}
         </Select>
-        <Box sx={{ flex: 1 }} />
-        {view === "list" && (
+        <Stack direction="row" spacing={1} useFlexGap sx={{ ml: "auto", flexWrap: "wrap" }}>
           <ToggleButtonGroup
             size="sm"
-            value={status}
-            onChange={(_event, next) => next && setStatus(next as ShelfStatus)}
+            value={shownStatus}
+            onChange={(_event, next) => {
+              if (!next) return;
+              const nextStatus = next as ShelfStatus;
+              setStatus(nextStatus);
+              // Retired records have no physical card slots; leave By-card view when switching to Retired.
+              if (nextStatus === "killed" && view === "cards") {
+                setParam("view", null);
+              }
+            }}
             aria-label="Records shown"
           >
-            <Button value="active">Active {shelf.activeTotal}</Button>
-            <Button value="killed">Retired {shelf.killedTotal}</Button>
+            <Button value="active" sx={tabularNumsSx}>
+              Active {shelf.activeTotal}
+            </Button>
+            <Button value="killed" sx={tabularNumsSx}>
+              Retired {shelf.killedTotal}
+            </Button>
           </ToggleButtonGroup>
-        )}
-        <ToggleButtonGroup
-          size="sm"
-          value={view}
-          onChange={(_event, next) => next && setParam("view", next === "cards" ? "cards" : null)}
-          aria-label="Shelf view"
-        >
-          <Button value="list">List</Button>
-          <Button value="cards">By card</Button>
-        </ToggleButtonGroup>
+          <ToggleButtonGroup
+            size="sm"
+            value={view}
+            onChange={(_event, next) => {
+              if (!next) return;
+              if (next === "cards") {
+                setStatus("active");
+                setParam("view", "cards");
+              } else {
+                setParam("view", null);
+              }
+            }}
+            aria-label="Shelf view"
+          >
+            <Button value="list">List</Button>
+            <Button value="cards">By card</Button>
+          </ToggleButtonGroup>
+        </Stack>
       </Stack>
 
       <Sheet variant="outlined" sx={{ borderRadius: "md", flex: 1, minHeight: 0, overflow: "auto" }}>
@@ -549,7 +593,7 @@ export default function RotationShelf({ now: nowProp }: { now?: Date } = {}): JS
                 {shownStatus === "killed" ? "Retired" : "In bin"}
               </th>
               <th style={{ width: 56, textAlign: "right" }} aria-label="Links" />
-              <th aria-label="Actions" style={{ width: 0, padding: 0 }} />
+              <th aria-label="Actions" style={{ width: 48 }} />
             </tr>
           </thead>
           {loading ? (
@@ -606,31 +650,7 @@ export default function RotationShelf({ now: nowProp }: { now?: Date } = {}): JS
 
       </Sheet>
 
-      <ConfirmDialog
-        open={windowsOpen}
-        onClose={() => setParam("windows", null)}
-        role="dialog"
-        title="Replacement windows"
-        sx={{ width: 460, maxWidth: "100%" }}
-        actions={<></>}
-      >
-        <Typography level="body-sm" textColor="text.secondary" sx={{ mb: 1.5 }}>
-          How long a record stays in its bin before it shows as overdue.
-        </Typography>
-        <RotationThresholdsForm
-          rows={rows ?? null}
-          now={now}
-          onSaved={() => setParam("windows", null)}
-          actions={(save) => (
-            <Stack direction="row" spacing={1} justifyContent="flex-end" sx={{ pt: 1 }}>
-              <Button variant="plain" color="neutral" onClick={() => setParam("windows", null)}>
-                Cancel
-              </Button>
-              {save}
-            </Stack>
-          )}
-        />
-      </ConfirmDialog>
+      {windowsDialog}
 
       {assigningCard && (
         <CardAssignmentPanel
