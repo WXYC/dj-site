@@ -456,112 +456,129 @@ export default function RotationShelf({ now: nowProp }: { now?: Date } = {}): JS
     <Stack spacing={1.5} sx={{ flex: 1, minHeight: 0 }}>
       <StatusRegion message={statusMessage} />
 
-      <Stack direction="row" spacing={1} useFlexGap sx={{ alignItems: "center", flexWrap: "wrap" }}>
-        <Input
-          size="sm"
-          type="search"
-          placeholder="Search artist, title, or code…"
-          aria-label="Search rotation"
-          startDecorator={<Search fontSize="small" />}
-          value={search}
-          onChange={(event) => setSearch(event.target.value)}
-          sx={{ width: 260 }}
-        />
-        <Chip
-          size="sm"
-          variant={bin === null ? "solid" : "outlined"}
-          color="neutral"
-          onClick={() => setBin(null)}
-          slotProps={{ action: { "aria-pressed": bin === null } }}
-          sx={tabularNumsSx}
+      <Stack spacing={1}>
+        <Stack
+          direction="row"
+          spacing={1}
+          useFlexGap
+          sx={{ alignItems: "center", justifyContent: "space-between", flexWrap: "wrap" }}
         >
-          All {shelf.searchedActiveCount}
-        </Chip>
-        {ROTATION_BINS.map((candidate) => (
-          <Chip
-            key={candidate}
+          <Input
             size="sm"
-            onClick={() => setBin(bin === candidate ? null : candidate)}
-            slotProps={{
-              action: {
-                "aria-pressed": bin === candidate,
-                "aria-label": `${ROTATION_BIN_LABELS[candidate]} (${shelf.binCounts.get(candidate) ?? 0})`,
-                // Joy points the action at the chip's visible "H 13" by
-                // default, and labelledby would out-rank the label above.
-                "aria-labelledby": undefined,
-              },
-            }}
-            sx={{ ...rotationBinSx(candidate, bin === candidate ? "solid" : "soft"), ...tabularNumsSx }}
-          >
-            {candidate} {shelf.binCounts.get(candidate) ?? 0}
-          </Chip>
-        ))}
-        {windows != null && (
-          <Chip
-            size="sm"
-            variant={overdueOnly ? "solid" : "soft"}
-            color="warning"
-            startDecorator={<TimerOutlined sx={{ fontSize: 14 }} />}
-            onClick={() => setOverdueOnly((on) => !on)}
-            slotProps={{ action: { "aria-pressed": overdueOnly } }}
-            data-testid="rotation-admin-overdue-count"
-            sx={tabularNumsSx}
-          >
-            Overdue {totalOverdue}
-          </Chip>
-        )}
-        <Select
-          size="sm"
-          value={effectiveSort}
-          onChange={(_event, next) => {
-            if (next != null) setSort(next);
-          }}
-          slotProps={{ button: { "aria-label": "Sort rotation" } }}
-          sx={{ minWidth: 150 }}
+            type="search"
+            placeholder="Search artist, title, or code…"
+            aria-label="Search rotation"
+            startDecorator={<Search fontSize="small" />}
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            sx={{ flex: "1 1 220px", maxWidth: 360 }}
+          />
+          <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: "wrap" }}>
+            <ToggleButtonGroup
+              size="sm"
+              value={shownStatus}
+              onChange={(_event, next) => {
+                if (!next) return;
+                const nextStatus = next as ShelfStatus;
+                setStatus(nextStatus);
+                // Retired records have no physical card slots; leave By-card view when switching to Retired.
+                if (nextStatus === "killed" && view === "cards") {
+                  setParam("view", null);
+                }
+              }}
+              aria-label="Records shown"
+            >
+              <Button value="active" sx={tabularNumsSx}>
+                Active {shelf.activeTotal}
+              </Button>
+              <Button value="killed" sx={tabularNumsSx}>
+                Retired {shelf.killedTotal}
+              </Button>
+            </ToggleButtonGroup>
+            <ToggleButtonGroup
+              size="sm"
+              value={view}
+              onChange={(_event, next) => {
+                if (!next) return;
+                if (next === "cards") {
+                  setStatus("active");
+                  setParam("view", "cards");
+                } else {
+                  setParam("view", null);
+                }
+              }}
+              aria-label="Shelf view"
+            >
+              <Button value="list">List</Button>
+              <Button value="cards">By card</Button>
+            </ToggleButtonGroup>
+          </Stack>
+        </Stack>
+
+        <Stack
+          direction="row"
+          spacing={1}
+          useFlexGap
+          sx={{ alignItems: "center", justifyContent: "space-between", flexWrap: "wrap" }}
         >
-          <Option value="oldest">Oldest first</Option>
-          <Option value="newest">Newest first</Option>
-          {windows != null && <Option value="overdue">Most overdue</Option>}
-        </Select>
-        <Stack direction="row" spacing={1} useFlexGap sx={{ ml: "auto", flexWrap: "wrap" }}>
-          <ToggleButtonGroup
+          <Stack direction="row" spacing={1} useFlexGap sx={{ alignItems: "center", flexWrap: "wrap" }}>
+            <Chip
+              size="sm"
+              variant={bin === null ? "solid" : "outlined"}
+              color="neutral"
+              onClick={() => setBin(null)}
+              slotProps={{ action: { "aria-pressed": bin === null } }}
+              sx={tabularNumsSx}
+            >
+              All {shelf.searchedActiveCount}
+            </Chip>
+            {ROTATION_BINS.map((candidate) => (
+              <Chip
+                key={candidate}
+                size="sm"
+                onClick={() => setBin(bin === candidate ? null : candidate)}
+                slotProps={{
+                  action: {
+                    "aria-pressed": bin === candidate,
+                    "aria-label": `${ROTATION_BIN_LABELS[candidate]} (${shelf.binCounts.get(candidate) ?? 0})`,
+                    // Joy points the action at the chip's visible "H 13" by
+                    // default, and labelledby would out-rank the label above.
+                    "aria-labelledby": undefined,
+                  },
+                }}
+                sx={{ ...rotationBinSx(candidate, bin === candidate ? "solid" : "soft"), ...tabularNumsSx }}
+              >
+                {candidate} {shelf.binCounts.get(candidate) ?? 0}
+              </Chip>
+            ))}
+            {windows != null && (
+              <Chip
+                size="sm"
+                variant={overdueOnly ? "solid" : "soft"}
+                color="warning"
+                startDecorator={<TimerOutlined sx={{ fontSize: 14 }} />}
+                onClick={() => setOverdueOnly((on) => !on)}
+                slotProps={{ action: { "aria-pressed": overdueOnly } }}
+                data-testid="rotation-admin-overdue-count"
+                sx={tabularNumsSx}
+              >
+                Overdue {totalOverdue}
+              </Chip>
+            )}
+          </Stack>
+          <Select
             size="sm"
-            value={shownStatus}
+            value={effectiveSort}
             onChange={(_event, next) => {
-              if (!next) return;
-              const nextStatus = next as ShelfStatus;
-              setStatus(nextStatus);
-              // Retired records have no physical card slots; leave By-card view when switching to Retired.
-              if (nextStatus === "killed" && view === "cards") {
-                setParam("view", null);
-              }
+              if (next != null) setSort(next);
             }}
-            aria-label="Records shown"
+            slotProps={{ button: { "aria-label": "Sort rotation" } }}
+            sx={{ minWidth: 150 }}
           >
-            <Button value="active" sx={tabularNumsSx}>
-              Active {shelf.activeTotal}
-            </Button>
-            <Button value="killed" sx={tabularNumsSx}>
-              Retired {shelf.killedTotal}
-            </Button>
-          </ToggleButtonGroup>
-          <ToggleButtonGroup
-            size="sm"
-            value={view}
-            onChange={(_event, next) => {
-              if (!next) return;
-              if (next === "cards") {
-                setStatus("active");
-                setParam("view", "cards");
-              } else {
-                setParam("view", null);
-              }
-            }}
-            aria-label="Shelf view"
-          >
-            <Button value="list">List</Button>
-            <Button value="cards">By card</Button>
-          </ToggleButtonGroup>
+            <Option value="oldest">Oldest first</Option>
+            <Option value="newest">Newest first</Option>
+            {windows != null && <Option value="overdue">Most overdue</Option>}
+          </Select>
         </Stack>
       </Stack>
 
