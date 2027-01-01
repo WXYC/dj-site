@@ -26,7 +26,18 @@ import { lineClampSx, ROW_HEIGHT, tabularNumsSx } from "@/src/utilities/modern/r
 import ShelfRowMenu, { type ShelfMenuAnchor } from "./ShelfRowMenu";
 import { shelfRowName } from "./shelfText";
 
+const WIDE_ROW_QUERY = "@container (min-width: 640px)";
 const clampSx = { ...lineClampSx, overflowWrap: "anywhere" } as const;
+const OVERDUE_CHIP_SX = { ...STATUS_CHIP_SX, ...tabularNumsSx } as const;
+const LINKS_COUNT_SX = { ...tabularNumsSx, justifyContent: "flex-end" } as const;
+const PRE_LINE_SX = { whiteSpace: "pre-line" } as const;
+const AGE_STACK_SX: SxProps = {
+  [WIDE_ROW_QUERY]: {
+    flexDirection: "column",
+    alignItems: "flex-end",
+    gap: 0.25,
+  },
+};
 
 /**
  * Right-clicks on interactive descendants or inside portalled popups/menus keep
@@ -37,7 +48,7 @@ const keepsNativeMenu = (row: HTMLElement, target: EventTarget) =>
   !row.contains(target) ||
   target.closest("a, button, input, textarea, [role='menuitem']") !== null;
 
-const wideRowSx = (showLocation: boolean): SxProps => ({
+const shelfRowSx = (showLocation: boolean): SxProps => ({
   display: "grid",
   gridTemplateColumns: "52px minmax(0, 1fr) auto",
   gridTemplateAreas: `"art title actions" "art meta actions"`,
@@ -50,6 +61,9 @@ const wideRowSx = (showLocation: boolean): SxProps => ({
   borderColor: "divider",
   "&:hover, &:focus-within": { bgcolor: "background.level1" },
   "&:focus-visible": { outline: "none", boxShadow: focusRailShadow },
+  "& > .shelf-row-art": { gridArea: "art" },
+  "& > .shelf-row-title": { gridArea: "title", minWidth: 0 },
+  "& > .shelf-row-actions": { gridArea: "actions", justifySelf: "end" },
   "& > .shelf-row-meta": {
     gridArea: "meta",
     display: "flex",
@@ -59,7 +73,7 @@ const wideRowSx = (showLocation: boolean): SxProps => ({
     rowGap: 0.5,
     minWidth: 0,
   },
-  "@container (min-width: 640px)": {
+  [WIDE_ROW_QUERY]: {
     gridTemplateColumns: showLocation
       ? "52px minmax(0, 1fr) 120px 104px 48px 36px"
       : "52px minmax(0, 1fr) 104px 48px 36px",
@@ -67,7 +81,6 @@ const wideRowSx = (showLocation: boolean): SxProps => ({
       ? `"art title location age links actions"`
       : `"art title age links actions"`,
     alignItems: "center",
-    columnGap: 1.5,
     rowGap: 0,
     minHeight: ROW_HEIGHT.mediaTall,
     py: 1,
@@ -79,8 +92,8 @@ const wideRowSx = (showLocation: boolean): SxProps => ({
   },
 });
 
-const ROW_SX_WITH_LOCATION = wideRowSx(true);
-const ROW_SX_WITHOUT_LOCATION = wideRowSx(false);
+const ROW_SX_WITH_LOCATION = shelfRowSx(true);
+const ROW_SX_WITHOUT_LOCATION = shelfRowSx(false);
 
 export type ShelfRowProps = {
   row: RotationListRow;
@@ -142,7 +155,6 @@ export default function ShelfRow({
   return (
     <Box
       component="li"
-      className="record-row"
       tabIndex={0}
       aria-label={`${row.album_title ?? ""} — ${row.artist_name ?? ""}`}
       data-testid={`rotation-admin-row-${row.rotation_id}`}
@@ -163,7 +175,7 @@ export default function ShelfRow({
       sx={showLocation ? ROW_SX_WITH_LOCATION : ROW_SX_WITHOUT_LOCATION}
       style={{ opacity: pending ? 0.6 : 1 }}
     >
-      <Box sx={{ gridArea: "art" }}>
+      <Box className="shelf-row-art">
         {row.discogsUnavailable === true ? (
           <NotOnDiscogsBadge size={52} note={row.discogsUnavailableNote} />
         ) : (
@@ -177,7 +189,7 @@ export default function ShelfRow({
         )}
       </Box>
 
-      <Box sx={{ gridArea: "title", minWidth: 0 }}>
+      <Box className="shelf-row-title">
         <Typography level="title-sm" sx={clampSx} textColor={killed ? "text.secondary" : undefined}>
           {row.album_title ?? "—"}
         </Typography>
@@ -187,9 +199,9 @@ export default function ShelfRow({
       </Box>
 
       <Box className="shelf-row-meta">
-        {showLocation && (
+        {showLocation && location && (
           <Box className="shelf-row-location">
-            {location && <RotationLocationPill location={location} />}
+            <RotationLocationPill location={location} />
           </Box>
         )}
 
@@ -199,18 +211,7 @@ export default function ShelfRow({
               retired {formatRotationDate(row.rotation_kill_date)}
             </Typography>
           ) : (
-            <Stack
-              direction="row"
-              spacing={0.75}
-              alignItems="center"
-              sx={{
-                "@container (min-width: 640px)": {
-                  flexDirection: "column",
-                  alignItems: "flex-end",
-                  gap: 0.25,
-                },
-              }}
-            >
+            <Stack direction="row" spacing={0.75} alignItems="center" sx={AGE_STACK_SX}>
               {/* A future-dated add, or a client clock briefly behind the server's
                   right after UTC midnight, yields a negative age: shown as no age
                   rather than "-1 d". */}
@@ -228,7 +229,7 @@ export default function ShelfRow({
                 </Typography>
               </Tooltip>
               {overdue && (
-                <Chip size="sm" variant="soft" color="warning" sx={{ ...STATUS_CHIP_SX, ...tabularNumsSx }}>
+                <Chip size="sm" variant="soft" color="warning" sx={OVERDUE_CHIP_SX}>
                   {daysOver} over
                 </Chip>
               )}
@@ -236,15 +237,15 @@ export default function ShelfRow({
           )}
         </Box>
 
-        <Box className="shelf-row-links">
-          {urls.length > 0 && (
-            // A count with the values as tooltip text, never an anchor: MDs paste
-            // bare domains, so a value carries no scheme guarantee and must not be
-            // bound into an href unchecked.
+        {urls.length > 0 && (
+          <Box className="shelf-row-links">
+            {/* A count with the values as tooltip text, never an anchor: MDs paste
+                bare domains, so a value carries no scheme guarantee and must not be
+                bound into an href unchecked. */}
             <Tooltip
               variant="outlined"
               size="sm"
-              title={<Box sx={{ whiteSpace: "pre-line" }}>{urls.join("\n")}</Box>}
+              title={<Box sx={PRE_LINE_SX}>{urls.join("\n")}</Box>}
             >
               <Typography
                 level="body-xs"
@@ -252,16 +253,16 @@ export default function ShelfRow({
                 startDecorator={<LinkIcon fontSize="inherit" />}
                 tabIndex={0}
                 aria-label={`${urls.length} link${urls.length === 1 ? "" : "s"}: ${urls.join(", ")}`}
-                sx={{ ...tabularNumsSx, justifyContent: "flex-end" }}
+                sx={LINKS_COUNT_SX}
               >
                 {urls.length}
               </Typography>
             </Tooltip>
-          )}
-        </Box>
+          </Box>
+        )}
       </Box>
 
-      <Box sx={{ gridArea: "actions", justifySelf: "end" }}>
+      <Box className="shelf-row-actions">
         <Tooltip variant="outlined" size="sm" title="Actions">
           <IconButton
             size="sm"

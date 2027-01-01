@@ -17,6 +17,7 @@ import {
   ToggleButtonGroup,
   Typography,
 } from "@mui/joy";
+import type { SxProps } from "@mui/joy/styles/types";
 import { Add, Search, TimerOutlined } from "@mui/icons-material";
 import { isoDateToUTCDays, isPastWindow } from "@/lib/features/rotation/age";
 import {
@@ -67,6 +68,37 @@ import { shelfRowName } from "./shelfText";
  */
 const KILLED_RENDER_BATCH = 50;
 
+const LIST_SX = { listStyle: "none", m: 0, p: 0 } as const;
+
+const SLEEVE_BASE_SX = {
+  bgcolor: "background.surface",
+  borderColor: "divider",
+  borderRadius: "md",
+  overflow: "clip",
+  // Inside a framed sleeve, the last row's divider would double the sleeve border.
+  "& ul > li:last-of-type": { borderBottom: "none" },
+} as const;
+
+const CARD_SLEEVE_BASE_SX = {
+  ...SLEEVE_BASE_SX,
+  border: "1px solid",
+  borderLeft: "3px solid",
+} as const;
+
+const UNCARDED_SLEEVE_SX: SxProps = {
+  ...SLEEVE_BASE_SX,
+  border: "1px dashed",
+};
+
+const UNCARDED_HEADER_SX: SxProps = {
+  m: 0,
+  px: 1.5,
+  py: 1,
+  bgcolor: "background.level1",
+  borderBottom: "1px solid",
+  borderColor: "divider",
+};
+
 type ShelfView = "list" | "cards";
 type ShelfStatus = "active" | "killed";
 
@@ -78,7 +110,7 @@ function BinStrip({
   label,
 }: {
   id: string;
-  bin: RotationBin | null;
+  bin: RotationBin;
   count: number;
   overdue?: number;
   label?: string;
@@ -96,10 +128,10 @@ function BinStrip({
       }}
     >
       <GroupStrip
-        label={label ?? (bin ? ROTATION_BIN_LABELS[bin] : "")}
+        label={label ?? ROTATION_BIN_LABELS[bin]}
         count={count}
         suffix={overdue ? ` · ${overdue} overdue` : undefined}
-        colors={bin ? rotationBinColors(bin) : undefined}
+        colors={rotationBinColors(bin)}
       />
     </Box>
   );
@@ -107,12 +139,11 @@ function BinStrip({
 
 function SkeletonRows(): JSX.Element {
   return (
-    <Box component="ul" role="list" sx={{ listStyle: "none", m: 0, p: 0 }}>
+    <Box component="ul" role="list" sx={LIST_SX}>
       {Array.from({ length: 8 }, (_, i) => (
         <Box
           component="li"
           key={i}
-          className="record-row"
           sx={{
             display: "grid",
             gridTemplateColumns: "52px minmax(0, 1fr) auto",
@@ -337,7 +368,7 @@ export default function RotationShelf({ now: nowProp }: { now?: Date } = {}): JS
             count={inBin.length}
             overdue={shownStatus === "active" ? inBin.filter(overdue).length : 0}
           />
-          <Box component="ul" role="list" sx={{ listStyle: "none", m: 0, p: 0 }}>
+          <Box component="ul" role="list" sx={LIST_SX}>
             {inBin.map((row) => (
               <ShelfRow key={row.rotation_id} {...rowProps(row)} />
             ))}
@@ -365,40 +396,43 @@ export default function RotationShelf({ now: nowProp }: { now?: Date } = {}): JS
     return bins.map((b) => {
       const binCards: RotationCardWithCount[] = cardsByBin.get(b) ?? [];
       const inBin = activeShown.filter((row) => row.rotation_bin === b);
-      const uncarded = inBin.filter((row) => row.card?.id == null || !binCards.some((c) => c.id === row.card?.id));
+      const rowsByCard = new Map<number, RotationListRow[]>(binCards.map((c) => [c.id, []]));
+      const uncarded: RotationListRow[] = [];
+      let overdueCount = 0;
+      for (const row of inBin) {
+        if (overdue(row)) overdueCount += 1;
+        const bucket = row.card?.id != null ? rowsByCard.get(row.card.id) : undefined;
+        if (bucket) bucket.push(row);
+        else uncarded.push(row);
+      }
       const headingId = `${idPrefix}-cards-bin-${b}`;
-      const binColors = rotationBinColors(b);
+      const uncardedHeadingId = `${idPrefix}-uncarded-${b}`;
+      const cardSleeveSx: SxProps = {
+        ...CARD_SLEEVE_BASE_SX,
+        borderLeftColor: rotationBinColors(b).bgSelected,
+      };
       return (
         <Box key={b} role="group" aria-labelledby={headingId}>
           <BinStrip
             id={headingId}
             bin={b}
             count={inBin.length}
-            overdue={inBin.filter(overdue).length}
+            overdue={overdueCount}
             label={`${ROTATION_BIN_LABELS[b]} · ${binCards.length} card${binCards.length === 1 ? "" : "s"}`}
           />
           <Stack spacing={1.5} sx={{ p: 1.5, bgcolor: "background.body" }}>
             {binCards.map((card) => {
-              const onCard = inBin.filter((row) => row.card?.id === card.id);
+              const onCard = rowsByCard.get(card.id) ?? [];
               const touched = lastActivityByCard.get(card.id);
               const lastActivityDays = touched == null ? null : Math.max(0, todayDays - touched);
+              const cardLabel = rotationCardName(b, card.number);
               return (
                 <Box
                   key={card.id}
                   component="section"
-                  aria-label={card.name ? `${rotationCardName(b, card.number)} — ${card.name}` : rotationCardName(b, card.number)}
+                  aria-label={card.name ? `${cardLabel} — ${card.name}` : cardLabel}
                   data-testid={`rotation-card-sleeve-${card.id}`}
-                  sx={{
-                    bgcolor: "background.surface",
-                    border: "1px solid",
-                    borderColor: "divider",
-                    borderLeft: "3px solid",
-                    borderLeftColor: binColors.bgSelected,
-                    borderRadius: "md",
-                    overflow: "clip",
-                    // Inside a framed sleeve, the last row's divider would double the sleeve border.
-                    "& ul > li.record-row:last-of-type": { borderBottom: "none" },
-                  }}
+                  sx={cardSleeveSx}
                 >
                   <ShelfCardHeader
                     card={card}
@@ -415,7 +449,7 @@ export default function RotationShelf({ now: nowProp }: { now?: Date } = {}): JS
                     }}
                   />
                   {onCard.length > 0 ? (
-                    <Box component="ul" role="list" sx={{ listStyle: "none", m: 0, p: 0 }}>
+                    <Box component="ul" role="list" sx={LIST_SX}>
                       {onCard.map((row) => (
                         <ShelfRow key={row.rotation_id} {...rowProps(row)} showLocation={false} />
                       ))}
@@ -431,35 +465,16 @@ export default function RotationShelf({ now: nowProp }: { now?: Date } = {}): JS
             {uncarded.length > 0 && (
               <Box
                 component="section"
-                aria-labelledby={`${idPrefix}-uncarded-${b}`}
+                aria-labelledby={uncardedHeadingId}
                 data-testid={`rotation-uncarded-sleeve-${b}`}
-                sx={{
-                  bgcolor: "background.surface",
-                  border: "1px dashed",
-                  borderColor: "divider",
-                  borderRadius: "md",
-                  overflow: "clip",
-                  "& ul > li.record-row:last-of-type": { borderBottom: "none" },
-                }}
+                sx={UNCARDED_SLEEVE_SX}
               >
-                <Box
-                  component="h4"
-                  id={`${idPrefix}-uncarded-${b}`}
-                  className="card-header"
-                  sx={{
-                    m: 0,
-                    px: 1.5,
-                    py: 1,
-                    bgcolor: "background.level1",
-                    borderBottom: "1px solid",
-                    borderColor: "divider",
-                  }}
-                >
+                <Box component="h4" id={uncardedHeadingId} sx={UNCARDED_HEADER_SX}>
                   <Typography level="title-sm" textColor="text.tertiary">
                     No card
                   </Typography>
                 </Box>
-                <Box component="ul" role="list" sx={{ listStyle: "none", m: 0, p: 0 }}>
+                <Box component="ul" role="list" sx={LIST_SX}>
                   {uncarded.map((row) => (
                     <ShelfRow key={row.rotation_id} {...rowProps(row)} showLocation={false} />
                   ))}

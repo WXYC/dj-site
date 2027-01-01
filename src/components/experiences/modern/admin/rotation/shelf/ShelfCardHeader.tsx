@@ -18,6 +18,7 @@ import {
   Tooltip,
   Typography,
 } from "@mui/joy";
+import type { SxProps } from "@mui/joy/styles/types";
 import {
   AssignmentTurnedInOutlined,
   DeleteOutline,
@@ -46,6 +47,24 @@ export type ShelfCardHeaderProps = {
 };
 
 const DELETE_RULE = "Only a bin's last card can be deleted, when it holds no active releases — and never its only card.";
+
+const CARD_HEADER_SX: SxProps = {
+  px: 1.5,
+  py: 1,
+  bgcolor: "background.level1",
+  borderBottom: "1px solid",
+  borderColor: "divider",
+};
+
+const CARD_HEADER_ROW_SX: SxProps = {
+  flexWrap: "wrap",
+  alignItems: "center",
+  columnGap: 1.25,
+  rowGap: 0.75,
+  "& .card-header-edit": { opacity: 0, transition: "opacity 120ms" },
+  "&:hover .card-header-edit, &:focus-within .card-header-edit": { opacity: 1 },
+  "@media (hover: none)": { "& .card-header-edit": { opacity: 1 } },
+};
 
 /**
  * A card's group header in the shelf's By-card view: the card as a physical
@@ -76,30 +95,8 @@ export default function ShelfCardHeader({
   };
 
   return (
-    <Box
-      className="card-header"
-      data-testid={`rotation-card-${card.id}`}
-      sx={{
-        px: 1.5,
-        py: 1,
-        bgcolor: "background.level1",
-        borderBottom: "1px solid",
-        borderColor: "divider",
-      }}
-    >
-      <Stack
-        direction="row"
-        useFlexGap
-        sx={{
-          flexWrap: "wrap",
-          alignItems: "center",
-          columnGap: 1.25,
-          rowGap: 0.75,
-          "& .card-header-edit": { opacity: 0, transition: "opacity 120ms" },
-          "&:hover .card-header-edit, &:focus-within .card-header-edit": { opacity: 1 },
-          "@media (hover: none)": { "& .card-header-edit": { opacity: 1 } },
-        }}
-      >
+    <Box data-testid={`rotation-card-${card.id}`} sx={CARD_HEADER_SX}>
+      <Stack direction="row" useFlexGap sx={CARD_HEADER_ROW_SX}>
         <Stack direction="row" spacing={1} alignItems="center" sx={{ minWidth: 0 }}>
           <RotationCardBadge number={card.number} bin={bin} />
           {editing ? (
@@ -151,7 +148,7 @@ export default function ShelfCardHeader({
             </IconButton>
           )}
         </Stack>
-        <Stack direction="row" spacing={1.25} alignItems="center" sx={{ flexWrap: "wrap" }}>
+        <Stack direction="row" spacing={1.25} useFlexGap alignItems="center" sx={{ flexWrap: "wrap" }}>
           <Typography level="body-xs" textColor="text.tertiary" sx={tabularNumsSx}>
             {card.active_count} active
           </Typography>
