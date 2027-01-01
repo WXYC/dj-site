@@ -7,7 +7,10 @@ import { RightbarPanel } from "@/lib/features/application/types";
 import { createTestAccountResult } from "@/tests/fixtures/fixtures";
 import { describeSlice } from "@/tests/helpers/slice-harness";
 
-describeSlice(applicationSlice, defaultApplicationFrontendState, ({ harness, actions }) => {
+describeSlice(
+  applicationSlice,
+  defaultApplicationFrontendState,
+  ({ harness, actions, selectors }) => {
   describe("default state", () => {
     it("should have sidebarOpen set to false", () => {
       expect(harness().initialState.rightbar.sidebarOpen).toBe(false);
@@ -139,34 +142,27 @@ describeSlice(applicationSlice, defaultApplicationFrontendState, ({ harness, act
   describe("selectors", () => {
     describe("getRightbarPanel", () => {
       it("should return the current rightbar panel", () => {
-        const state = harness().reduce(actions.openPanel({ type: "settings" }));
-        expect(
-          applicationSlice.selectors.getRightbarPanel({ application: state })
-        ).toEqual({ type: "settings" });
+        const { dispatch, select } = harness().withStore();
+        dispatch(actions.openPanel({ type: "settings" }));
+        expect(select(selectors.getRightbarPanel)).toEqual({ type: "settings" });
       });
     });
 
     describe("getSidebarOpen", () => {
       it("should return whether the mobile sidebar is open", () => {
-        expect(
-          applicationSlice.selectors.getSidebarOpen({
-            application: harness().initialState,
-          })
-        ).toBe(false);
+        const { dispatch, select } = harness().withStore();
+        expect(select(selectors.getSidebarOpen)).toBe(false);
 
-        const opened = harness().reduce(actions.toggleSidebar());
-        expect(
-          applicationSlice.selectors.getSidebarOpen({ application: opened })
-        ).toBe(true);
+        dispatch(actions.toggleSidebar());
+        expect(select(selectors.getSidebarOpen)).toBe(true);
       });
     });
 
     describe("getAuthStage", () => {
       it("should return the current auth stage", () => {
-        const state = harness().reduce(actions.setAuthStage("forgot"));
-        expect(
-          applicationSlice.selectors.getAuthStage({ application: state })
-        ).toBe("forgot");
+        const { dispatch, select } = harness().withStore();
+        dispatch(actions.setAuthStage("forgot"));
+        expect(select(selectors.getAuthStage)).toBe("forgot");
       });
     });
   });
