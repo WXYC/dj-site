@@ -11,7 +11,7 @@ import {
   REJECTED_PROGRAM_SENTENCE,
   SHOW_DETAILS_REFUSED_SENTENCE,
 } from "@/lib/features/specialty/copy";
-import { renderWithProviders, server, TEST_BACKEND_URL } from "@/tests/helpers";
+import { renderWithProviders, server, setFieldValue, TEST_BACKEND_URL } from "@/tests/helpers";
 import { SEED_CATALOG } from "@/tests/fixtures/specialty";
 
 vi.mock("@/lib/features/authentication/client", async () => {
@@ -55,17 +55,18 @@ function renderDialog(
 ) {
   serveCatalog(catalog);
   const onClose = vi.fn();
-  const view = renderWithProviders(
-    <EditShowDetailsDialog
-      showId={SHOW_ID}
-      specialty={null}
-      showName={null}
-      startTime={MONDAY_MORNING}
-      onClose={onClose}
-      {...props}
-    />
-  );
-  return { ...view, onClose };
+  const baseProps: React.ComponentProps<typeof EditShowDetailsDialog> = {
+    showId: SHOW_ID,
+    specialty: null,
+    showName: null,
+    startTime: MONDAY_MORNING,
+    onClose,
+    ...props,
+  };
+  const view = renderWithProviders(<EditShowDetailsDialog {...baseProps} />);
+  const updateProps = (next: Partial<React.ComponentProps<typeof EditShowDetailsDialog>>) =>
+    view.rerender(<EditShowDetailsDialog {...baseProps} {...next} />);
+  return { ...view, onClose, updateProps };
 }
 
 const programSelect = () => screen.findByRole("combobox", { name: /program/i });
@@ -278,6 +279,174 @@ describe("EditShowDetailsDialog", () => {
       await userEvent.type(titleInput(), "New");
       await save();
       await waitFor(() => expect(bodies).toEqual([{ show_name: "New" }]));
+    });
+
+    it("does not surface a slot hint when the specialty prop changes concurrently", async () => {
+      const { updateProps } = renderDialog({
+        startTime: SUNDAY_NOON,
+        specialty: ORANGE_COUNTY,
+      });
+      await catalogLoaded(HYPERLOCAL.name);
+      expect(screen.queryByText(/usually airs/)).not.toBeInTheDocument();
+
+      updateProps({ specialty: null });
+      expect(await programSelect()).toHaveTextContent(ORANGE_COUNTY.name);
+      expect(screen.queryByText(/usually airs/)).not.toBeInTheDocument();
+    });
+  });
+
+  describe("concurrent updates and dirty tracking", () => {
+    it("omits show_name when showName changes concurrently and the user only changes program", async () => {
+      const bodies = serveSave();
+      const { onClose, updateProps } = renderDialog({
+        specialty: ORANGE_COUNTY,
+        showName: "Original Title",
+      });
+
+      updateProps({ showName: "Updated Elsewhere" });
+      await choose(HYPERLOCAL.name);
+      await save();
+
+      await waitFor(() => expect(onClose).toHaveBeenCalled());
+      expect(bodies).toEqual([{ specialty_id: HYPERLOCAL.id }]);
+    });
+
+    it("omits specialty_id when specialty changes concurrently and the user only changes title", async () => {
+      const bodies = serveSave();
+      const { onClose, updateProps } = renderDialog({
+        specialty: ORANGE_COUNTY,
+        showName: "Original Title",
+      });
+
+      updateProps({ specialty: HYPERLOCAL });
+      setFieldValue(titleInput(), "New Title");
+      await save();
+
+      await waitFor(() => expect(onClose).toHaveBeenCalled());
+      expect(bodies).toEqual([{ show_name: "New Title" }]);
+    });
+
+    it.each([
+      ["showName", { showName: "Updated Elsewhere" }],
+      ["specialty", { specialty: HYPERLOCAL }],
+      ["both specialty and showName", { specialty: null, showName: "Updated Elsewhere" }],
+    ])(
+      "closes without sending PATCH when %s changes concurrently and the user edits nothing",
+      async (_label, concurrentUpdate) => {
+        const bodies = serveSave();
+        const { onClose, updateProps } = renderDialog({
+          specialty: ORANGE_COUNTY,
+          showName: "Original Title",
+        });
+        await programSelect();
+
+        updateProps(concurrentUpdate);
+        await save();
+
+        expect(onClose).toHaveBeenCalled();
+        expect(bodies).toEqual([]);
+      }
+    );
+
+    it("omits a field when the user edits it and reverts it back to its initial value", async () => {
+      const bodies = serveSave();
+      const { onClose, updateProps } = renderDialog({
+        specialty: ORANGE_COUNTY,
+        showName: "Original Title",
+      });
+
+      updateProps({ specialty: HYPERLOCAL, showName: "Updated Elsewhere" });
+      await choose(BACKYARD_BBQ.name);
+      await choose(ORANGE_COUNTY.name);
+      setFieldValue(titleInput(), "Temporary Title");
+      setFieldValue(titleInput(), "Original Title");
+      await save();
+
+      expect(onClose).toHaveBeenCalled();
+      expect(bodies).toEqual([]);
+    });
+
+    it("sends only the remaining dirty field when the other is reverted to its initial value", async () => {
+      const bodies = serveSave();
+      const { onClose } = renderDialog({
+        specialty: ORANGE_COUNTY,
+        showName: "Original Title",
+      });
+
+      await choose(HYPERLOCAL.name);
+      await choose(ORANGE_COUNTY.name);
+      setFieldValue(titleInput(), "New Title");
+      await save();
+
+      await waitFor(() => expect(onClose).toHaveBeenCalled());
+      expect(bodies).toEqual([{ show_name: "New Title" }]);
+    });
+
+    it.each([
+      ["padding around the initial title", "Original Title", "  Original Title  "],
+      ["whitespace-only input on a null title", null, "   "],
+      ["whitespace-only input on an empty title", "", "   "],
+    ])("treats %s as unchanged and sends no PATCH", async (_label, initialShowName, typed) => {
+      const bodies = serveSave();
+      const { onClose } = renderDialog({
+        specialty: ORANGE_COUNTY,
+        showName: initialShowName,
+      });
+
+      setFieldValue(titleInput(), typed);
+      await save();
+
+      expect(onClose).toHaveBeenCalled();
+      expect(bodies).toEqual([]);
+    });
+
+    it("sends show_name: null when an existing title is cleared to whitespace", async () => {
+      const bodies = serveSave();
+      const { onClose } = renderDialog({
+        specialty: ORANGE_COUNTY,
+        showName: "Original Title",
+      });
+
+      setFieldValue(titleInput(), "   ");
+      await save();
+
+      await waitFor(() => expect(onClose).toHaveBeenCalled());
+      expect(bodies).toEqual([{ show_name: null }]);
+    });
+
+    it("keeps a retired initial program rendered and selectable if specialty changes concurrently", async () => {
+      const bodies = serveSave();
+      const { onClose, updateProps } = renderDialog({
+        specialty: RETIRED,
+        showName: "Original Title",
+      });
+      await catalogLoaded(ORANGE_COUNTY.name);
+
+      updateProps({ specialty: ORANGE_COUNTY });
+      expect(await programSelect()).toHaveTextContent(RETIRED.name);
+
+      setFieldValue(titleInput(), "New Title");
+      await save();
+
+      await waitFor(() => expect(onClose).toHaveBeenCalled());
+      expect(bodies).toEqual([{ show_name: "New Title" }]);
+    });
+
+    it("keeps an unlisted initial program rendered if specialty changes concurrently", async () => {
+      const bodies = serveSave();
+      const unlisted = { id: 999, name: "Archive Special" };
+      const { onClose, updateProps } = renderDialog({
+        specialty: unlisted,
+        showName: "Original Title",
+      });
+      await catalogLoaded(ORANGE_COUNTY.name);
+
+      updateProps({ specialty: null });
+      expect(await programSelect()).toHaveTextContent(unlisted.name);
+
+      await save();
+      expect(onClose).toHaveBeenCalled();
+      expect(bodies).toEqual([]);
     });
   });
 });
