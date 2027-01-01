@@ -1,7 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen } from "@testing-library/react";
-import { CssVarsProvider } from "@mui/joy/styles";
-import type { ReactElement } from "react";
+import { screen } from "@testing-library/react";
 
 // Mock fonts before importing the modern theme (pulled in for the sidebar palette).
 vi.mock("next/font/google", () => ({
@@ -12,8 +10,8 @@ vi.mock("next/font/local", () => ({
 }));
 
 import LeftbarContainer from "@/src/components/experiences/modern/Leftbar/LeftbarContainer";
-import modernTheme from "@/lib/features/experiences/modern/theme";
 import { rulesOf } from "@/tests/helpers/emotion-rules";
+import { renderWithModernTheme } from "@/tests/helpers/renderModern";
 
 // Mock next/navigation
 vi.mock("next/navigation", () => ({
@@ -29,19 +27,13 @@ vi.mock("@/src/components/shared/Branding/Logo", () => ({
   ),
 }));
 
-// The sidebar Sheet uses the custom `sidebar`/`sidebarAdmin` palette slots +
-// `invertedColors`, which only resolve under the modern theme.
-function renderInTheme(ui: ReactElement) {
-  return render(<CssVarsProvider theme={modernTheme}>{ui}</CssVarsProvider>);
-}
-
 describe("LeftbarContainer", () => {
   beforeEach(() => {
     vi.clearAllMocks();
   });
 
   it("should render children", () => {
-    renderInTheme(
+    renderWithModernTheme(
       <LeftbarContainer>
         <div data-testid="child-content">Child Content</div>
       </LeftbarContainer>
@@ -51,7 +43,7 @@ describe("LeftbarContainer", () => {
   });
 
   it("should render logo", () => {
-    renderInTheme(
+    renderWithModernTheme(
       <LeftbarContainer>
         <div>Content</div>
       </LeftbarContainer>
@@ -61,7 +53,7 @@ describe("LeftbarContainer", () => {
   });
 
   it("should have FirstSidebar class", () => {
-    renderInTheme(
+    renderWithModernTheme(
       <LeftbarContainer>
         <div>Content</div>
       </LeftbarContainer>
@@ -72,7 +64,7 @@ describe("LeftbarContainer", () => {
   });
 
   it("should use the sidebar color for non-admin paths", () => {
-    renderInTheme(
+    renderWithModernTheme(
       <LeftbarContainer>
         <div>Content</div>
       </LeftbarContainer>
@@ -85,7 +77,7 @@ describe("LeftbarContainer", () => {
     const { usePathname } = await import("next/navigation");
     vi.mocked(usePathname).mockReturnValue("/dashboard/admin/roster");
 
-    renderInTheme(
+    renderWithModernTheme(
       <LeftbarContainer>
         <div>Content</div>
       </LeftbarContainer>
@@ -98,7 +90,7 @@ describe("LeftbarContainer", () => {
   });
 
   it("should render multiple children", () => {
-    renderInTheme(
+    renderWithModernTheme(
       <LeftbarContainer>
         <div data-testid="child-1">Child 1</div>
         <div data-testid="child-2">Child 2</div>
@@ -110,7 +102,7 @@ describe("LeftbarContainer", () => {
   });
 
   it("should render as Sheet component", () => {
-    renderInTheme(
+    renderWithModernTheme(
       <LeftbarContainer>
         <div data-testid="content">Content</div>
       </LeftbarContainer>
@@ -125,7 +117,7 @@ describe("LeftbarContainer", () => {
       const { usePathname } = await import("next/navigation");
       vi.mocked(usePathname).mockReturnValue("/dashboard/admin/schedule");
 
-      renderInTheme(
+      renderWithModernTheme(
         <LeftbarContainer>
           <div>Content</div>
         </LeftbarContainer>
@@ -141,7 +133,7 @@ describe("LeftbarContainer", () => {
       const { usePathname } = await import("next/navigation");
       vi.mocked(usePathname).mockReturnValue("/dashboard/catalog");
 
-      renderInTheme(
+      renderWithModernTheme(
         <LeftbarContainer>
           <div>Content</div>
         </LeftbarContainer>
@@ -157,7 +149,7 @@ describe("LeftbarContainer", () => {
       const { usePathname } = await import("next/navigation");
       vi.mocked(usePathname).mockReturnValue("/dashboard/flowsheet");
 
-      renderInTheme(
+      renderWithModernTheme(
         <LeftbarContainer>
           <div>Content</div>
         </LeftbarContainer>
@@ -173,7 +165,7 @@ describe("LeftbarContainer", () => {
       const { usePathname } = await import("next/navigation");
       vi.mocked(usePathname).mockReturnValue("/dashboard/settings");
 
-      renderInTheme(
+      renderWithModernTheme(
         <LeftbarContainer>
           <div>Content</div>
         </LeftbarContainer>
@@ -189,7 +181,7 @@ describe("LeftbarContainer", () => {
       const { usePathname } = await import("next/navigation");
       vi.mocked(usePathname).mockReturnValue("/some/admin/nested/path");
 
-      renderInTheme(
+      renderWithModernTheme(
         <LeftbarContainer>
           <div>Content</div>
         </LeftbarContainer>
@@ -204,7 +196,7 @@ describe("LeftbarContainer", () => {
 
   describe("sheet styling", () => {
     it("should render Sheet with soft variant", () => {
-      renderInTheme(
+      renderWithModernTheme(
         <LeftbarContainer>
           <div>Content</div>
         </LeftbarContainer>
@@ -215,7 +207,7 @@ describe("LeftbarContainer", () => {
     });
 
     it("should render Sheet component with MuiSheet-root class", () => {
-      renderInTheme(
+      renderWithModernTheme(
         <LeftbarContainer>
           <div>Content</div>
         </LeftbarContainer>
@@ -226,7 +218,7 @@ describe("LeftbarContainer", () => {
     });
 
     it("anchors to left: 0 below md and resets to auto at md+", () => {
-      renderInTheme(
+      renderWithModernTheme(
         <LeftbarContainer>
           <div>Content</div>
         </LeftbarContainer>
