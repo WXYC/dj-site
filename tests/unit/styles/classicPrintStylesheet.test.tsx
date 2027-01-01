@@ -213,7 +213,11 @@ describe("classic print stylesheet", () => {
     // enumerated rather than pattern-matched so that a new dead selector still
     // fails: each entry names a container that sits above this component's root
     // by construction, and is pinned by the tests of whatever renders it.
-    const OUTSIDE_THIS_COMPONENT = [".nav-bar", ".classic-schedule-week"];
+    const OUTSIDE_THIS_COMPONENT = [
+      ".nav-bar",
+      ".classic-schedule-week",
+      ".classic-show-add-section",
+    ];
 
     const aimedAtEntries = printRules()
       .map((rule) => rule.selector)

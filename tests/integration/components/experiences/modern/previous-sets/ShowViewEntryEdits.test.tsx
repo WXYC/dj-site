@@ -45,6 +45,7 @@ const SHOW_ID = 1951179;
 
 const show = (over: {
   end_time: string | null;
+  editable_until?: string | null;
   show_djs?: unknown[];
   entries?: unknown[];
 }) => ({
@@ -270,5 +271,39 @@ describe("ShowView entry editing", () => {
     // the point after the 403 has been handled.
     await waitFor(() => expect(playlistGets).toBe(2));
     expect(toastError).not.toHaveBeenCalledWith(CLOSED_SHOW_SENTENCE);
+  });
+
+  it("lets a show's DJ edit rows during editable_until without offering Edit show details", async () => {
+    mockAuth.authority = Authorization.DJ;
+    servePlaylist(
+      show({
+        end_time: new Date(Date.now() - 300_000).toISOString(),
+        editable_until: new Date(Date.now() + 3_600_000).toISOString(),
+        show_djs: [{ id: "dj-me", dj_name: "Me", active: false }],
+      }),
+    );
+    renderWithProviders(<ShowView showId={SHOW_ID} />);
+
+    expect(await screen.findByTestId("flowsheet-remove-3001")).toBeInTheDocument();
+    expect(screen.getAllByLabelText("Edit song").length).toBeGreaterThan(0);
+    expect(screen.queryByRole("button", { name: "Edit show details" })).toBeNull();
+    // Add form is Classic only.
+    expect(screen.queryByLabelText("Add a")).toBeNull();
+  });
+
+  it("withholds row controls for a show's DJ once editable_until has passed", async () => {
+    mockAuth.authority = Authorization.DJ;
+    servePlaylist(
+      show({
+        end_time: "2026-08-23T00:01:00.000Z",
+        editable_until: new Date(Date.now() - 3_600_000).toISOString(),
+        show_djs: [{ id: "dj-me", dj_name: "Me", active: false }],
+      }),
+    );
+    renderWithProviders(<ShowView showId={SHOW_ID} />);
+
+    await screen.findAllByText("la paradoja");
+    expect(screen.queryByTestId("flowsheet-remove-3001")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Edit show details" })).toBeNull();
   });
 });

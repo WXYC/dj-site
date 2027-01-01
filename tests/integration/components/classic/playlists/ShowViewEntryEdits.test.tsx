@@ -24,14 +24,23 @@ import {
 import ShowView from "@/src/components/experiences/classic/playlists/ShowView";
 import ModernShowView from "@/src/components/experiences/modern/previous-sets/ShowView";
 
-const mockAuth = vi.hoisted(() => ({ id: "dj-me", authority: 1 as number }));
+const mockAuth = vi.hoisted(() => ({
+  id: "dj-me",
+  authority: 1 as number,
+  signedOut: false,
+}));
 vi.mock("@/src/hooks/authenticationHooks", async (importOriginal) => {
   const { createAuthenticationHookMock } = await import(
     "@/tests/helpers/auth-hook-mock"
   );
+  const signedIn = createAuthenticationHookMock(mockAuth);
   return {
     ...(await importOriginal<typeof import("@/src/hooks/authenticationHooks")>()),
-    ...createAuthenticationHookMock(mockAuth),
+    ...signedIn,
+    useAuthentication: () =>
+      mockAuth.signedOut
+        ? { data: {}, authenticating: false, authenticated: false }
+        : signedIn.useAuthentication(),
   };
 });
 
@@ -66,6 +75,7 @@ const track = (id: number, play_order: number, track_title: string) =>
 
 const show = (over: {
   end_time: string | null;
+  editable_until?: string | null;
   show_djs?: unknown[];
   entries?: unknown[];
 }) => ({
@@ -99,6 +109,9 @@ const editDetails = () =>
 const rowOf = (title: string) => screen.getByText(title).closest("tr")!;
 
 beforeEach(() => {
+  mockAuth.id = "dj-me";
+  mockAuth.authority = Authorization.DJ;
+  mockAuth.signedOut = false;
   playlistGets = 0;
   toastError.mockClear();
   vi.spyOn(window, "confirm").mockReturnValue(true);
@@ -598,5 +611,430 @@ describe("editing a show's details", () => {
     await read.answered;
     expect(screen.getAllByText("Cosoco").length).toBeGreaterThan(0);
     expectUnchanged();
+  });
+});
+
+describe("classic ShowView late-edit window and adding entries", () => {
+  const inOneHour = () => new Date(Date.now() + 3_600_000).toISOString();
+  const oneHourAgo = () => new Date(Date.now() - 3_600_000).toISOString();
+  const fiveMinutesAgo = () => new Date(Date.now() - 300_000).toISOString();
+  const FINISH_NOTICE =
+    "Your show has ended. You can still finish your playlist.";
+
+  const ownEndedInWindow = () =>
+    show({
+      end_time: fiveMinutesAgo(),
+      editable_until: inOneHour(),
+      // Ending a show marks every member inactive; ended shows must still
+      // count every DJ listed in show_djs.
+      show_djs: [{ id: "dj-me", dj_name: "Me", active: false }],
+    });
+
+  const addEntryButton = () =>
+    screen.queryByRole("button", { name: /^Add entry$/ });
+  const addSubmit = () => screen.queryByRole("button", { name: /^Add$/ });
+  const entryTypeSelect = () =>
+    screen.queryByLabelText("Add a") as HTMLSelectElement | null;
+  const field = (name: string) =>
+    document.querySelector(`input[name="${name}"]`) as HTMLInputElement;
+
+  it("gives an eligible DJ on their ended show row controls and an open add form above the table, without show details", async () => {
+    mockAuth.authority = Authorization.DJ;
+    servePlaylist(ownEndedInWindow());
+    renderWithProviders(<ShowView showId={SHOW_ID} />);
+
+    await screen.findByText("la paradoja");
+    expect(screen.getAllByLabelText("Actions").length).toBeGreaterThan(0);
+    expect(screen.getAllByLabelText("Drag to reorder").length).toBeGreaterThan(0);
+    expect(editDetails()).toBeNull();
+    expect(addEntryButton()).toBeNull();
+    expect(screen.getByRole("status")).toHaveTextContent(FINISH_NOTICE);
+    const select = entryTypeSelect();
+    expect(select).not.toBeNull();
+    // Breakpoint is refused on an ended show, so it is withheld here.
+    expect(Array.from(select!.options, (o) => o.value)).not.toContain("breakpoint");
+    // The form sits above the table inside the wrapper print hides.
+    const entryTable = document.querySelector(".entry-table")!;
+    expect(select!.closest(".classic-show-add-section")).not.toBeNull();
+    expect(
+      select!.compareDocumentPosition(entryTable) &
+        Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
+  });
+
+  it.each([
+    [
+      "another DJ's ended show inside the window",
+      () =>
+        show({
+          end_time: fiveMinutesAgo(),
+          editable_until: inOneHour(),
+          show_djs: [{ id: "dj-other", dj_name: "Other", active: false }],
+        }),
+      false,
+    ],
+    [
+      "own ended show past editable_until",
+      () =>
+        show({
+          end_time: "2026-08-23T00:01:00.000Z",
+          editable_until: oneHourAgo(),
+          show_djs: [{ id: "dj-me", dj_name: "Me", active: false }],
+        }),
+      false,
+    ],
+    [
+      "own ended show with null editable_until even minutes after ending",
+      () =>
+        show({
+          end_time: fiveMinutesAgo(),
+          editable_until: null,
+          show_djs: [{ id: "dj-me", dj_name: "Me", active: false }],
+        }),
+      false,
+    ],
+    [
+      "own ended show with missing editable_until even minutes after ending",
+      () =>
+        show({
+          end_time: fiveMinutesAgo(),
+          show_djs: [{ id: "dj-me", dj_name: "Me", active: false }],
+        }),
+      false,
+    ],
+    [
+      "legacy show with empty show_djs even with a future editable_until",
+      () =>
+        show({
+          end_time: fiveMinutesAgo(),
+          editable_until: inOneHour(),
+          show_djs: [],
+        }),
+      false,
+    ],
+    [
+      "open show the DJ already left as a co-host",
+      () =>
+        show({
+          end_time: null,
+          editable_until: null,
+          show_djs: [{ id: "dj-me", dj_name: "Me", active: false }],
+        }),
+      false,
+    ],
+    [
+      "signed-out visitor on an ended show inside the window",
+      () => ownEndedInWindow(),
+      true,
+    ],
+  ])("withholds all editing and adding controls for %s", async (_label, build, signedOut) => {
+    mockAuth.authority = Authorization.DJ;
+    mockAuth.signedOut = signedOut;
+    servePlaylist(build());
+    renderWithProviders(<ShowView showId={SHOW_ID} />);
+
+    await screen.findByText("la paradoja");
+    expect(screen.queryAllByLabelText("Actions")).toHaveLength(0);
+    expect(screen.queryAllByLabelText("Drag to reorder")).toHaveLength(0);
+    expect(editDetails()).toBeNull();
+    expect(addEntryButton()).toBeNull();
+    expect(entryTypeSelect()).toBeNull();
+    expect(screen.queryByText(FINISH_NOTICE)).toBeNull();
+  });
+
+  it("tucks the add form behind an Add entry toggle for managers on another show and collapses it when walking to another show", async () => {
+    mockAuth.authority = Authorization.MD;
+    const secondShow = {
+      ...ended,
+      id: SHOW_ID + 1,
+      entries: [track(4001, 1, "Back, Baby")],
+    };
+    server.use(
+      http.get(`${TEST_BACKEND_URL}/flowsheet/playlist`, ({ request }) =>
+        HttpResponse.json(
+          new URL(request.url).searchParams.get("show_id") === String(secondShow.id)
+            ? secondShow
+            : ended
+        )
+      )
+    );
+    const { user, rerender } = renderWithProviders(<ShowView showId={SHOW_ID} />);
+
+    await screen.findByText("la paradoja");
+    expect(editDetails()).toBeInTheDocument();
+    expect(entryTypeSelect()).toBeNull();
+    const toggle = addEntryButton()!;
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+
+    await user.click(toggle);
+    expect(entryTypeSelect()).not.toBeNull();
+    expect(
+      screen.getByRole("button", { name: "Hide add-entry form" })
+    ).toHaveAttribute("aria-expanded", "true");
+
+    // Moving to another show collapses the form and keeps it collapsed on return.
+    rerender(<ShowView showId={secondShow.id} />);
+    await screen.findByText("Back, Baby");
+    expect(entryTypeSelect()).toBeNull();
+    expect(addEntryButton()).toHaveAttribute("aria-expanded", "false");
+
+    rerender(<ShowView showId={SHOW_ID} />);
+    await screen.findByText("la paradoja");
+    expect(entryTypeSelect()).toBeNull();
+  });
+
+  it("opens the add form directly for a music director on their own ended show in the window while keeping show details", async () => {
+    mockAuth.authority = Authorization.MD;
+    servePlaylist(ownEndedInWindow());
+    renderWithProviders(<ShowView showId={SHOW_ID} />);
+
+    await screen.findByText("la paradoja");
+    expect(editDetails()).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent(FINISH_NOTICE);
+    expect(entryTypeSelect()).not.toBeNull();
+    expect(addEntryButton()).toBeNull();
+  });
+
+  it("tucks the add form behind Add entry for a DJ viewing their own open show", async () => {
+    mockAuth.authority = Authorization.DJ;
+    servePlaylist(onAir);
+    renderWithProviders(<ShowView showId={SHOW_ID} />);
+
+    await screen.findByText("la paradoja");
+    expect(editDetails()).toBeInTheDocument();
+    expect(addEntryButton()).toBeInTheDocument();
+    expect(entryTypeSelect()).toBeNull();
+  });
+
+  it("sends show_id on add, refreshes ShowView immediately, and keeps the new row on revisit without a hard reload", async () => {
+    mockAuth.authority = Authorization.DJ;
+    const added = track(3003, 3, "Cosoco");
+    const currentEntries = [
+      track(3001, 1, "la paradoja"),
+      track(3002, 2, "cosas de la vida"),
+    ];
+    const posts: unknown[] = [];
+    server.use(
+      http.get(`${TEST_BACKEND_URL}/flowsheet/playlist`, () => {
+        playlistGets += 1;
+        return HttpResponse.json({
+          ...ownEndedInWindow(),
+          entries: [...currentEntries],
+        });
+      }),
+      http.post(`${TEST_BACKEND_URL}/flowsheet/`, async ({ request }) => {
+        posts.push(await request.json());
+        currentEntries.push(added);
+        return HttpResponse.json(added);
+      })
+    );
+
+    const store = createTestStore();
+    const { user, unmount } = renderWithProviders(<ShowView showId={SHOW_ID} />, {
+      store,
+    });
+    await screen.findByText("la paradoja");
+
+    setFieldValue(field("artistName"), "Juana Molina");
+    setFieldValue(field("songTitle"), "Cosoco");
+    await user.click(addSubmit()!);
+
+    await screen.findByText("Cosoco");
+    expect(posts).toHaveLength(1);
+    expect(posts[0]).toMatchObject({
+      show_id: SHOW_ID,
+      artist_name: "Juana Molina",
+      track_title: "Cosoco",
+    });
+    // One initial read + one refresh after the add (no double invalidation).
+    expect(playlistGets).toBe(2);
+
+    // Revisit within the cache window: the added row is immediately in cache
+    // before the background refresh even settles.
+    unmount();
+    const revisit = holdResponse(
+      "get",
+      `${TEST_BACKEND_URL}/flowsheet/playlist`,
+      () =>
+        HttpResponse.json({
+          ...ownEndedInWindow(),
+          entries: [...currentEntries],
+        })
+    );
+    renderWithProviders(<ShowView showId={SHOW_ID} />, { store });
+    expect(screen.getByText("Cosoco")).toBeInTheDocument();
+    revisit.release();
+    await revisit.answered;
+  });
+
+  it("refreshes ShowView when a manager adds an entry to a show whose editable_until is null", async () => {
+    mockAuth.authority = Authorization.MD;
+    const added = track(3003, 3, "Ping Pong");
+    const currentEntries = [
+      track(3001, 1, "la paradoja"),
+      track(3002, 2, "cosas de la vida"),
+    ];
+    const posts: unknown[] = [];
+    server.use(
+      http.get(`${TEST_BACKEND_URL}/flowsheet/playlist`, () => {
+        playlistGets += 1;
+        return HttpResponse.json({
+          ...ended,
+          editable_until: null,
+          entries: [...currentEntries],
+        });
+      }),
+      http.post(`${TEST_BACKEND_URL}/flowsheet/`, async ({ request }) => {
+        posts.push(await request.json());
+        currentEntries.push(added);
+        return HttpResponse.json(added);
+      })
+    );
+
+    const { user } = renderWithProviders(<ShowView showId={SHOW_ID} />);
+    await screen.findByText("la paradoja");
+    await user.click(addEntryButton()!);
+    setFieldValue(field("artistName"), "Stereolab");
+    setFieldValue(field("songTitle"), "Ping Pong");
+    await user.click(addSubmit()!);
+
+    await screen.findByText("Ping Pong");
+    expect(posts).toHaveLength(1);
+    expect(posts[0]).toMatchObject({ show_id: SHOW_ID, track_title: "Ping Pong" });
+    expect(playlistGets).toBe(2);
+  });
+
+  it("words a closed_show 403 refusal inline in Classic markup on add and keeps the typed text", async () => {
+    mockAuth.authority = Authorization.DJ;
+    servePlaylist(ownEndedInWindow());
+    server.use(
+      http.post(`${TEST_BACKEND_URL}/flowsheet/`, () =>
+        HttpResponse.json(
+          { code: "closed_show", message: "Forbidden: this show ended more than 24 hours ago" },
+          { status: 403 }
+        )
+      )
+    );
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    try {
+      const { user } = renderWithProviders(<ShowView showId={SHOW_ID} />);
+      await screen.findByText("la paradoja");
+
+      setFieldValue(field("artistName"), "Stereolab");
+      setFieldValue(field("songTitle"), "Ping Pong");
+      await user.click(addSubmit()!);
+
+      const alert = await screen.findByRole("alert");
+      expect(alert).toHaveTextContent(CLOSED_SHOW_SENTENCE);
+      expect(field("artistName")).toHaveValue("Stereolab");
+      expect(field("songTitle")).toHaveValue("Ping Pong");
+      expect(toastError).not.toHaveBeenCalled();
+    } finally {
+      consoleError.mockRestore();
+    }
+  });
+
+  it("lets an eligible DJ edit, delete, and reorder entries on their ended show", async () => {
+    mockAuth.authority = Authorization.DJ;
+    servePlaylist(ownEndedInWindow());
+    let editBody: unknown;
+    let deleteBody: unknown;
+    let reorderBody: unknown;
+    server.use(
+      http.patch(`${TEST_BACKEND_URL}/flowsheet`, async ({ request }) => {
+        editBody = await request.json();
+        return new HttpResponse(null, { status: 200 });
+      }),
+      http.delete(`${TEST_BACKEND_URL}/flowsheet`, async ({ request }) => {
+        deleteBody = await request.json();
+        return new HttpResponse(null, { status: 200 });
+      }),
+      http.patch(`${TEST_BACKEND_URL}/flowsheet/play-order`, async ({ request }) => {
+        reorderBody = await request.json();
+        return new HttpResponse(null, { status: 200 });
+      })
+    );
+
+    const { user } = renderWithProviders(<ShowView showId={SHOW_ID} />);
+    await screen.findByText("la paradoja");
+
+    await user.click(screen.getAllByLabelText("Actions")[0]);
+    await user.click(screen.getByRole("menuitem", { name: "Edit" }));
+    const input = screen.getByDisplayValue("la paradoja");
+    await user.clear(input);
+    await user.type(input, "la paradoja (edit){enter}");
+    await waitFor(() => expect(playlistGets).toBe(2));
+    expect(editBody).toMatchObject({
+      entry_id: 3001,
+      data: { track_title: "la paradoja (edit)" },
+    });
+
+    fireEvent.dragStart(rowOf("la paradoja"));
+    fireEvent.dragOver(rowOf("cosas de la vida"));
+    fireEvent.drop(rowOf("cosas de la vida"));
+    await waitFor(() => expect(playlistGets).toBe(3));
+    expect(reorderBody).toEqual({ entry_id: 3001, new_position: 2 });
+
+    await user.click(screen.getAllByLabelText("Actions")[0]);
+    await user.click(screen.getByRole("menuitem", { name: "Delete" }));
+    await waitFor(() => expect(playlistGets).toBe(4));
+    expect(deleteBody).toEqual({ entry_id: 3001 });
+  });
+
+  it("surfaces a closed_show refusal on edit when the window closes and drops the edit controls after refetch", async () => {
+    mockAuth.authority = Authorization.DJ;
+    let body = ownEndedInWindow();
+    server.use(
+      http.get(`${TEST_BACKEND_URL}/flowsheet/playlist`, () => {
+        playlistGets += 1;
+        return HttpResponse.json(body);
+      }),
+      http.patch(`${TEST_BACKEND_URL}/flowsheet`, () =>
+        HttpResponse.json(
+          { code: "closed_show", message: "Show closed" },
+          { status: 403 }
+        )
+      )
+    );
+
+    const { user } = renderWithProviders(<ShowView showId={SHOW_ID} />);
+    await screen.findByText("la paradoja");
+
+    // The window closes before the DJ hits save.
+    body = { ...body, editable_until: oneHourAgo() };
+    await user.click(screen.getAllByLabelText("Actions")[0]);
+    await user.click(screen.getByRole("menuitem", { name: "Edit" }));
+    const input = screen.getByDisplayValue("la paradoja");
+    await user.clear(input);
+    await user.type(input, "la paradoja (late){enter}");
+
+    await waitFor(() =>
+      expect(toastError).toHaveBeenCalledWith(CLOSED_SHOW_SENTENCE)
+    );
+    // Refetching the playlist drops the edit controls once the window has closed.
+    await waitFor(() =>
+      expect(screen.queryAllByLabelText("Actions")).toHaveLength(0)
+    );
+    expect(playlistGets).toBe(2);
+    expect(entryTypeSelect()).toBeNull();
+  });
+
+  it("does not fetch the 50-row live feed just to mount EntryForm on ShowView", async () => {
+    mockAuth.authority = Authorization.DJ;
+    servePlaylist(ownEndedInWindow());
+    const urls: string[] = [];
+    const record = ({ request }: { request: Request }) => urls.push(request.url);
+    server.events.on("request:start", record);
+
+    try {
+      renderWithProviders(<ShowView showId={SHOW_ID} />);
+      await screen.findByText("la paradoja");
+      expect(entryTypeSelect()).not.toBeNull();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(urls.some((u) => u.includes("limit=50"))).toBe(false);
+    } finally {
+      server.events.removeListener("request:start", record);
+    }
   });
 });
