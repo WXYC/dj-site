@@ -138,7 +138,7 @@ export default function ShelfRow({
   onSelectCard,
   onMoveBin,
 }: ShelfRowProps): JSX.Element {
-  const [menuAnchor, setMenuAnchor] = useState<ShelfMenuAnchor | null>(null);
+  const [menu, setMenu] = useState<{ anchor: ShelfMenuAnchor; returnTo: HTMLElement } | null>(null);
   const killed = rotationRowPresentation(row) === "killed";
   // A killed row left its bin on its kill date, so an age counted to today
   // would be false: age applies to the active presentation only.
@@ -161,13 +161,16 @@ export default function ShelfRow({
       onContextMenu={(event) => {
         if (keepsNativeMenu(event.currentTarget, event.target)) return;
         event.preventDefault();
-        setMenuAnchor({ kind: "point", top: event.clientY, left: event.clientX });
+        setMenu({
+          anchor: { kind: "point", top: event.clientY, left: event.clientX },
+          returnTo: event.currentTarget,
+        });
       }}
       onKeyDown={(event) => {
         if (event.target !== event.currentTarget) return;
         if (event.key === "ContextMenu" || (event.shiftKey && event.key === "F10")) {
           event.preventDefault();
-          setMenuAnchor({ kind: "element", el: event.currentTarget });
+          setMenu({ anchor: { kind: "element", el: event.currentTarget }, returnTo: event.currentTarget });
         } else if (event.key === "Enter" && canOpen) {
           onOpen(row.id!);
         }
@@ -211,7 +214,7 @@ export default function ShelfRow({
               retired {formatRotationDate(row.rotation_kill_date)}
             </Typography>
           ) : (
-            <Stack direction="row" spacing={0.75} alignItems="center" sx={AGE_STACK_SX}>
+            <Stack direction="row" spacing={0.75} useFlexGap alignItems="center" sx={AGE_STACK_SX}>
               {/* A future-dated add, or a client clock briefly behind the server's
                   right after UTC midnight, yields a negative age: shown as no age
                   rather than "-1 d". */}
@@ -270,24 +273,27 @@ export default function ShelfRow({
             color="neutral"
             aria-label={`Actions: ${name}`}
             aria-haspopup="menu"
-            aria-expanded={menuAnchor != null}
-            onClick={(event) => setMenuAnchor({ kind: "element", el: event.currentTarget })}
+            aria-expanded={menu != null}
+            onClick={(event) =>
+              setMenu({ anchor: { kind: "element", el: event.currentTarget }, returnTo: event.currentTarget })
+            }
           >
             <MoreHoriz fontSize="small" />
           </IconButton>
         </Tooltip>
-        {menuAnchor && (
+        {menu && (
           <ShelfRowMenu
             row={row}
             name={name}
-            anchor={menuAnchor}
+            anchor={menu.anchor}
+            returnTo={menu.returnTo}
             killed={killed}
             canOpen={canOpen}
             canMoveBin={canMoveBin}
             binCards={binCards}
             disabled={pending}
             moveLocked={moveLocked}
-            onClose={() => setMenuAnchor(null)}
+            onClose={() => setMenu(null)}
             onOpen={() => canOpen && onOpen(row.id!)}
             onMoveBin={onMoveBin}
             onSelectCard={onSelectCard}

@@ -126,7 +126,9 @@ export default function ShelfCardHeader({
             />
           ) : (
             <Typography
+              component="h4"
               level="title-sm"
+              aria-label={card.name ? `${cardName} — ${card.name}` : `${cardName} — Unnamed`}
               textColor={card.name ? "text.primary" : "text.tertiary"}
               onDoubleClick={() => !pending && setEditing(true)}
             >

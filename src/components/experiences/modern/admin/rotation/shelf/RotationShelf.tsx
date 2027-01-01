@@ -72,6 +72,7 @@ const LIST_SX = { listStyle: "none", m: 0, p: 0 } as const;
 
 const SLEEVE_BASE_SX = {
   bgcolor: "background.surface",
+  border: "1px solid",
   borderColor: "divider",
   borderRadius: "md",
   overflow: "clip",
@@ -81,13 +82,12 @@ const SLEEVE_BASE_SX = {
 
 const CARD_SLEEVE_BASE_SX = {
   ...SLEEVE_BASE_SX,
-  border: "1px solid",
-  borderLeft: "3px solid",
+  borderLeftWidth: "3px",
 } as const;
 
 const UNCARDED_SLEEVE_SX: SxProps = {
   ...SLEEVE_BASE_SX,
-  border: "1px dashed",
+  borderStyle: "dashed",
 };
 
 const UNCARDED_HEADER_SX: SxProps = {
@@ -429,7 +429,7 @@ export default function RotationShelf({ now: nowProp }: { now?: Date } = {}): JS
               return (
                 <Box
                   key={card.id}
-                  component="section"
+                  role="group"
                   aria-label={card.name ? `${cardLabel} — ${card.name}` : cardLabel}
                   data-testid={`rotation-card-sleeve-${card.id}`}
                   sx={cardSleeveSx}
@@ -464,16 +464,20 @@ export default function RotationShelf({ now: nowProp }: { now?: Date } = {}): JS
             })}
             {uncarded.length > 0 && (
               <Box
-                component="section"
+                role="group"
                 aria-labelledby={uncardedHeadingId}
                 data-testid={`rotation-uncarded-sleeve-${b}`}
                 sx={UNCARDED_SLEEVE_SX}
               >
-                <Box component="h4" id={uncardedHeadingId} sx={UNCARDED_HEADER_SX}>
-                  <Typography level="title-sm" textColor="text.tertiary">
-                    No card
-                  </Typography>
-                </Box>
+                <Typography
+                  component="h4"
+                  id={uncardedHeadingId}
+                  level="title-sm"
+                  textColor="text.tertiary"
+                  sx={UNCARDED_HEADER_SX}
+                >
+                  No card
+                </Typography>
                 <Box component="ul" role="list" sx={LIST_SX}>
                   {uncarded.map((row) => (
                     <ShelfRow key={row.rotation_id} {...rowProps(row)} showLocation={false} />

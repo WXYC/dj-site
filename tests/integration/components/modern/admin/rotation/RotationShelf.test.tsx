@@ -1489,6 +1489,19 @@ describe("RotationShelf (list view)", () => {
     expect(screen.queryByRole("menu")).not.toBeInTheDocument();
   });
 
+  it("returns focus to the row when closing a right-click context menu with Escape", async () => {
+    const { user } = await renderShelf();
+
+    const row = screen.getByTestId("rotation-admin-row-5001");
+    fireEvent.contextMenu(row);
+    const menu = await screen.findByRole("menu", { name: `Actions for ${IHOMF_TITLE}` });
+    await waitFor(() => expect(menu.contains(document.activeElement)).toBe(true));
+
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("menu")).not.toBeInTheDocument());
+    expect(row).toHaveFocus();
+  });
+
   it("renders NotOnDiscogsBadge instead of artwork when discogsUnavailable is true", async () => {
     const flagged = listRow({
       rotation_id: 5099,

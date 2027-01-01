@@ -50,6 +50,8 @@ export type ShelfRowMenuProps = {
   row: RotationListRow;
   name: string;
   anchor: ShelfMenuAnchor;
+  /** Element receiving focus when the menu closes (needed when `anchor` is a right-click point). */
+  returnTo?: HTMLElement | null;
   killed: boolean;
   canOpen: boolean;
   canMoveBin: boolean;
@@ -73,6 +75,7 @@ export default function ShelfRowMenu({
   row,
   name,
   anchor,
+  returnTo,
   killed,
   canOpen,
   canMoveBin,
@@ -91,7 +94,9 @@ export default function ShelfRowMenu({
     action();
   };
   const showMove = !killed;
-  const listRef = useMenuFocus<HTMLUListElement>(anchor.kind === "element" ? anchor.el : null);
+  const listRef = useMenuFocus<HTMLUListElement>(
+    returnTo ?? (anchor.kind === "element" ? anchor.el : null),
+  );
 
   // Joy's MenuList stamps first/last-child props onto its direct children, so
   // every item is built into one flat array: a Fragment cannot take them.
