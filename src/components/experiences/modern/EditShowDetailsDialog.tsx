@@ -46,29 +46,39 @@ export default function EditShowDetailsDialog({
 }) {
   const { data: catalog = [] } = useGetSpecialtyShowsQuery();
   const [updateShow, { isLoading }] = useUpdateShowMutation();
-  const [choice, setChoice] = useState(specialty ? String(specialty.id) : NONE);
-  const [title, setTitle] = useState(showName ?? "");
+  // Snapshot the values the dialog opened with so background prop updates while
+  // it is open neither drop a retired/unlisted selection nor cause Save to
+  // overwrite an untouched field with its stale opening value.
+  const [initialSpecialty] = useState(specialty ?? null);
+  const [initialShowName] = useState(showName ?? "");
+  const [choice, setChoice] = useState(initialSpecialty ? String(initialSpecialty.id) : NONE);
+  const [title, setTitle] = useState(initialShowName);
   const [refusal, setRefusal] = useState<string | null>(null);
 
-  // A retired program is never a new choice, but it stays the current value so
+  // A retired program is never a new choice, but it stays the initial value so
   // the select can show it and the DJ can clear it.
-  const programs = catalog.filter((p) => p.active || p.id === specialty?.id);
-  const current = specialty && !programs.some((p) => p.id === specialty.id) ? specialty : null;
+  const programs = catalog.filter((p) => p.active || p.id === initialSpecialty?.id);
+  const current =
+    initialSpecialty && !programs.some((p) => p.id === initialSpecialty.id)
+      ? initialSpecialty
+      : null;
 
   // A suggestion only: it never touches `choice` or the save body. A show
   // tagged with any program that shares its slot needs no suggestion; otherwise
   // the first match in catalog order is named.
   const slotPrograms = programsForStart(startTime, catalog).map((match) => match.program);
-  const hint = slotPrograms.some((p) => p.id === specialty?.id) ? null : (slotPrograms[0]?.name ?? null);
+  const hint = slotPrograms.some((p) => p.id === initialSpecialty?.id)
+    ? null
+    : (slotPrograms[0]?.name ?? null);
 
   const save = async () => {
     const body: { specialty_id?: number | null; show_name?: string | null } = {};
     const nextId = choice === NONE ? null : Number(choice);
-    if (nextId !== (specialty?.id ?? null)) {
+    if (nextId !== (initialSpecialty?.id ?? null)) {
       body.specialty_id = nextId;
     }
     const nextTitle = title.trim();
-    if (nextTitle !== (showName ?? "")) {
+    if (nextTitle !== initialShowName.trim()) {
       body.show_name = nextTitle || null;
     }
     if (Object.keys(body).length === 0) {
