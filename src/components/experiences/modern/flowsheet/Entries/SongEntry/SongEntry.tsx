@@ -3,6 +3,11 @@
 import { FlowsheetSongEntry } from "@/lib/features/flowsheet/types";
 import { useEntryActions } from "@/src/hooks/entryActions";
 import { useShowControl } from "@/src/hooks/flowsheetHooks";
+import {
+  canComposeFlowsheet,
+  isCheckingOwnRow,
+  useOwnShowContext,
+} from "@/src/hooks/ownShowContext";
 import { useMediaQuery } from "@/src/hooks/useMediaQuery";
 import { entryFieldTextColor } from "@/src/utilities/modern/entryFieldColors";
 import { PlayArrow } from "@mui/icons-material";
@@ -43,6 +48,8 @@ const SongEntry = memo(function SongEntry({
   highlighted?: boolean;
 }) {
   const { live, autoplay, currentShow } = useShowControl();
+  const ownShow = useOwnShowContext();
+  const canCompose = canComposeFlowsheet(ownShow, live);
   const { pastShow } = useEntryActions();
   const playNow = usePlayNow(entry);
 
@@ -60,10 +67,15 @@ const SongEntry = memo(function SongEntry({
 
   // An archive surface says read-only outright rather than relying on this
   // resolving false, which would tie a view of a past set to live-show state.
-  const editable = !readOnly && (queue || pastShow || (live && entry.show_id == currentShow));
+  const editable =
+    !readOnly &&
+    (queue ||
+      pastShow ||
+      isCheckingOwnRow(ownShow, entry.show_id) ||
+      (live && entry.show_id == currentShow));
 
   const handleMouseEnter = () => {
-    if (queue && live) {
+    if (queue && canCompose) {
       setCanClose(true);
     }
   };

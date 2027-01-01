@@ -4,6 +4,10 @@ import { FlowsheetSongEntry } from "@/lib/features/flowsheet/types";
 import { flowsheetArtistRejection } from "@/lib/features/flowsheet/various-artists-guard";
 import { useLiveStatus } from "@/src/hooks/flowsheetHooks";
 import { useEntryActions } from "@/src/hooks/entryActions";
+import {
+  canComposeFlowsheet,
+  useOwnShowContext,
+} from "@/src/hooks/ownShowContext";
 import { Box, IconButton, Tooltip, Typography, TypographyProps } from "@mui/joy";
 import { CheckRounded, EditOutlined } from "@mui/icons-material";
 import { ClickAwayListener } from "@mui/base/ClickAwayListener";
@@ -37,6 +41,8 @@ export default function FlowsheetEntryField({
   editable: boolean;
 } & Omit<TypographyProps, "whiteSpace" | "overflow" | "textOverflow">) {
   const { live } = useLiveStatus();
+  const ownShow = useOwnShowContext();
+  const canCompose = canComposeFlowsheet(ownShow, live);
   const dispatch = useAppDispatch();
 
   const [editing, setEditing] = useState(false);
@@ -44,7 +50,7 @@ export default function FlowsheetEntryField({
 
   const { updateFlowsheet, pastShow } = useEntryActions();
 
-  const canEdit = editable && (live || pastShow);
+  const canEdit = editable && (canCompose || pastShow);
 
   useEffect(() => {
     if (!editing) {

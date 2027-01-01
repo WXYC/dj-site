@@ -7,6 +7,11 @@ import {
 } from "@/lib/features/flowsheet/types";
 import { useEntryActions } from "@/src/hooks/entryActions";
 import { useShowControl } from "@/src/hooks/flowsheetHooks";
+import {
+  canComposeFlowsheet,
+  isCheckingOwnRow,
+  useOwnShowContext,
+} from "@/src/hooks/ownShowContext";
 import { useMediaQuery } from "@/src/hooks/useMediaQuery";
 import { Box, ColorPaletteProp, Stack, Typography, VariantProp } from "@mui/joy";
 import { useDragControls } from "motion/react";
@@ -47,13 +52,20 @@ export default function MessageEntry({
   highlighted?: boolean;
 }) {
   const { live, currentShow } = useShowControl();
+  const ownShow = useOwnShowContext();
+  const canCompose = canComposeFlowsheet(ownShow, live);
   const { pastShow } = useEntryActions();
 
   const controls = useDragControls();
 
   const isXl = useMediaQuery(FLOWSHEET_XL_QUERY);
 
-  const editable = !readOnly && (pastShow || entry.show_id == currentShow) && !disableEditing;
+  const editable =
+    !readOnly &&
+    !disableEditing &&
+    (pastShow ||
+      isCheckingOwnRow(ownShow, entry.show_id) ||
+      (canCompose && entry.show_id == currentShow));
 
   return (
     <DraggableEntryWrapper
@@ -77,7 +89,7 @@ export default function MessageEntry({
     >
       {timeLabel !== undefined && <EntryTimeCell label={timeLabel} />}
       <td style={{ position: "relative" }}>
-        {(live || pastShow) && editable && draggable && <DragButton controls={controls} />}
+        {editable && draggable && <DragButton controls={controls} />}
         <MarkerEntryArtwork icon={startDecorator} />
       </td>
       {/* The middle spans every text column. Because SongEntry collapses its
@@ -105,7 +117,7 @@ export default function MessageEntry({
           justifyContent="end"
         >
           <Typography level="body-xs">{endDecorator}</Typography>
-          {(live || pastShow) && editable && !isFlowsheetStartShowEntry(entry) &&
+          {editable && !isFlowsheetStartShowEntry(entry) &&
             !isFlowsheetEndShowEntry(entry) && (
               <RemoveButton queue={false} entry={entry} />
             )}

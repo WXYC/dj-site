@@ -1,10 +1,15 @@
 "use client";
 
 import { useAddToFlowsheetMutation } from "@/lib/features/flowsheet/api";
+import { refusalSentenceOf } from "@/lib/features/show-playlist/api";
 import {
   useCurrentBreakpointHours,
   useFlowsheetSearch,
 } from "@/src/hooks/flowsheetHooks";
+import {
+  canComposeFlowsheet,
+  useOwnShowContext,
+} from "@/src/hooks/ownShowContext";
 import {
   breakpointGuardRejectionMessage,
   formatStationHourLabel,
@@ -17,10 +22,19 @@ import { IconButton, Tooltip } from "@mui/joy";
 import { toast } from "sonner";
 
 export default function BreakpointButton() {
-  const [addToFlowsheet, _] = useAddToFlowsheetMutation();
+  const [addToFlowsheet] = useAddToFlowsheetMutation();
 
   const { live } = useFlowsheetSearch();
-  const breakpointHours = useCurrentBreakpointHours();
+  const ownShow = useOwnShowContext();
+  const isFinishing = ownShow?.phase === "finishing";
+  const canCompose = canComposeFlowsheet(ownShow, live);
+  const showId = ownShow?.showId ?? undefined;
+  const breakpointHours = useCurrentBreakpointHours({ skip: isFinishing });
+
+  // Ended shows cannot take breakpoints.
+  if (isFinishing) {
+    return null;
+  }
 
   const alreadyMarked = isStationHourBreakpointPresent(breakpointHours);
 
@@ -40,7 +54,7 @@ export default function BreakpointButton() {
         variant="solid"
         color="warning"
         data-testid="flowsheet-breakpoint-button"
-        onClick={() => {
+        onClick={async () => {
           // The click handler is the enforcement point, re-derived from a fresh
           // clock. The button is NOT disabled on `alreadyMarked` on purpose:
           // that state is computed from render-time `new Date()` with no
@@ -61,12 +75,17 @@ export default function BreakpointButton() {
             );
             return;
           }
-          addToFlowsheet({
+          const result = await addToFlowsheet({
+            ...(showId !== undefined && { show_id: showId }),
             message: stationBreakpointMessage(now),
             entry_type: FlowsheetEntryType.breakpoint,
           });
+          const sentence = refusalSentenceOf(result?.error);
+          if (sentence) {
+            toast.error(sentence);
+          }
         }}
-        disabled={!live}
+        disabled={!canCompose}
       >
         <Timer />
       </IconButton>

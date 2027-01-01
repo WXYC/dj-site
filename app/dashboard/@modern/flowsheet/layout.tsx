@@ -1,7 +1,9 @@
 import AutoDJBanner from "@/src/components/experiences/modern/autoDJ/AutoDJBanner";
+import FinishingBanner from "@/src/components/experiences/modern/flowsheet/FinishingBanner";
 import FlowsheetSkeletonLoader from "@/src/components/experiences/modern/flowsheet/FlowsheetSkeletonLoader";
 import GoLive from "@/src/components/experiences/modern/flowsheet/GoLive";
 import InfiniteScroller from "@/src/components/experiences/modern/flowsheet/InfiniteScroller";
+import OwnShowProvider from "@/src/components/experiences/modern/flowsheet/OwnShowProvider";
 import SetTags from "@/src/components/experiences/modern/flowsheet/SetTags";
 import SpecialtyQuestion from "@/src/components/experiences/modern/flowsheet/SpecialtyQuestion";
 import PageHeader from "@/src/components/experiences/modern/Header/PageHeader";
@@ -22,7 +24,7 @@ export default function FlowsheetPage({
   entries,
 }: FlowsheetPageProps) {
   return (
-    <>
+    <OwnShowProvider>
       <SSESubscription surface="dashboard" />
       <AutoDJBanner />
       <PageHeader title="Flowsheet">
@@ -36,6 +38,7 @@ export default function FlowsheetPage({
       </PageHeader>
       <SetTags />
       <SpecialtyQuestion />
+      <FinishingBanner />
       <>
         {children}
         <InfiniteScroller>
@@ -47,6 +50,6 @@ export default function FlowsheetPage({
           </Suspense>
         </InfiniteScroller>
       </>
-    </>
+    </OwnShowProvider>
   );
 }

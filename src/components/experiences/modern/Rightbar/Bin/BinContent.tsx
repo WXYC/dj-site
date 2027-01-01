@@ -1,9 +1,10 @@
 "use client";
 
+import { FlowsheetSubmissionParams } from "@/lib/features/flowsheet/types";
 import { useBin, useDeleteFromBin } from "@/src/hooks/binHooks";
 import { Inbox } from "@mui/icons-material";
 import { Box, Card, Divider, Skeleton, Stack, Typography } from "@mui/joy";
-import { useMemo } from "react";
+import { useCallback, useMemo } from "react";
 import RightBarContentContainer from "../RightBarContentContainer";
 import BinEntry from "./BinEntry";
 import ClearBinButton from "./ClearBinButton";
@@ -21,13 +22,25 @@ export default function BinContent() {
   const { live } = useLiveStatus();
   // Same for the write callbacks the row actions need: useQueue subscribes
   // to the whole queue state (plus a localStorage load on mount), far too
-  // heavy to run once per bin row.
-  const { addToQueue } = useQueue();
+  // heavy to run once per bin row. It also exposes the remembered own show id
+  // so Mail Bin plays carry `show_id` and stay enabled while finishing without
+  // pulling the paginated entries query into the rightbar.
+  const { addToQueue, ownShowId } = useQueue();
   const { addToFlowsheet } = useFlowsheetActions();
   const { deleteFromBin } = useDeleteFromBin();
+  const canAct = live || ownShowId !== undefined;
+  const addFromBin = useCallback(
+    (submission: FlowsheetSubmissionParams) =>
+      addToFlowsheet(
+        ownShowId !== undefined
+          ? { ...submission, show_id: ownShowId }
+          : submission
+      ),
+    [addToFlowsheet, ownShowId]
+  );
   const actionDeps: BinEntryActionDeps = useMemo(
-    () => ({ addToQueue, addToFlowsheet, deleteFromBin }),
-    [addToQueue, addToFlowsheet, deleteFromBin],
+    () => ({ addToQueue, addToFlowsheet: addFromBin, deleteFromBin }),
+    [addToQueue, addFromBin, deleteFromBin],
   );
 
   if (loading) {
@@ -112,7 +125,7 @@ export default function BinContent() {
               // constraint backend-side), and duplicate React keys would
               // collapse the rows.
               <div key={`bin-${entry.id}-${index}`}>
-                <BinEntry entry={entry} live={live} actionDeps={actionDeps} />
+                <BinEntry entry={entry} live={canAct} actionDeps={actionDeps} />
                 {index < bin.length - 1 && <Divider />}
               </div>
             ))}

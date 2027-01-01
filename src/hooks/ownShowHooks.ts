@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { skipToken } from "@reduxjs/toolkit/query";
 import {
   useGetInfiniteEntriesInfiniteQuery,
@@ -36,6 +36,8 @@ export type OwnShow = {
   done: () => void;
   /** Ends the show, and goes to the sign-on page once the server has. */
   endShow: () => Promise<void>;
+  /** True while `endShow()` is waiting for the server to answer. */
+  ending: boolean;
 };
 
 /**
@@ -93,7 +95,7 @@ function endState(playlist: ShowPlaylistWire, answeredAt: number) {
 type Decision = { showId: number; is: "finishing" | "left" };
 
 /**
- * Whose show the Classic flowsheet is working on, across a takeover.
+ * Whose show the flowsheet is working on, across a takeover.
  *
  * The who-is-live roster and the feed's current show are read separately and
  * can disagree in either order, so "live" plus "current" does not make a show
@@ -102,7 +104,8 @@ type Decision = { showId: number; is: "finishing" | "left" };
  * page, and is replaced only by a later show confirmed the same way.
  *
  * What it has decided, and an End Show in progress, are local state: a page
- * calls it once and passes the result down.
+ * calls it once (directly in Classic, via `OwnShowProvider` in Modern) and
+ * shares the result down.
  */
 export function useOwnShow(): OwnShow {
   const dispatch = useAppDispatch();
@@ -202,9 +205,11 @@ export function useOwnShow(): OwnShow {
   );
   // Nothing is concluded while End Show is being answered: the roster already
   // omits this DJ, and the playlist may say that their own request ended it.
-  // Holds the show on screen when it was pressed: the feed's current show can
-  // become the previous or the next DJ's before the answer.
+  // Holds the show on screen when End Show was pressed: the feed's current show
+  // can become the previous or the next DJ's before the answer. A ref guards
+  // against rapid double-clicks before React commits `setEnding`.
   const [ending, setEnding] = useState<number | null>(null);
+  const endingRef = useRef(false);
   const end =
     hintAt !== null && playlist && ending === null
       ? endState(playlist, answeredAt)
@@ -235,10 +240,12 @@ export function useOwnShow(): OwnShow {
   }
 
   // The remembered show lives in the slice, and "left" can be reached by an
-  // answer rather than an event.
+  // answer rather than an event. Clearing the queue here covers Done, an
+  // expired edit window, and settling off air on an open show alike.
   useEffect(() => {
     if (own !== null && decided === "left") {
       dispatch(flowsheetSlice.actions.forgetOwnShow(own));
+      dispatch(flowsheetSlice.actions.clearQueue());
     }
   }, [decided, own, dispatch]);
 
@@ -249,15 +256,20 @@ export function useOwnShow(): OwnShow {
   };
 
   const endShow = async () => {
-    if (ending !== null) {
+    if (endingRef.current) {
       return;
     }
+    endingRef.current = true;
     const shown = own ?? currentShow;
     setEnding(shown);
-    if (await leave()) {
-      setDecision({ showId: shown, is: "left" });
+    try {
+      if (await leave()) {
+        setDecision({ showId: shown, is: "left" });
+      }
+    } finally {
+      endingRef.current = false;
+      setEnding(null);
     }
-    setEnding(null);
   };
 
   const phase = (): OwnShow["phase"] => {
@@ -283,5 +295,6 @@ export function useOwnShow(): OwnShow {
     playlist,
     done,
     endShow,
+    ending: ending !== null,
   };
 }

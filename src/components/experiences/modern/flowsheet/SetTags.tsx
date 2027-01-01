@@ -9,6 +9,7 @@ import { specialtySubtitle } from "@/lib/features/specialty/subtitle";
 import { Authorization } from "@/lib/features/admin/types";
 import { useAuthentication } from "@/src/hooks/authenticationHooks";
 import { useLiveStatus } from "@/src/hooks/flowsheetHooks";
+import { useOwnShowContext } from "@/src/hooks/ownShowContext";
 import RequestLineControl from "@/src/components/experiences/modern/RequestLineControl";
 import EditShowDetailsDialog from "@/src/components/experiences/modern/EditShowDetailsDialog";
 
@@ -24,12 +25,31 @@ import EditShowDetailsDialog from "@/src/components/experiences/modern/EditShowD
 export default function SetTags() {
   const { data: show } = useGetCurrentShowQuery();
   const { live } = useLiveStatus();
+  const ownShow = useOwnShowContext();
   const { data: auth } = useAuthentication();
   const user = "user" in auth ? auth.user : undefined;
-  const canEdit = live || (user?.authority ?? Authorization.NO) >= Authorization.MD;
-  const [editing, setEditing] = useState(false);
+  const isLiveOnShow = ownShow ? ownShow.phase === "live" : live;
+  const canEdit =
+    isLiveOnShow || (user?.authority ?? Authorization.NO) >= Authorization.MD;
+  const [editingShowId, setEditingShowId] = useState<number | null>(null);
 
-  if (!show) {
+  // Describes the open show on the air, which may already be the next DJ's
+  // once this DJ's show is being checked or finished.
+  const hidden =
+    !show ||
+    ownShow?.phase === "finishing" ||
+    ownShow?.phase === "checking";
+
+  // Clear any open dialog when hidden, when authority drops, or when the open
+  // show changes, so returning to signOn never re-opens it on the next DJ's set.
+  if (
+    editingShowId !== null &&
+    (hidden || !canEdit || editingShowId !== show.id)
+  ) {
+    setEditingShowId(null);
+  }
+
+  if (hidden) {
     return null;
   }
 
@@ -42,7 +62,7 @@ export default function SetTags() {
       color="neutral"
       endDecorator={<EditOutlined fontSize="small" />}
       aria-label={`${specialtyCopy.editDetails}: ${name}`}
-      onClick={() => setEditing(true)}
+      onClick={() => setEditingShowId(show.id)}
     >
       {name}
     </Button>
@@ -61,15 +81,15 @@ export default function SetTags() {
           {tag}
           {subtitle && <Typography level="body-sm">{subtitle}</Typography>}
         </Stack>
-        {live && <RequestLineControl showId={show.id} />}
+        {isLiveOnShow && <RequestLineControl showId={show.id} />}
       </Stack>
-      {editing && (
+      {editingShowId === show.id && canEdit && (
         <EditShowDetailsDialog
           showId={show.id}
           specialty={show.specialty}
           showName={show.show_name}
           startTime={show.start_time}
-          onClose={() => setEditing(false)}
+          onClose={() => setEditingShowId(null)}
         />
       )}
     </Stack>

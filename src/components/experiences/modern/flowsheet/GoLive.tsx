@@ -23,6 +23,7 @@ import {
 import { useEffect, useState } from "react";
 import { specialtyCopy } from "@/lib/features/specialty/copy";
 import { useGoLiveHandoff } from "@/src/hooks/goLiveHandoffHooks";
+import { useOwnShowContext } from "@/src/hooks/ownShowContext";
 import { FLOWSHEET_MOBILE_QUERY } from "./Entries/tableStyles";
 import { useMediaQuery } from "@/src/hooks/useMediaQuery";
 import { useOneTapPrograms, useWarmCurrentShow } from "@/src/hooks/specialtyHooks";
@@ -31,6 +32,10 @@ import GoLiveHandoffDialog from "./GoLiveHandoffDialog";
 export default function GoLive() {
   const { live, autoplay, setAutoPlay, loading, goLive, leave } =
     useShowControl();
+  const ownShow = useOwnShowContext();
+  const phase = ownShow?.phase ?? (live ? "live" : "signOn");
+  const isFinishing = phase === "finishing";
+  const isOnAir = phase === "live" || phase === "checking";
   const isSaving = useFlowsheetSaving();
   // Prompt state lives here, not in useShowControl — that hook runs in every
   // entry row, so opening the dialog from there would re-render the table.
@@ -42,15 +47,19 @@ export default function GoLive() {
   const narrow = useMediaQuery(FLOWSHEET_MOBILE_QUERY);
   // On a phone the one-tap buttons lead the off-air screen instead of crowding
   // the header row beside the usual Go Live.
-  const leadWithOneTap = narrow && !live && oneTapPrograms.length > 0;
+  const leadWithOneTap = narrow && phase === "signOn" && oneTapPrograms.length > 0;
 
   // Both controls below route through this. The icon button used to carry its
   // own copy of the toggle, which would have made it a silent bypass of the
   // handoff prompt — the one path where a DJ can still be attached to somebody
   // else's show without being asked.
   const toggle = () => {
-    if (live) {
-      leave();
+    if (isOnAir) {
+      if (ownShow) {
+        void ownShow.endShow();
+      } else {
+        leave();
+      }
       return;
     }
     void requestGoLive();
@@ -66,33 +75,37 @@ export default function GoLive() {
   // SSR always renders as if the session were still unresolved (mounted is
   // false server-side too), so the client's first pass must hold `loading`
   // true regardless of the real value or React sees a disabled/Mui-loading
-  // class diff during hydration.
-  const effectiveLoading = mounted ? loading : true;
+  // class diff during hydration. Include `ownShow.ending` because `endShow()`
+  // invokes `OwnShowProvider`'s own `useLeaveShowMutation()` instance.
+  const effectiveLoading = mounted
+    ? loading || (ownShow?.ending ?? false)
+    : true;
   const goLiveLabel = effectiveLoading
     ? "Loading..."
-    : live
+    : isOnAir
       ? "Click to leave"
       : "Click to go live";
 
-  const oneTapButtons = live
-    ? null
-    : oneTapPrograms.map((program) => (
-        <Button
-          key={program.id}
-          variant="solid"
-          color="primary"
-          disabled={effectiveLoading}
-          onClick={() =>
-            void requestGoLive(undefined, {
-              tag: { specialty_id: program.id },
-              program: program.name,
-            })
-          }
-          data-testid="flowsheet-go-live-as"
-        >
-          {specialtyCopy.goLiveAs(program)}
-        </Button>
-      ));
+  const oneTapButtons =
+    phase !== "signOn"
+      ? null
+      : oneTapPrograms.map((program) => (
+          <Button
+            key={program.id}
+            variant="solid"
+            color="primary"
+            disabled={effectiveLoading}
+            onClick={() =>
+              void requestGoLive(undefined, {
+                tag: { specialty_id: program.id },
+                program: program.name,
+              })
+            }
+            data-testid="flowsheet-go-live-as"
+          >
+            {specialtyCopy.goLiveAs(program)}
+          </Button>
+        ));
 
   const controls = (
     <Stack direction="row" spacing={1} alignItems="center">
@@ -103,7 +116,7 @@ export default function GoLive() {
         variant="outlined"
       >
         <IconButton
-          disabled={!live}
+          disabled={phase !== "live"}
           variant="outlined"
           color={autoplay ? "primary" : "neutral"}
           onClick={() => setAutoPlay(!autoplay)}
@@ -122,50 +135,68 @@ export default function GoLive() {
         </Tooltip>
       ) : null}
       {leadWithOneTap ? null : oneTapButtons}
-      <Tooltip
-        title={goLiveLabel}
-        placement="top"
-        size="sm"
-        variant="outlined"
-      >
-        <ButtonGroup>
-          <IconButton
-            variant="outlined"
-            onClick={toggle}
-            disabled={effectiveLoading}
-            data-testid="flowsheet-go-live-button"
-          >
-            {live ? <PortableWifiOff /> : <WifiTethering />}
-          </IconButton>
+      {isFinishing ? (
+        <Tooltip
+          title="Return to off-air view"
+          placement="top"
+          size="sm"
+          variant="outlined"
+        >
           <Button
-            variant={live ? "solid" : "outlined"}
-            color={live ? "primary" : "neutral"}
-            onClick={toggle}
-            disabled={effectiveLoading}
-            loading={effectiveLoading}
-            data-testid="flowsheet-live-status"
-            sx={{ transition: "all 0.25s ease" }}
+            variant="solid"
+            color="primary"
+            onClick={() => ownShow?.done()}
+            data-testid="flowsheet-done-button"
           >
-            {live ? "You Are On Air" : "You Are Off Air"}
-            <Box
-              sx={{
-                width: 10,
-                height: 10,
-                borderRadius: "50%",
-                flexShrink: 0,
-                ml: 1,
-                backgroundColor: live
-                  ? "var(--wxyc-palette-onAir-indicator)"
-                  : "neutral.500",
-                boxShadow: live
-                  ? "0 0 6px 2px var(--wxyc-palette-onAir-glow)"
-                  : "none",
-                transition: "all 0.25s ease",
-              }}
-            />
+            Done
           </Button>
-        </ButtonGroup>
-      </Tooltip>
+        </Tooltip>
+      ) : (
+        <Tooltip
+          title={goLiveLabel}
+          placement="top"
+          size="sm"
+          variant="outlined"
+        >
+          <ButtonGroup>
+            <IconButton
+              variant="outlined"
+              onClick={toggle}
+              disabled={effectiveLoading}
+              data-testid="flowsheet-go-live-button"
+            >
+              {isOnAir ? <PortableWifiOff /> : <WifiTethering />}
+            </IconButton>
+            <Button
+              variant={isOnAir ? "solid" : "outlined"}
+              color={isOnAir ? "primary" : "neutral"}
+              onClick={toggle}
+              disabled={effectiveLoading}
+              loading={effectiveLoading}
+              data-testid="flowsheet-live-status"
+              sx={{ transition: "all 0.25s ease" }}
+            >
+              {isOnAir ? "You Are On Air" : "You Are Off Air"}
+              <Box
+                sx={{
+                  width: 10,
+                  height: 10,
+                  borderRadius: "50%",
+                  flexShrink: 0,
+                  ml: 1,
+                  backgroundColor: isOnAir
+                    ? "var(--wxyc-palette-onAir-indicator)"
+                    : "neutral.500",
+                  boxShadow: isOnAir
+                    ? "0 0 6px 2px var(--wxyc-palette-onAir-glow)"
+                    : "none",
+                  transition: "all 0.25s ease",
+                }}
+              />
+            </Button>
+          </ButtonGroup>
+        </Tooltip>
+      )}
       <GoLiveHandoffDialog
         prompt={prompt}
         deciding={deciding}

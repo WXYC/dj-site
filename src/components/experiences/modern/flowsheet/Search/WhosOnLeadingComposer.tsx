@@ -4,6 +4,10 @@ import { useState, type FormEvent } from "react";
 import { whosOnCopy } from "@/lib/features/flowsheet/whos-on-copy";
 import { useRegistry } from "@/src/hooks/authenticationHooks";
 import { useFlowsheetSearch } from "@/src/hooks/flowsheetHooks";
+import {
+  canComposeFlowsheet,
+  useOwnShowContext,
+} from "@/src/hooks/ownShowContext";
 import { useWhosOn } from "@/src/hooks/whosOnHooks";
 import { Box, Button, Link } from "@mui/joy";
 import type { SpotlightRole } from "@wxyc/shared";
@@ -23,13 +27,17 @@ export default function WhosOnLeadingComposer({
 }: {
   onLogSong: () => void;
 }) {
-  const { defaultRole, isLoading, refusal, add } = useWhosOn();
+  const ownShow = useOwnShowContext();
+  const { defaultRole, isLoading, refusal, add } = useWhosOn(
+    ownShow?.showId ?? undefined
+  );
   const { live } = useFlowsheetSearch();
+  const canCompose = canComposeFlowsheet(ownShow, live);
   const { info } = useRegistry();
   const [role, setRole] = useState<SpotlightRole>(defaultRole);
   // Untouched until the DJ types, so a handle that arrives late still shows.
   const [typed, setTyped] = useState<string | null>(null);
-  const name = typed ?? (live ? (info?.dj_name ?? "") : "");
+  const name = typed ?? (canCompose ? (info?.dj_name ?? "") : "");
 
   const submit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -51,13 +59,13 @@ export default function WhosOnLeadingComposer({
         name={name}
         onNameChange={setTyped}
         refusal={refusal}
-        disabled={!live}
+        disabled={!canCompose}
       />
       <Box sx={{ display: "flex", alignItems: "center", gap: 2 }}>
         <Button
           type="submit"
           loading={isLoading}
-          disabled={!live || name.trim() === ""}
+          disabled={!canCompose || name.trim() === ""}
         >
           {whosOnCopy.add}
         </Button>

@@ -7,6 +7,11 @@ import {
 } from "@/lib/features/flowsheet/types";
 import { useEntryActions } from "@/src/hooks/entryActions";
 import { useShowControl } from "@/src/hooks/flowsheetHooks";
+import {
+  canComposeFlowsheet,
+  isCheckingOwnRow,
+  useOwnShowContext,
+} from "@/src/hooks/ownShowContext";
 import { Box, Sheet, Typography } from "@mui/joy";
 import { memo } from "react";
 import DateTimeStack from "./Components/DateTimeStack";
@@ -32,6 +37,7 @@ const MobileEntry = memo(function MobileEntry({
   readOnly?: boolean;
 }) {
   const { live, currentShow } = useShowControl();
+  const ownShow = useOwnShowContext();
   const { pastShow } = useEntryActions();
 
   if (isFlowsheetSongEntry(entry)) {
@@ -47,9 +53,13 @@ const MobileEntry = memo(function MobileEntry({
     );
   }
 
-  const editable = pastShow || entry.show_id == currentShow;
+  const canCompose = canComposeFlowsheet(ownShow, live);
+  const editable =
+    pastShow ||
+    isCheckingOwnRow(ownShow, entry.show_id) ||
+    (canCompose && entry.show_id == currentShow);
   const p = getMessageEntryPresentation(entry);
-  const removable = !readOnly && (live || pastShow) && editable && p.editable;
+  const removable = !readOnly && editable && p.editable;
 
   return (
     <Sheet

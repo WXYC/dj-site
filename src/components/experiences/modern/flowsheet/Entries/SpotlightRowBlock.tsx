@@ -4,6 +4,10 @@ import { FlowsheetSpotlightEntry } from "@/lib/features/flowsheet/types";
 import { WHOS_ON_NAME_MAX_LENGTH, whosOnCopy, whosOnRoleText } from "@/lib/features/flowsheet/whos-on-copy";
 import { useEntryActions } from "@/src/hooks/entryActions";
 import { useShowControl } from "@/src/hooks/flowsheetHooks";
+import {
+  isCheckingOwnRow,
+  useOwnShowContext,
+} from "@/src/hooks/ownShowContext";
 import { CheckRounded, EditOutlined } from "@mui/icons-material";
 import { IconButton, Input, Stack, Tooltip, Typography } from "@mui/joy";
 import { useState, type FormEvent } from "react";
@@ -23,6 +27,7 @@ export default function SpotlightRowBlock({
   compact?: boolean;
 }) {
   const { live, currentShow } = useShowControl();
+  const ownShow = useOwnShowContext();
   const { updateFlowsheet, pastShow } = useEntryActions();
   const [editing, setEditing] = useState(false);
   const [value, setValue] = useState(entry.spotlight_name);
@@ -30,7 +35,10 @@ export default function SpotlightRowBlock({
   // The same gate as the sibling rows: a past show's rows are the manager's to
   // edit, but on the live flowsheet only the on-air DJ's own show is, never an
   // earlier show's row from the feed above it.
-  const canEdit = pastShow || (live && entry.show_id == currentShow);
+  const canEdit =
+    pastShow ||
+    isCheckingOwnRow(ownShow, entry.show_id) ||
+    (live && entry.show_id == currentShow);
   const caption = whosOnRoleText(entry.spotlight_role);
 
   const [refusal, setRefusal] = useState<string | null>(null);
