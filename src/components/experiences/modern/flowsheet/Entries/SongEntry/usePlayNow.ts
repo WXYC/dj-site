@@ -2,12 +2,14 @@
 
 import { hasLinkedAlbumId } from "@/lib/features/flowsheet/linkage";
 import { backendWriteErrorMessage } from "@/lib/backend-error-message";
+import { refusalSentenceOf } from "@/lib/features/show-playlist/api";
 import {
   FlowsheetSongEntry,
   FlowsheetSubmissionParams,
 } from "@/lib/features/flowsheet/types";
 import { flowsheetArtistRejection } from "@/lib/features/flowsheet/various-artists-guard";
 import { useFlowsheetActions } from "@/src/hooks/flowsheetHooks";
+import { useOwnShowContext } from "@/src/hooks/ownShowContext";
 import { useCallback } from "react";
 import { toast } from "sonner";
 
@@ -18,6 +20,8 @@ export function usePlayNow(entry: FlowsheetSongEntry) {
   // mutation trigger) so this replay carries the same auth guard and
   // tag-invalidation refetch every other flowsheet write gets.
   const { addToFlowsheet, removeFromQueue } = useFlowsheetActions();
+  const ownShow = useOwnShowContext();
+  const showId = ownShow?.showId ?? undefined;
 
   return useCallback(() => {
     // A blank artist reaches the queue only through the bin's escape hatch
@@ -39,6 +43,7 @@ export function usePlayNow(entry: FlowsheetSongEntry) {
     // BS#1308 so unlinked rotation plays keep their linkage (mirrors
     // convertBinToFlowsheet).
     addToFlowsheet({
+      ...(showId !== undefined && { show_id: showId }),
       track_title: entry.track_title,
       artist_name: entry.artist_name,
       album_title: entry.album_title,
@@ -55,7 +60,10 @@ export function usePlayNow(entry: FlowsheetSongEntry) {
         removeFromQueue(entry.id);
       })
       .catch((error) => {
-        toast.error(backendWriteErrorMessage(error, "Could not add to flowsheet"));
+        toast.error(
+          refusalSentenceOf(error) ??
+            backendWriteErrorMessage(error, "Could not add to flowsheet")
+        );
       });
-  }, [addToFlowsheet, removeFromQueue, entry]);
+  }, [addToFlowsheet, removeFromQueue, showId, entry]);
 }

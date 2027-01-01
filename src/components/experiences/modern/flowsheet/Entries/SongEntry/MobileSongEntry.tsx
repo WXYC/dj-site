@@ -6,6 +6,11 @@ import { flowsheetArtistRejection } from "@/lib/features/flowsheet/various-artis
 import { useAppDispatch } from "@/lib/hooks";
 import { useEntryActions } from "@/src/hooks/entryActions";
 import { useShowControl } from "@/src/hooks/flowsheetHooks";
+import {
+  canComposeFlowsheet,
+  isCheckingOwnRow,
+  useOwnShowContext,
+} from "@/src/hooks/ownShowContext";
 import { useFlowsheetMoveContext } from "@/src/components/experiences/modern/flowsheet/Entries/dragContext";
 import { NotOnDiscogsBadge } from "@/src/components/experiences/modern/catalog/AlbumArtwork";
 import { entryFieldTextColor } from "@/src/utilities/modern/entryFieldColors";
@@ -76,13 +81,19 @@ const MobileSongEntry = memo(function MobileSongEntry({
   readOnly?: boolean;
 }) {
   const { live, currentShow } = useShowControl();
+  const ownShow = useOwnShowContext();
+  const canCompose = canComposeFlowsheet(ownShow, live);
   const { updateFlowsheet, pastShow } = useEntryActions();
   const { moveEntry } = useFlowsheetMoveContext();
   const dispatch = useAppDispatch();
   const playNow = usePlayNow(entry);
 
   const editable =
-    !readOnly && (queue || pastShow || (live && entry.show_id == currentShow));
+    !readOnly &&
+    (queue ||
+      pastShow ||
+      isCheckingOwnRow(ownShow, entry.show_id) ||
+      (live && entry.show_id == currentShow));
   const image = entry.artwork_url ?? "/img/cassette.png";
 
   const bgcolor = playing
@@ -172,7 +183,7 @@ const MobileSongEntry = memo(function MobileSongEntry({
             <img src={image} alt="album art" />
           )}
         </AspectRatio>
-        {queue && live && (
+        {queue && canCompose && (
           <Button
             size="sm"
             variant="solid"

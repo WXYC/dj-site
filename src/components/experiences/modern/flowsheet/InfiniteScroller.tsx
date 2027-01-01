@@ -6,6 +6,7 @@ import {
   FLOWSHEET_DRAG_GUTTER_VAR,
 } from "@/src/components/experiences/modern/flowsheet/Entries/tableStyles";
 import { useFlowsheetPagination } from "@/src/hooks/flowsheetHooks";
+import { useOwnShowContext } from "@/src/hooks/ownShowContext";
 import { Sheet } from "@mui/joy";
 import { useEffect, useRef } from "react";
 
@@ -17,6 +18,10 @@ export default function InfiniteScroller({
   const scrollRef = useRef<HTMLDivElement>(null);
   const { loading, isFetching, hasNextPage, fetchNextPage } =
     useFlowsheetPagination();
+  const ownShow = useOwnShowContext();
+  // Older pages hold only other shows once this show is no longer live.
+  const canPaginate =
+    ownShow === null || ownShow.phase === "live" || ownShow.phase === "signOn";
 
   useEffect(() => {
     const scroller = scrollRef.current;
@@ -27,7 +32,7 @@ export default function InfiniteScroller({
         scroller.scrollHeight ===
         scroller.scrollTop + scroller.clientHeight;
 
-      if (scrolledToBottom && !loading && !isFetching && hasNextPage) {
+      if (scrolledToBottom && canPaginate && !loading && !isFetching && hasNextPage) {
         fetchNextPage();
       }
     };
@@ -36,7 +41,7 @@ export default function InfiniteScroller({
     return () => {
       scroller.removeEventListener("scroll", onScroll);
     };
-  }, [loading, isFetching, hasNextPage, fetchNextPage]);
+  }, [canPaginate, loading, isFetching, hasNextPage, fetchNextPage]);
 
   return (
     <Sheet

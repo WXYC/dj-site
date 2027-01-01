@@ -3,6 +3,10 @@
 import { useState, type FormEvent } from "react";
 import { whosOnCopy } from "@/lib/features/flowsheet/whos-on-copy";
 import { useFlowsheetSearch } from "@/src/hooks/flowsheetHooks";
+import {
+  canComposeFlowsheet,
+  useOwnShowContext,
+} from "@/src/hooks/ownShowContext";
 import { useWhosOn } from "@/src/hooks/whosOnHooks";
 import { Person } from "@mui/icons-material";
 import {
@@ -18,8 +22,10 @@ import WhosOnFields from "./WhosOnFields";
 
 export default function WhosOnButton() {
   const { live } = useFlowsheetSearch();
+  const ownShow = useOwnShowContext();
+  const canCompose = canComposeFlowsheet(ownShow, live);
   const { available, defaultRole, isLoading, refusal, clearRefusal, add } =
-    useWhosOn();
+    useWhosOn(ownShow?.showId ?? undefined);
   const [open, setOpen] = useState(false);
   const [role, setRole] = useState<SpotlightRole>(defaultRole);
   const [name, setName] = useState("");
@@ -57,7 +63,7 @@ export default function WhosOnButton() {
           variant="solid"
           color="neutral"
           data-testid="flowsheet-whoson-button"
-          disabled={!live}
+          disabled={!canCompose}
           onClick={() => {
             setRole(defaultRole);
             setOpen(true);

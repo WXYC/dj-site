@@ -9,6 +9,7 @@ import {
   FlowsheetQuery,
   FlowsheetSubmissionParams,
 } from "@/lib/features/flowsheet/types";
+import { refusalSentenceOf } from "@/lib/features/show-playlist/api";
 import {
   MISSING_ARTIST_BIN_PLAY_MESSAGE,
   queueAdditionMessage,
@@ -112,8 +113,11 @@ export function useBinEntryActions(
             .then(() => {
               if (opts?.shiftKey) deleteFromBin(entry.id!);
             })
-            .catch(() =>
-              toast.error(`Failed to add ${entry.title} to flowsheet`),
+            .catch((error) =>
+              toast.error(
+                refusalSentenceOf(error) ??
+                  `Failed to add ${entry.title} to flowsheet`
+              ),
             );
         },
       });

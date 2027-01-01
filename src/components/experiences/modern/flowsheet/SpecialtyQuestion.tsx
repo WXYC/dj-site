@@ -3,6 +3,7 @@
 import { Alert, Box, Button, FormControl, FormLabel, Input, Stack, Typography } from "@mui/joy";
 import type { SpecialtyShow } from "@wxyc/shared";
 import { describeSlot, SHOW_TITLE_MAX_LENGTH, specialtyCopy } from "@/lib/features/specialty/copy";
+import { useOwnShowContext } from "@/src/hooks/ownShowContext";
 import { useSpecialtyQuestion } from "@/src/hooks/specialtyQuestionHooks";
 import { useSpecialtyTagging } from "@/src/hooks/specialtyTaggingHooks";
 import SpecialtyTile from "../SpecialtyTile";
@@ -26,11 +27,17 @@ function ProgramCard({ program }: { program: SpecialtyShow }) {
  * tagged until a DJ says yes, and the question never blocks logging.
  */
 export default function SpecialtyQuestion() {
+  const ownShow = useOwnShowContext();
   const { showId, newestEntryId, matches, decline } = useSpecialtyQuestion();
   const { confirmed, title, setTitle, refusal, isLoading, tag, finish } = useSpecialtyTagging(
     showId,
     newestEntryId
   );
+
+  // Asks about the open show on the air, which may already be the next DJ's.
+  if (ownShow !== null && ownShow.phase !== "live") {
+    return null;
+  }
 
   if (confirmed) {
     return (

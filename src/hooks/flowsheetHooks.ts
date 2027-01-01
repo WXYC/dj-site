@@ -55,6 +55,7 @@ import {
   useRotationFlowsheetSearch,
 } from "./catalogHooks";
 import { refusalSentenceOf } from "@/lib/features/show-playlist/api";
+import { useOwnShowContext } from "./ownShowContext";
 import { useLmlLibrarySearch } from "./useLmlLibrarySearch";
 import { MAX_VISIBLE_RESULTS } from "@/src/components/experiences/modern/flowsheet/Search/Results/BackendResults/FlowsheetBackendResults";
 
@@ -347,14 +348,15 @@ export const useShowControl = () => {
     }
 
     const own = flowsheetSlice.selectors.getOwnShow(store.getState());
-    dispatch(flowsheetSlice.actions.clearQueue());
     // Tag invalidation from the mutation handles refetching
     const { error } = await leaveFunction({ dj_id: userData.id });
     if (error) {
       return false;
     }
-    // A show this DJ ended is not one they are left to finish. Refused, it may
-    // be: the next DJ can have ended it first.
+    // Clear the queue and remembered show only once the server confirms the
+    // show ended: a refused leave (the next DJ ended it first) leaves the DJ on
+    // the finishing view with their queued tracks intact.
+    dispatch(flowsheetSlice.actions.clearQueue());
     if (own) {
       dispatch(flowsheetSlice.actions.forgetOwnShow(own.showId));
     }
@@ -742,6 +744,10 @@ export const useQueue = () => {
   const dispatch = useAppDispatch();
 
   const queue = useAppSelector((state) => state.flowsheet.queue);
+  const rememberedOwnShow = useAppSelector(flowsheetSlice.selectors.getOwnShow);
+  const hasOwnShow =
+    rememberedOwnShow !== null && rememberedOwnShow.userId === userData?.id;
+  const canUseQueue = live || hasOwnShow;
 
   // A settled WhoIsLive read: a successful response that isn't mid-refetch.
   // isLoading (behind useLiveStatus's `loading`) is true only on the first
@@ -783,42 +789,44 @@ export const useQueue = () => {
     }
   }, [userData, dispatch]);
 
-  // Clear the queue only when WhoIsLive has settled off-air twice in a row —
-  // never during a transient refetch or a single stale post-join read. (#644)
+  // Clear the queue only when WhoIsLive has settled off-air twice in a row
+  // and this DJ has no remembered show still open to finish — never during a
+  // transient refetch, a single stale post-join read, or post-takeover finishing.
   useEffect(() => {
     if (!whoIsLiveSettled) return;
-    if (!live && confirmedOffAir.current && queue.length > 0) {
+    if (!canUseQueue && confirmedOffAir.current && queue.length > 0) {
       dispatch(flowsheetSlice.actions.clearQueue());
     }
-    confirmedOffAir.current = !live;
-  }, [whoIsLiveSettled, live, queue.length, dispatch]);
+    confirmedOffAir.current = !canUseQueue;
+  }, [whoIsLiveSettled, canUseQueue, queue.length, dispatch]);
 
   const addToQueue = useCallback(
     (entry: FlowsheetQuery) => {
-      if (!live) {
+      if (!canUseQueue) {
         return;
       }
 
       dispatch(flowsheetSlice.actions.addToQueue(entry));
     },
-    [dispatch, live]
+    [dispatch, canUseQueue]
   );
 
   const removeFromQueue = useCallback(
     (entry: number) => {
-      if (!live) {
+      if (!canUseQueue) {
         return;
       }
 
       dispatch(flowsheetSlice.actions.removeFromQueue(entry));
     },
-    [dispatch, live]
+    [dispatch, canUseQueue]
   );
 
   return {
     queue,
     addToQueue,
     removeFromQueue,
+    ownShowId: hasOwnShow ? rememberedOwnShow.showId : undefined,
     loading: loading || userloading,
   };
 };
@@ -833,6 +841,8 @@ export const useFlowsheetSubmit = () => {
 
   const { addToQueue } = useQueue();
   const { addToFlowsheet } = useFlowsheet();
+  const ownShow = useOwnShowContext();
+  const ownShowId = ownShow?.showId ?? undefined;
   const dispatch = useAppDispatch();
 
   const handleKeyDown = useCallback((e: KeyboardEvent) => {
@@ -973,14 +983,23 @@ export const useFlowsheetSubmit = () => {
         });
       }
       try {
-        await addToFlowsheet(convertQueryToSubmission(selectedResultData));
+        const submission = convertQueryToSubmission(selectedResultData);
+        await addToFlowsheet(
+          ownShowId !== undefined
+            ? { ...submission, show_id: ownShowId }
+            : submission
+        );
         dispatch(flowsheetSlice.actions.resetSearch());
       } catch (err) {
-        toast.error(backendWriteErrorMessage(err, "Could not add to flowsheet"));
+        toast.error(
+          refusalSentenceOf(err) ??
+            backendWriteErrorMessage(err, "Could not add to flowsheet")
+        );
       }
     },
     [
       addToFlowsheet,
+      ownShowId,
       submitToQueue,
       selectedResultData,
       dispatch,

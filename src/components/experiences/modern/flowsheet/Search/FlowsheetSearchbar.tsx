@@ -8,6 +8,10 @@ import {
   useFlowsheetSearch,
   useFlowsheetSubmit,
 } from "@/src/hooks/flowsheetHooks";
+import {
+  canComposeFlowsheet,
+  useOwnShowContext,
+} from "@/src/hooks/ownShowContext";
 import { useGhostText } from "@/src/hooks/useGhostText";
 import { useWhosOn } from "@/src/hooks/whosOnHooks";
 import { ClickAwayListener } from "@mui/base/ClickAwayListener";
@@ -36,7 +40,8 @@ import WhosOnLeadingComposer from "./WhosOnLeadingComposer";
 
 export default function FlowsheetSearchbar() {
   const dispatch = useAppDispatch();
-  const { leadsComposer, showId } = useWhosOn();
+  const ownShow = useOwnShowContext();
+  const { leadsComposer, showId } = useWhosOn(ownShow?.showId ?? undefined);
   // The show the DJ asked the song fields for. Keyed on the show so the next
   // no-songs show leads with who's on again.
   const [revealedForShow, setRevealedForShow] = useState<number | null>(null);
@@ -74,6 +79,7 @@ export default function FlowsheetSearchbar() {
     setSearchProperty,
     getDisplayValue,
   } = useFlowsheetSearch();
+  const canCompose = canComposeFlowsheet(ownShow, live);
 
   const thawSelection = useCallback(() => {
     if (!selectedEntry) return;
@@ -283,7 +289,7 @@ export default function FlowsheetSearchbar() {
   // the callback stays stable and the listener isn't torn down and re-added
   // on every keystroke/results change.
   const keyNavRef = useRef({
-    live,
+    canCompose,
     searchOpen,
     rotationMode,
     selectedResult,
@@ -291,7 +297,7 @@ export default function FlowsheetSearchbar() {
   });
   useEffect(() => {
     keyNavRef.current = {
-      live,
+      canCompose,
       searchOpen,
       rotationMode,
       selectedResult,
@@ -305,7 +311,7 @@ export default function FlowsheetSearchbar() {
         Math.min(lmlResults.length, MAX_VISIBLE_RESULTS),
     };
   }, [
-    live,
+    canCompose,
     searchOpen,
     rotationMode,
     selectedResult,
@@ -322,7 +328,7 @@ export default function FlowsheetSearchbar() {
         const tag = (e.target as HTMLElement)?.tagName;
         if (tag === "INPUT" || tag === "TEXTAREA") return;
         e.preventDefault();
-        if (!nav.live) return;
+        if (!nav.canCompose) return;
         artistRef.current?.focus();
       }
       if (e.key === "ArrowDown" && nav.searchOpen && !nav.rotationMode) {
@@ -405,7 +411,7 @@ export default function FlowsheetSearchbar() {
             ...withReducedMotion({ transition: "border-color 0.15s" }),
             "&:hover": {
               borderColor:
-                live && !searchOpen ? "neutral.500" : undefined,
+                canCompose && !searchOpen ? "neutral.500" : undefined,
             },
             // While the panel is open, square the bottom and hide the border
             // line between the shell and the panel so the active outline flows
@@ -431,7 +437,7 @@ export default function FlowsheetSearchbar() {
               alignItems: "stretch",
               minWidth: 0,
               minHeight: "2.75rem",
-              cursor: live ? "text" : "default",
+              cursor: canCompose ? "text" : "default",
               // Set here (not on the inputs) so the ghost-text spans inherit
               // the same metrics as the inputs
               fontSize: "var(--wxyc-fontSize-md)",
@@ -445,7 +451,7 @@ export default function FlowsheetSearchbar() {
                 flex: 1,
                 minHeight: 0,
                 height: "2.75rem",
-                cursor: live ? "text" : "default",
+                cursor: canCompose ? "text" : "default",
               },
               "& .entry-field-cell": {
                 position: "relative",
@@ -460,8 +466,8 @@ export default function FlowsheetSearchbar() {
                 },
               },
             }}
-            onClick={() => live && !rotationMode && artistRef.current?.focus()}
-            onFocus={() => live && setSearchOpen(true)}
+            onClick={() => canCompose && !rotationMode && artistRef.current?.focus()}
+            onFocus={() => canCompose && setSearchOpen(true)}
             suppressHydrationWarning
           >
             <Box
@@ -487,7 +493,7 @@ export default function FlowsheetSearchbar() {
                   position: "relative",
                 }}
               >
-                <RotationEntryFields key={resetEpoch} disabled={!live} />
+                <RotationEntryFields key={resetEpoch} disabled={!canCompose} />
               </Box>
             ) : (
               <>
@@ -498,7 +504,7 @@ export default function FlowsheetSearchbar() {
                   isAutoFilled={autoFilled.artist}
                   onThaw={thawSelection}
                   inputRef={artistRef}
-                  disabled={!live}
+                  disabled={!canCompose}
                   ghostSuffix={artistGhost.ghostSuffix}
                   onAcceptGhost={handleAcceptArtistGhost}
                   onBlur={handleArtistBlur}
@@ -508,7 +514,7 @@ export default function FlowsheetSearchbar() {
                   name={"song"}
                   value={getDisplayValue("song")}
                   inputRef={songRef}
-                  disabled={!live}
+                  disabled={!canCompose}
                   required={true}
                   ghostSuffix={songGhost.ghostSuffix}
                   onAcceptGhost={handleAcceptSongGhost}
@@ -521,7 +527,7 @@ export default function FlowsheetSearchbar() {
                   isAutoFilled={autoFilled.album}
                   onThaw={thawSelection}
                   inputRef={albumRef}
-                  disabled={!live}
+                  disabled={!canCompose}
                   ghostSuffix={albumGhost.ghostSuffix}
                   onAcceptGhost={handleAcceptAlbumGhost}
                   suppressHydrationWarning
@@ -533,7 +539,7 @@ export default function FlowsheetSearchbar() {
                   isAutoFilled={autoFilled.label}
                   onThaw={thawSelection}
                   inputRef={labelRef}
-                  disabled={!live}
+                  disabled={!canCompose}
                   ghostSuffix={labelGhost.ghostSuffix}
                   onAcceptGhost={handleAcceptLabelGhost}
                   suppressHydrationWarning
@@ -567,7 +573,7 @@ export default function FlowsheetSearchbar() {
                       size="sm"
                       variant="plain"
                       color="neutral"
-                      disabled={!live}
+                      disabled={!canCompose}
                       data-testid="flowsheet-search-clear"
                       onClick={() => {
                         resetSearch();
@@ -598,7 +604,7 @@ export default function FlowsheetSearchbar() {
                       size="sm"
                       variant="soft"
                       color="success"
-                      disabled={!live}
+                      disabled={!canCompose}
                       data-testid="flowsheet-search-queue"
                       onClick={() => submitToQueue()}
                     >
@@ -615,7 +621,7 @@ export default function FlowsheetSearchbar() {
                       size="sm"
                       variant="solid"
                       color={ctrlKeyPressed ? "success" : "primary"}
-                      disabled={!live}
+                      disabled={!canCompose}
                       data-testid="flowsheet-search-submit"
                       onClick={() => searchRef.current?.requestSubmit()}
                     >
