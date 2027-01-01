@@ -1,10 +1,11 @@
 "use client";
 
 import type { JSX } from "react";
-import { Fragment, useMemo, useState } from "react";
+import { useId, useMemo, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
 import {
+  Box,
   Button,
   Chip,
   Input,
@@ -13,10 +14,10 @@ import {
   Sheet,
   Skeleton,
   Stack,
-  Table,
   ToggleButtonGroup,
   Typography,
 } from "@mui/joy";
+import type { SxProps } from "@mui/joy/styles/types";
 import { Add, Search, TimerOutlined } from "@mui/icons-material";
 import { isoDateToUTCDays, isPastWindow } from "@/lib/features/rotation/age";
 import {
@@ -27,6 +28,7 @@ import {
 import {
   canDeleteRotationCard,
   groupRotationCardsByBin,
+  rotationCardName,
 } from "@/lib/features/rotation/cards";
 import {
   useGetRotationCardsQuery,
@@ -50,7 +52,7 @@ import ConfirmDialog from "@/src/components/experiences/modern/ConfirmDialog";
 import GroupStrip from "@/src/components/experiences/modern/GroupStrip";
 import StatusRegion from "@/src/components/experiences/modern/StatusRegion";
 import { useUtcDayClock } from "@/src/hooks/useUtcDayClock";
-import { ROW_HEIGHT, recordTableSx, tabularNumsSx } from "@/src/utilities/modern/recordTableSx";
+import { ROW_HEIGHT, tabularNumsSx } from "@/src/utilities/modern/recordTableSx";
 import CardAssignmentPanel from "../CardAssignmentPanel";
 import RotationThresholdsForm from "../RotationThresholdsForm";
 import ShelfCardHeader from "./ShelfCardHeader";
@@ -66,81 +68,112 @@ import { shelfRowName } from "./shelfText";
  */
 const KILLED_RENDER_BATCH = 50;
 
-/** Columns in list view: art, album/artist, location, in bin, links, actions. */
-const LIST_COLUMNS = 6;
-/** By-card view drops the location column: the card header already names it. */
-const CARD_COLUMNS = 5;
+const LIST_SX = { listStyle: "none", m: 0, p: 0 } as const;
 
-/** Below this, `stickyHeader` sizes the column-header row; group strips stick just under it. */
-const HEADER_ROW_PX = 36;
+const SLEEVE_BASE_SX = {
+  bgcolor: "background.surface",
+  border: "1px solid",
+  borderColor: "divider",
+  borderRadius: "md",
+  overflow: "clip",
+  // Inside a framed sleeve, the last row's divider would double the sleeve border.
+  "& ul > li:last-of-type": { borderBottom: "none" },
+} as const;
+
+const CARD_SLEEVE_BASE_SX = {
+  ...SLEEVE_BASE_SX,
+  borderLeftWidth: "3px",
+} as const;
+
+const UNCARDED_SLEEVE_SX: SxProps = {
+  ...SLEEVE_BASE_SX,
+  borderStyle: "dashed",
+};
+
+const UNCARDED_HEADER_SX: SxProps = {
+  m: 0,
+  px: 1.5,
+  py: 1,
+  bgcolor: "background.level1",
+  borderBottom: "1px solid",
+  borderColor: "divider",
+};
 
 type ShelfView = "list" | "cards";
 type ShelfStatus = "active" | "killed";
 
 function BinStrip({
+  id,
   bin,
-  colSpan,
   count,
   overdue,
   label,
 }: {
-  bin: RotationBin | null;
-  colSpan: number;
+  id: string;
+  bin: RotationBin;
   count: number;
   overdue?: number;
   label?: string;
 }): JSX.Element {
   return (
-    <tr className="bin-strip">
-      <th
-        colSpan={colSpan}
-        scope="colgroup"
-        style={{
-          position: "sticky",
-          top: HEADER_ROW_PX,
-          zIndex: 4,
-          padding: 0,
-        }}
-      >
-        <GroupStrip
-          label={label ?? (bin ? ROTATION_BIN_LABELS[bin] : "")}
-          count={count}
-          suffix={overdue ? ` · ${overdue} overdue` : undefined}
-          colors={bin ? rotationBinColors(bin) : undefined}
-        />
-      </th>
-    </tr>
+    <Box
+      component="h3"
+      id={id}
+      className="bin-strip"
+      sx={{
+        position: "sticky",
+        top: 0,
+        zIndex: 4,
+        m: 0,
+      }}
+    >
+      <GroupStrip
+        label={label ?? ROTATION_BIN_LABELS[bin]}
+        count={count}
+        suffix={overdue ? ` · ${overdue} overdue` : undefined}
+        colors={rotationBinColors(bin)}
+      />
+    </Box>
   );
 }
 
-function SkeletonRows({ columns }: { columns: number }): JSX.Element {
+function SkeletonRows(): JSX.Element {
   return (
-    <>
+    <Box component="ul" role="list" sx={LIST_SX}>
       {Array.from({ length: 8 }, (_, i) => (
-        <tr key={i} className="record-row">
-          <td style={{ width: 76, paddingRight: 0 }}>
-            <Skeleton variant="rectangular" width={52} height={52} sx={{ borderRadius: "sm" }} />
-          </td>
-          <td>
-            <Skeleton variant="text" level="title-sm" width="40%" />
-            <Skeleton variant="text" level="body-sm" width="25%" />
-          </td>
-          {Array.from({ length: columns - 3 }, (_, j) => (
-            <td key={j}>
-              <Skeleton variant="text" level="body-sm" width="60%" />
-            </td>
-          ))}
-          <td style={{ width: 48 }} />
-        </tr>
+        <Box
+          component="li"
+          key={i}
+          sx={{
+            display: "grid",
+            gridTemplateColumns: "52px minmax(0, 1fr) auto",
+            columnGap: 1.5,
+            alignItems: "center",
+            minHeight: ROW_HEIGHT.mediaTall,
+            px: 1.5,
+            py: 1,
+            borderBottom: "1px solid",
+            borderColor: "divider",
+          }}
+        >
+          <Skeleton variant="rectangular" width={52} height={52} sx={{ borderRadius: "sm" }} />
+          <Stack spacing={0.5}>
+            <Skeleton variant="text" level="title-sm" width="42%" />
+            <Skeleton variant="text" level="body-sm" width="26%" />
+          </Stack>
+          <Skeleton variant="text" level="body-sm" width={72} />
+        </Box>
       ))}
-    </>
+    </Box>
   );
 }
 
 /**
- * The rotation shelf: every record in rotation, grouped by bin, in the card
- * catalog's row anatomy. Two views of the same read — List (by bin) and By
- * card (bin → card, with each card's management in its group header) — so
+ * The rotation shelf: every record in rotation, grouped by bin, rendered as
+ * responsive container-query record rows rather than a fixed-column table so
+ * desktop and mobile screens share one layout with no horizontal overflow.
+ * Two views of the same read — List (flat bin groups) and By card (inset card
+ * sleeves under each bin, with card management in each sleeve's header) — so
  * filing order on the physical shelf and the list on screen are one thing.
  *
  * Reads `status=all`, the one read that can show killed rows. Cache sync
@@ -153,6 +186,7 @@ export default function RotationShelf({ now: nowProp }: { now?: Date } = {}): JS
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
+  const idPrefix = useId();
   const view: ShelfView = searchParams.get("view") === "cards" ? "cards" : "list";
   const windowsOpen = searchParams.get("windows") === "1";
   const setParam = (key: string, value: string | null) => {
@@ -315,7 +349,6 @@ export default function RotationShelf({ now: nowProp }: { now?: Date } = {}): JS
 
   const loading = rows == null;
   const bins = bin ? [bin] : ROTATION_BINS;
-  const columns = view === "cards" ? CARD_COLUMNS : LIST_COLUMNS;
   const statusMessage = loading
     ? "Loading rotation"
     : `${shownRows.length} ${shownStatus === "killed" ? "retired" : "active"} record${shownRows.length === 1 ? "" : "s"}`;
@@ -326,18 +359,21 @@ export default function RotationShelf({ now: nowProp }: { now?: Date } = {}): JS
     return bins.map((b) => {
       const inBin = shownRows.filter((row) => row.rotation_bin === b);
       if (inBin.length === 0) return null;
+      const headingId = `${idPrefix}-bin-${b}`;
       return (
-        <tbody key={b}>
+        <Box key={b} role="group" aria-labelledby={headingId}>
           <BinStrip
+            id={headingId}
             bin={b}
-            colSpan={columns}
             count={inBin.length}
             overdue={shownStatus === "active" ? inBin.filter(overdue).length : 0}
           />
-          {inBin.map((row) => (
-            <ShelfRow key={row.rotation_id} {...rowProps(row)} />
-          ))}
-        </tbody>
+          <Box component="ul" role="list" sx={LIST_SX}>
+            {inBin.map((row) => (
+              <ShelfRow key={row.rotation_id} {...rowProps(row)} />
+            ))}
+          </Box>
+        </Box>
       );
     });
   };
@@ -346,88 +382,110 @@ export default function RotationShelf({ now: nowProp }: { now?: Date } = {}): JS
     // The cards are what this view is made of: until they are known it shows
     // placeholders, and an outage shows only the retry — never empty bins.
     if (cards == null) {
-      return (
-        <tbody>
-          {cardsQuery.isError ? (
-            <tr>
-              <td colSpan={columns}>
-                <ReadRetryAlert
-                  message="Could not load the rotation cards."
-                  onRetry={() => void cardsQuery.refetch()}
-                />
-              </td>
-            </tr>
-          ) : (
-            <SkeletonRows columns={columns} />
-          )}
-        </tbody>
+      return cardsQuery.isError ? (
+        <Box sx={{ p: 1.5 }}>
+          <ReadRetryAlert
+            message="Could not load the rotation cards."
+            onRetry={() => void cardsQuery.refetch()}
+          />
+        </Box>
+      ) : (
+        <SkeletonRows />
       );
     }
     return bins.map((b) => {
       const binCards: RotationCardWithCount[] = cardsByBin.get(b) ?? [];
       const inBin = activeShown.filter((row) => row.rotation_bin === b);
-      const uncarded = inBin.filter((row) => row.card?.id == null || !binCards.some((c) => c.id === row.card?.id));
+      const rowsByCard = new Map<number, RotationListRow[]>(binCards.map((c) => [c.id, []]));
+      const uncarded: RotationListRow[] = [];
+      let overdueCount = 0;
+      for (const row of inBin) {
+        if (overdue(row)) overdueCount += 1;
+        const bucket = row.card?.id != null ? rowsByCard.get(row.card.id) : undefined;
+        if (bucket) bucket.push(row);
+        else uncarded.push(row);
+      }
+      const headingId = `${idPrefix}-cards-bin-${b}`;
+      const uncardedHeadingId = `${idPrefix}-uncarded-${b}`;
+      const cardSleeveSx: SxProps = {
+        ...CARD_SLEEVE_BASE_SX,
+        borderLeftColor: rotationBinColors(b).bgSelected,
+      };
       return (
-        <tbody key={b}>
+        <Box key={b} role="group" aria-labelledby={headingId}>
           <BinStrip
+            id={headingId}
             bin={b}
-            colSpan={columns}
             count={inBin.length}
-            overdue={inBin.filter(overdue).length}
+            overdue={overdueCount}
             label={`${ROTATION_BIN_LABELS[b]} · ${binCards.length} card${binCards.length === 1 ? "" : "s"}`}
           />
-          {binCards.map((card) => {
-            const onCard = inBin.filter((row) => row.card?.id === card.id);
-            const touched = lastActivityByCard.get(card.id);
-            const lastActivityDays = touched == null ? null : Math.max(0, todayDays - touched);
-            return (
-              <Fragment key={card.id}>
-                <ShelfCardHeader
-                  card={card}
-                  bin={b}
-                  colSpan={columns}
-                  lastActivityDays={lastActivityDays}
-                  stale={cardStaleDays != null && lastActivityDays != null && lastActivityDays > cardStaleDays}
-                  deletable={canDeleteRotationCard(card, binCards)}
-                  pending={cardActions.pendingCardIds.has(card.id)}
-                  onRename={(name) => cardActions.renameCard(card.id, name)}
-                  onDelete={() => cardActions.deleteCard(card.id)}
-                  onAssign={() => {
-                    setAssigningCardId(card.id);
-                    setStillOnFirstCardOnly(false);
-                  }}
-                />
-                {onCard.map((row) => (
-                  <ShelfRow key={row.rotation_id} {...rowProps(row)} showLocation={false} />
-                ))}
-                {onCard.length === 0 && (
-                  <tr>
-                    <td colSpan={columns}>
-                      <Typography level="body-xs" textColor="text.tertiary" sx={{ pl: 1 }}>
-                        {card.active_count === 0 ? "Nothing on this card yet." : "No matches on this card."}
-                      </Typography>
-                    </td>
-                  </tr>
-                )}
-              </Fragment>
-            );
-          })}
-          {uncarded.length > 0 && (
-            <>
-              <tr className="card-header">
-                <th colSpan={columns} scope="colgroup">
-                  <Typography level="title-sm" textColor="text.tertiary">
-                    No card
-                  </Typography>
-                </th>
-              </tr>
-              {uncarded.map((row) => (
-                <ShelfRow key={row.rotation_id} {...rowProps(row)} showLocation={false} />
-              ))}
-            </>
-          )}
-          <tr>
-            <td colSpan={columns}>
+          <Stack spacing={1.5} sx={{ p: 1.5, bgcolor: "background.body" }}>
+            {binCards.map((card) => {
+              const onCard = rowsByCard.get(card.id) ?? [];
+              const touched = lastActivityByCard.get(card.id);
+              const lastActivityDays = touched == null ? null : Math.max(0, todayDays - touched);
+              const cardLabel = rotationCardName(b, card.number);
+              return (
+                <Box
+                  key={card.id}
+                  role="group"
+                  aria-label={card.name ? `${cardLabel} — ${card.name}` : cardLabel}
+                  data-testid={`rotation-card-sleeve-${card.id}`}
+                  sx={cardSleeveSx}
+                >
+                  <ShelfCardHeader
+                    card={card}
+                    bin={b}
+                    lastActivityDays={lastActivityDays}
+                    stale={cardStaleDays != null && lastActivityDays != null && lastActivityDays > cardStaleDays}
+                    deletable={canDeleteRotationCard(card, binCards)}
+                    pending={cardActions.pendingCardIds.has(card.id)}
+                    onRename={(name) => cardActions.renameCard(card.id, name)}
+                    onDelete={() => cardActions.deleteCard(card.id)}
+                    onAssign={() => {
+                      setAssigningCardId(card.id);
+                      setStillOnFirstCardOnly(false);
+                    }}
+                  />
+                  {onCard.length > 0 ? (
+                    <Box component="ul" role="list" sx={LIST_SX}>
+                      {onCard.map((row) => (
+                        <ShelfRow key={row.rotation_id} {...rowProps(row)} showLocation={false} />
+                      ))}
+                    </Box>
+                  ) : (
+                    <Typography level="body-xs" textColor="text.tertiary" sx={{ px: 1.5, py: 1.25 }}>
+                      {card.active_count === 0 ? "Nothing on this card yet." : "No matches on this card."}
+                    </Typography>
+                  )}
+                </Box>
+              );
+            })}
+            {uncarded.length > 0 && (
+              <Box
+                role="group"
+                aria-labelledby={uncardedHeadingId}
+                data-testid={`rotation-uncarded-sleeve-${b}`}
+                sx={UNCARDED_SLEEVE_SX}
+              >
+                <Typography
+                  component="h4"
+                  id={uncardedHeadingId}
+                  level="title-sm"
+                  textColor="text.tertiary"
+                  sx={UNCARDED_HEADER_SX}
+                >
+                  No card
+                </Typography>
+                <Box component="ul" role="list" sx={LIST_SX}>
+                  {uncarded.map((row) => (
+                    <ShelfRow key={row.rotation_id} {...rowProps(row)} showLocation={false} />
+                  ))}
+                </Box>
+              </Box>
+            )}
+            <Box>
               <Button
                 size="sm"
                 variant="plain"
@@ -443,16 +501,16 @@ export default function RotationShelf({ now: nowProp }: { now?: Date } = {}): JS
               >
                 Add card to {ROTATION_BIN_LABELS[b]}
               </Button>
-            </td>
-          </tr>
-        </tbody>
+            </Box>
+          </Stack>
+        </Box>
       );
     });
   };
 
   return (
-    // Fills the page below the header; the table scrolls inside its sheet, so
-    // the toolbar stays put and the bin strips stick under the column header.
+    // Fills the page below the header; the shelf scrolls inside its sheet, so
+    // the toolbar stays put and the bin strips stick cleanly at the sheet top.
     <Stack spacing={1.5} sx={{ flex: 1, minHeight: 0 }}>
       <StatusRegion message={statusMessage} />
 
@@ -471,7 +529,7 @@ export default function RotationShelf({ now: nowProp }: { now?: Date } = {}): JS
             startDecorator={<Search fontSize="small" />}
             value={search}
             onChange={(event) => setSearch(event.target.value)}
-            sx={{ flex: "1 1 220px", maxWidth: 360 }}
+            sx={{ flex: "1 1 200px", maxWidth: { xs: "100%", sm: 360 } }}
           />
           <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: "wrap" }}>
             <ToggleButtonGroup
@@ -582,49 +640,31 @@ export default function RotationShelf({ now: nowProp }: { now?: Date } = {}): JS
         </Stack>
       </Stack>
 
-      <Sheet variant="outlined" sx={{ borderRadius: "md", flex: 1, minHeight: 0, overflow: "auto" }}>
-        <Table
-          stickyHeader
-          hoverRow
+      <Sheet
+        variant="outlined"
+        sx={{
+          borderRadius: "md",
+          flex: 1,
+          minHeight: 0,
+          overflow: "auto",
+          containerType: "inline-size",
+        }}
+      >
+        <Box
+          role="region"
           aria-label="Rotation shelf"
           aria-busy={loading || isFetching}
-          sx={{
-            ...recordTableSx(ROW_HEIGHT.mediaTall),
-            "--TableCell-height": `${HEADER_ROW_PX}px`,
-            "& thead th": { height: HEADER_ROW_PX, zIndex: 5 },
-            "& tbody tr.card-header > th": {
-              bgcolor: "background.surface",
-              borderBottom: "1px solid",
-              borderColor: "divider",
-              py: 0.75,
-            },
-            "& .col-links": { display: { xs: "none", md: "table-cell" } },
-          }}
         >
-          <thead>
-            <tr>
-              <th style={{ width: 76 }} aria-label="Artwork" />
-              <th>Album / Artist</th>
-              {view === "list" && <th style={{ width: 120 }}>Location</th>}
-              <th style={{ width: 110, textAlign: "right" }}>
-                {shownStatus === "killed" ? "Retired" : "In bin"}
-              </th>
-              <th style={{ width: 56, textAlign: "right" }} aria-label="Links" />
-              <th aria-label="Actions" style={{ width: 48 }} />
-            </tr>
-          </thead>
           {loading ? (
-            <tbody>
-              <SkeletonRows columns={columns} />
-            </tbody>
+            <SkeletonRows />
           ) : view === "cards" ? (
             renderByCard()
           ) : (
             renderList()
           )}
-        </Table>
+        </Box>
         {!loading && view === "list" && shownRows.length === 0 && (
-          <Stack spacing={1} alignItems="center" sx={{ py: 5 }}>
+          <Stack spacing={1} alignItems="center" sx={{ py: 5, px: 2, textAlign: "center" }}>
             <Typography level="body-md" textColor="text.secondary">
               {filtersOn
                 ? "Nothing on this shelf matches."
@@ -664,7 +704,6 @@ export default function RotationShelf({ now: nowProp }: { now?: Date } = {}): JS
             Show {Math.min(KILLED_RENDER_BATCH, shelf.killed.length - killedRenderCap)} more
           </Button>
         )}
-
       </Sheet>
 
       {windowsDialog}
@@ -690,4 +729,3 @@ export default function RotationShelf({ now: nowProp }: { now?: Date } = {}): JS
     </Stack>
   );
 }
-

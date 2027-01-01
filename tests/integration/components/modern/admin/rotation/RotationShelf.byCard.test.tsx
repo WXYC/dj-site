@@ -66,15 +66,13 @@ const CARDS: FakeRotationCard[] = [
 const card = (id: number) => within(screen.getByTestId(`rotation-card-${id}`));
 const shelfRow = (rotationId: number) => screen.queryByTestId(`rotation-admin-row-${rotationId}`);
 
-/** The rotation ids of the record rows filed under a card's header, in order. */
+/** The rotation ids of the record rows filed inside a card's sleeve, in order. */
 function rowsUnderCard(cardId: number): number[] {
-  const header = screen.getByTestId(`rotation-card-${cardId}`);
-  const ids: number[] = [];
-  for (let el = header.nextElementSibling; el && !el.classList.contains("card-header"); el = el.nextElementSibling) {
-    const id = el.getAttribute("data-testid")?.match(/^rotation-admin-row-(\d+)$/)?.[1];
-    if (id) ids.push(Number(id));
-  }
-  return ids;
+  const sleeve = screen.getByTestId(`rotation-card-sleeve-${cardId}`);
+  return Array.from(sleeve.querySelectorAll('[data-testid^="rotation-admin-row-"]'))
+    .map((el) => el.getAttribute("data-testid")?.match(/^rotation-admin-row-(\d+)$/)?.[1])
+    .filter((id): id is string => id != null)
+    .map(Number);
 }
 
 async function openCardMenu(user: ReturnType<typeof renderWithProviders>["user"], cardName: string) {
@@ -113,8 +111,8 @@ describe("RotationShelf by card", () => {
     it("groups every bin's cards under its strip, with names, counts, and an add affordance", async () => {
       await renderCards();
 
-      expect(screen.getByRole("columnheader", { name: /Heavy · 2 cards/ })).toBeInTheDocument();
-      expect(screen.getByRole("columnheader", { name: /Medium · 2 cards/ })).toBeInTheDocument();
+      expect(screen.getByRole("heading", { level: 3, name: /Heavy · 2 cards/ })).toBeInTheDocument();
+      expect(screen.getByRole("heading", { level: 3, name: /Medium · 2 cards/ })).toBeInTheDocument();
       expect(card(31).getByText("Late Aug")).toBeInTheDocument();
       expect(card(32).getByText("Unnamed")).toBeInTheDocument();
       expect(card(31).getByText("3 active")).toBeInTheDocument();
@@ -124,7 +122,7 @@ describe("RotationShelf by card", () => {
       expect(card(31).getByRole("button", { name: "Rename Heavy 1" })).toBeInTheDocument();
 
       // A bin with no cards still renders its strip and its add affordance.
-      expect(screen.getByRole("columnheader", { name: /Singles · 0 cards/ })).toBeInTheDocument();
+      expect(screen.getByRole("heading", { level: 3, name: /Singles · 0 cards/ })).toBeInTheDocument();
       expect(screen.getByRole("button", { name: "Add a card to Singles" })).toBeInTheDocument();
     });
 
@@ -290,7 +288,7 @@ describe("RotationShelf by card", () => {
       await waitFor(() =>
         expect(screen.getByRole("button", { name: "Rename Heavy 3" })).toBeInTheDocument(),
       );
-      expect(screen.getByRole("columnheader", { name: /Heavy · 3 cards/ })).toBeInTheDocument();
+      expect(screen.getByRole("heading", { level: 3, name: /Heavy · 3 cards/ })).toBeInTheDocument();
     });
 
     it("locks every bin's Add card affordance while a create is in flight", async () => {
@@ -465,10 +463,12 @@ describe("RotationShelf by card", () => {
       expect(rowsUnderCard(21)).toEqual([5104]);
       expect(shelfRow(5106)).not.toBeInTheDocument();
 
-      const noCard = screen.getByRole("columnheader", { name: "No card" });
-      expect(noCard.closest("tr")?.nextElementSibling).toBe(shelfRow(5105));
+      const noCard = screen.getByRole("heading", { level: 4, name: "No card" });
+      const uncardedSleeve = screen.getByTestId("rotation-uncarded-sleeve-H");
+      expect(uncardedSleeve).toContainElement(noCard);
+      expect(uncardedSleeve).toContainElement(shelfRow(5105)!);
       // Only Heavy has a cardless record, so only Heavy shows the header.
-      expect(screen.getAllByRole("columnheader", { name: "No card" })).toHaveLength(1);
+      expect(screen.getAllByRole("heading", { level: 4, name: "No card" })).toHaveLength(1);
     });
 
     it("says a card is empty only when its count also says so", async () => {

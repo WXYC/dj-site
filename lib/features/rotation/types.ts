@@ -102,12 +102,16 @@ export type RotationListRow = {
    */
   urls?: string[];
   /**
-   * The linked library release's cover. Optional because `GET /library/rotation`
-   * does not select it yet; every artwork surface falls back to the
-   * genre-gradient lettercode placeholder when it is absent or null, so the
-   * list renders the same before and after the backend starts sending it.
+   * The linked library release's cover. Optional for older backends; null when
+   * unlinked, unfetched, or withheld because the release is flagged not on
+   * Discogs. Every artwork surface falls back to the genre-gradient lettercode
+   * placeholder when it is absent or null.
    */
   artwork_url?: string | null;
+  /** MD-set "Not on Discogs" flag from the linked library row; absent on unlinked rows. */
+  discogsUnavailable?: boolean;
+  /** Optional free-text reason accompanying `discogsUnavailable`. */
+  discogsUnavailableNote?: string | null;
 };
 
 /**
