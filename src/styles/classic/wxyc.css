@@ -855,6 +855,10 @@ html[data-experience="classic"][data-joy-color-scheme="dark"] a:visited {
 		padding: 0;
 	}
 
+	html[data-experience="classic"] .classic-show-add-section {
+		display: none;
+	}
+
 	/* The printed page goes back to the JSP's five columns. Time is dj-site's
 	   addition, and on paper it is the column that breaks the layout: at Letter
 	   width the six do not fit on one line, so every row wraps to two and the

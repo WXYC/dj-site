@@ -1,14 +1,16 @@
 "use client";
 
-import { useEffect, useMemo } from "react";
+import { useCallback, useEffect, useMemo } from "react";
 import { toast } from "sonner";
 import { Authorization } from "@/lib/features/admin/types";
 import type { EntryActions } from "@/src/hooks/entryActions";
 import { useAuthentication } from "@/src/hooks/authenticationHooks";
+import { useAppDispatch, useAppStore } from "@/lib/hooks";
 import type { SpecialtyShowRef } from "@wxyc/shared";
 import { skipToken } from "@reduxjs/toolkit/query";
 import {
   refusalSentenceOf,
+  showPlaylistApi,
   useGetShowPlaylistQuery,
   useRemoveShowEntryMutation,
   useReorderShowEntryMutation,
@@ -61,8 +63,16 @@ export type ShowPlaylist = {
    * (the server's own predicate; a dropped delivery leaves `end_time` null).
    */
   ended: boolean;
-  /** Ids of the DJs on the show; empty for a show imported from tubafrenzy. */
+  /**
+   * Whether the server's `editable_until` instant was still ahead of the clock
+   * when this read settled. Missing or null `editable_until` is always false;
+   * the client never derives a window from `end_time`.
+   */
+  inEditWindow: boolean;
+  /** Ids of every DJ on the show; empty for a show imported from tubafrenzy. */
   djIds: string[];
+  /** Ids of DJs still active on the show (excludes co-hosts who left while open). */
+  activeDjIds: string[];
   entries: ReturnType<typeof v2ToRangeShape>[];
   isLoading: boolean;
   /**
@@ -87,7 +97,12 @@ export function useShowPlaylist(showId: number | null): ShowPlaylist {
   // DJs, can have gained rows since the cached copy.
   // `currentData`, not `data`: that keeps the last show's answer while this one
   // loads or after it fails, which would be drawn, and edited, as this one's.
-  const { currentData: data, isFetching, error } = useGetShowPlaylistQuery(
+  const {
+    currentData: data,
+    isFetching,
+    error,
+    fulfilledTimeStamp = 0,
+  } = useGetShowPlaylistQuery(
     showId === null ? skipToken : { showId },
     { refetchOnMountOrArgChange: true },
   );
@@ -99,6 +114,15 @@ export function useShowPlaylist(showId: number | null): ShowPlaylist {
   // Only a 404 means "no such show". Telling a DJ their show does not exist
   // because the response failed to parse is a different, wrong claim.
   const notFound = (error as { status?: number } | undefined)?.status === 404;
+
+  // Derived ahead of `useMemo` so a refetch whose body is structurally
+  // unchanged does not re-sort and re-map every entry just because
+  // `fulfilledTimeStamp` moved.
+  const editableUntil = data?.editable_until ?? null;
+  const inEditWindow =
+    editableUntil !== null &&
+    fulfilledTimeStamp > 0 &&
+    Date.parse(editableUntil) > fulfilledTimeStamp;
 
   return useMemo(() => {
     const start = data?.start_time ?? "";
@@ -125,6 +149,7 @@ export function useShowPlaylist(showId: number | null): ShowPlaylist {
 
     const specialty = data?.specialty ?? null;
     const showName = data?.show_name || null;
+    const showDjs = data?.show_djs ?? [];
 
     return {
       title:
@@ -148,7 +173,11 @@ export function useShowPlaylist(showId: number | null): ShowPlaylist {
         ? formatStationWeekParam(startOfStationWeek(new Date(start)))
         : "",
       ended: end !== null || newestEntry?.entry_type === "show_end",
-      djIds: (data?.show_djs ?? []).map((dj) => String(dj.id)),
+      inEditWindow,
+      djIds: showDjs.map((dj) => String(dj.id)),
+      activeDjIds: showDjs
+        .filter((dj) => dj.active !== false)
+        .map((dj) => String(dj.id)),
       previousShowId: data?.previous_show_id ?? null,
       nextShowId: data?.next_show_id ?? null,
       // The route returns entries newest-first; a set reads in the order it
@@ -160,7 +189,7 @@ export function useShowPlaylist(showId: number | null): ShowPlaylist {
       isLoaded,
       notFound,
     };
-  }, [data, isLoading, isLoaded, notFound]);
+  }, [data, inEditWindow, isLoading, isLoaded, notFound]);
 }
 
 /**
@@ -195,22 +224,68 @@ export function useScrollToShowEntry(
   }, [entryId, entryCount]);
 }
 
+export type ShowEditPermissions = {
+  /** May add, edit, delete and reorder this show's rows. */
+  canEditRows: boolean;
+  /** May change this show's program or title (closes to DJs when the show ends). */
+  canEditDetails: boolean;
+  /** Was on this ended show and is still inside the server's late-edit window. */
+  isFinishingOwnShow: boolean;
+};
+
 /**
- * Whether the signed-in account may change this show's rows. The server is the
+ * What the signed-in account may change on this show. The server is the
  * authority and refuses the rest; this only decides whether to offer controls.
- * Music directors and station managers edit any show, open or ended; a DJ can
- * edit only a show that is on the air and that they are on.
+ * Music directors and station managers edit rows and details on any show, open
+ * or ended; a DJ can edit rows and details on an open show they are active on,
+ * and can keep editing rows (not details) on an ended show they were on while
+ * the server's `editable_until` window is open.
  */
-export function useCanEditShowRows(show: Pick<ShowPlaylist, "ended" | "djIds">): boolean {
+export function useShowEditPermissions(
+  show: Pick<ShowPlaylist, "ended" | "djIds" | "activeDjIds" | "inEditWindow">
+): ShowEditPermissions {
   const { data: auth } = useAuthentication();
   const user = "user" in auth ? auth.user : undefined;
   if (!user) {
-    return false;
+    return {
+      canEditRows: false,
+      canEditDetails: false,
+      isFinishingOwnShow: false,
+    };
   }
-  return (
+  const userId = String(user.id);
+  const isFinishingOwnShow =
+    show.ended && show.inEditWindow && show.djIds.includes(userId);
+  const canEditDetails =
     user.authority >= Authorization.MD ||
-    (!show.ended && show.djIds.includes(String(user.id)))
-  );
+    (!show.ended && show.activeDjIds.includes(userId));
+  return {
+    canEditRows: canEditDetails || isFinishingOwnShow,
+    canEditDetails,
+    isFinishingOwnShow,
+  };
+}
+
+/**
+ * Refreshes this show's playlist after an entry is added from `ShowView` when
+ * `addToFlowsheet`'s own ended-show refresh did not already run (open and
+ * abandoned shows carry a null `editable_until`).
+ */
+export function useAfterShowEntryAdd(showId: number): () => void {
+  const dispatch = useAppDispatch();
+  const store = useAppStore();
+  return useCallback(() => {
+    const playlist = showPlaylistApi.endpoints.getShowPlaylist.select({
+      showId,
+    })(store.getState());
+    if (!playlist.data?.editable_until) {
+      dispatch(
+        showPlaylistApi.util.invalidateTags([
+          { type: "ShowPlaylist", id: showId },
+        ])
+      );
+    }
+  }, [dispatch, store, showId]);
 }
 
 /**

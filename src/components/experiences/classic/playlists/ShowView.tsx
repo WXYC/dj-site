@@ -3,12 +3,14 @@
 import { useState } from "react";
 import Link from "next/link";
 import {
-  useCanEditShowRows,
+  useAfterShowEntryAdd,
   usePastShowEntryActions,
   useScrollToShowEntry,
+  useShowEditPermissions,
   useShowPlaylist,
 } from "@/src/hooks/showPlaylistHooks";
 import { EntryActionsProvider } from "@/src/hooks/entryActions";
+import EntryForm from "@/src/components/experiences/classic/flowsheet/EntryForm";
 import ClassicShowEntries from "@/src/components/experiences/classic/schedule-week/ClassicShowEntries";
 import EditShowDetailsDialog from "@/src/components/experiences/modern/EditShowDetailsDialog";
 import { specialtyCopy } from "@/lib/features/specialty/copy";
@@ -40,12 +42,18 @@ export default function ShowView({
   highlightedEntryId?: number | null;
 }) {
   const show = useShowPlaylist(showId);
-  const canEdit = useCanEditShowRows(show);
+  const { canEditRows, canEditDetails, isFinishingOwnShow } =
+    useShowEditPermissions(show);
   const actions = usePastShowEntryActions(showId);
+  const onEntryAdded = useAfterShowEntryAdd(showId);
   const [editingShowId, setEditingShowId] = useState<number | null>(null);
-  // Cleared, not only compared, so coming back does not reopen the dialog.
+  const [addingShowId, setAddingShowId] = useState<number | null>(null);
+  // Cleared, not only compared, so coming back does not reopen either control.
   if (editingShowId !== null && editingShowId !== showId) {
     setEditingShowId(null);
+  }
+  if (addingShowId !== null && addingShowId !== showId) {
+    setAddingShowId(null);
   }
 
   useScrollToShowEntry(highlightedEntryId, show.entries.length);
@@ -62,6 +70,9 @@ export default function ShowView({
       </div>
     );
   }
+
+  const isAddFormExpanded = addingShowId === showId;
+  const showAddForm = isFinishingOwnShow || isAddFormExpanded;
 
   return (
     <div className="classic-schedule-week">
@@ -96,7 +107,7 @@ export default function ShowView({
             </th>
             <th style={{ width: "40%", textAlign: "left" }} className="redlabel">
               {show.djName ? `Disc Jockey: ${show.djName}` : null}
-              {canEdit && show.isLoaded && (
+              {canEditDetails && show.isLoaded && (
                 <>
                   <br />
                   <button type="button" onClick={() => setEditingShowId(showId)}>
@@ -110,7 +121,7 @@ export default function ShowView({
       </table>
 
       {/* Only once loaded: it copies the show's values when it mounts. */}
-      {editingShowId === showId && show.isLoaded && (
+      {editingShowId === showId && show.isLoaded && canEditDetails && (
         <EditShowDetailsDialog
           showId={showId}
           specialty={show.specialty}
@@ -118,6 +129,40 @@ export default function ShowView({
           startTime={show.startTime}
           onClose={() => setEditingShowId(null)}
         />
+      )}
+
+      {canEditRows && show.isLoaded && (
+        <div className="classic-show-add-section">
+          {isFinishingOwnShow ? (
+            <div
+              className="label"
+              role="status"
+              style={{ textAlign: "center", margin: "8px 0" }}
+            >
+              Your show has ended. You can still finish your playlist.
+            </div>
+          ) : (
+            <div className="classic-show-add-toggle">
+              <button
+                type="button"
+                aria-expanded={isAddFormExpanded}
+                onClick={() =>
+                  setAddingShowId(isAddFormExpanded ? null : showId)
+                }
+              >
+                {isAddFormExpanded ? "Hide add-entry form" : "Add entry"}
+              </button>
+            </div>
+          )}
+          {showAddForm && (
+            <EntryForm
+              key={showId}
+              showId={showId}
+              finishing
+              onSuccess={onEntryAdded}
+            />
+          )}
+        </div>
       )}
 
       <EntryActionsProvider value={actions}>
@@ -129,7 +174,7 @@ export default function ShowView({
         isLoading={show.isLoading}
         highlightedEntryId={highlightedEntryId}
         subtitle={show.subtitle}
-        editable={canEdit}
+        editable={canEditRows}
       />
       </EntryActionsProvider>
     </div>

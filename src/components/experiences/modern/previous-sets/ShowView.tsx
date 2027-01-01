@@ -4,9 +4,9 @@ import NextLink from "next/link";
 import { useState } from "react";
 import { Box, Button, Link, Sheet, Typography } from "@mui/joy";
 import {
-  useCanEditShowRows,
   usePastShowEntryActions,
   useScrollToShowEntry,
+  useShowEditPermissions,
   useShowPlaylist,
 } from "@/src/hooks/showPlaylistHooks";
 import SpecialtyTile from "@/src/components/experiences/modern/SpecialtyTile";
@@ -40,7 +40,7 @@ export default function ShowView({
   highlightedEntryId?: number | null;
 }) {
   const show = useShowPlaylist(showId);
-  const canEdit = useCanEditShowRows(show);
+  const { canEditRows, canEditDetails } = useShowEditPermissions(show);
   const actions = usePastShowEntryActions(showId);
   const [editingShowId, setEditingShowId] = useState<number | null>(null);
   // Cleared, not only compared, so coming back does not reopen the dialog.
@@ -104,7 +104,7 @@ export default function ShowView({
           {show.djName && (
             <Typography level="body-sm">Disc Jockey: {show.djName}</Typography>
           )}
-          {canEdit && show.isLoaded && (
+          {canEditDetails && show.isLoaded && (
             <Button size="sm" variant="outlined" color="neutral" onClick={() => setEditingShowId(showId)}>
               {specialtyCopy.editDetails}
             </Button>
@@ -133,7 +133,7 @@ export default function ShowView({
       </Sheet>
 
       {/* Only once loaded: it copies the show's values when it mounts. */}
-      {editingShowId === showId && show.isLoaded && (
+      {editingShowId === showId && show.isLoaded && canEditDetails && (
         <EditShowDetailsDialog
           showId={showId}
           specialty={show.specialty}
@@ -151,7 +151,7 @@ export default function ShowView({
         partialEdge={null}
         isLoading={show.isLoading}
         highlightedEntryId={highlightedEntryId}
-        editable={canEdit}
+        editable={canEditRows}
       />
       </EntryActionsProvider>
     </Box>

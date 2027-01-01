@@ -7,7 +7,13 @@ const queryState: {
   currentData: ShowPlaylistWire | undefined;
   isFetching: boolean;
   error: unknown;
-} = { currentData: undefined, isFetching: false, error: undefined };
+  fulfilledTimeStamp: number;
+} = {
+  currentData: undefined,
+  isFetching: false,
+  error: undefined,
+  fulfilledTimeStamp: Date.parse("2026-09-07T02:00:00.000Z"),
+};
 
 const mockUpdateShowEntry = vi.fn();
 vi.mock("@/lib/features/show-playlist/api", async (importOriginal) => ({
@@ -58,7 +64,16 @@ const entry = (play_order: number, entry_type: string) => ({
 });
 
 const render = (over: Partial<ShowPlaylistWire> = {}, rest = {}) => {
-  Object.assign(queryState, { currentData: wire(over), isFetching: false, error: undefined }, rest);
+  Object.assign(
+    queryState,
+    {
+      currentData: wire(over),
+      isFetching: false,
+      error: undefined,
+      fulfilledTimeStamp: Date.parse("2026-09-07T02:00:00.000Z"),
+    },
+    rest
+  );
   return renderHook(() => useShowPlaylist(900001)).result.current;
 };
 
@@ -144,6 +159,52 @@ describe("useShowPlaylist", () => {
     // A soft-failed body yields the empty playlist too; saying the show does
     // not exist because the response failed to parse is a different claim.
     expect(render({}, { error: { status: 500 } }).notFound).toBe(false);
+  });
+
+  it("reads the edit window straight from editable_until against when the read settled", () => {
+    const settledAt = Date.parse("2026-09-07T02:00:00.000Z");
+    expect(
+      render(
+        { editable_until: "2026-09-08T01:00:00.000Z" },
+        { fulfilledTimeStamp: settledAt }
+      ).inEditWindow
+    ).toBe(true);
+    expect(
+      render(
+        { editable_until: "2026-09-07T02:00:00.000Z" },
+        { fulfilledTimeStamp: settledAt }
+      ).inEditWindow
+    ).toBe(false);
+    expect(
+      render(
+        { editable_until: "2026-09-07T01:59:59.000Z" },
+        { fulfilledTimeStamp: settledAt }
+      ).inEditWindow
+    ).toBe(false);
+  });
+
+  it("treats a missing, null, unparseable, or unsettled editable_until as closed", () => {
+    expect(render({ editable_until: null }).inEditWindow).toBe(false);
+    expect(render({ editable_until: undefined }).inEditWindow).toBe(false);
+    expect(render({ editable_until: "not-a-date" }).inEditWindow).toBe(false);
+    expect(
+      render(
+        { editable_until: "2026-09-08T01:00:00.000Z" },
+        { fulfilledTimeStamp: 0 }
+      ).inEditWindow
+    ).toBe(false);
+  });
+
+  it("keeps departed co-hosts in djIds for ended shows while excluding them from activeDjIds", () => {
+    const show = render({
+      show_djs: [
+        { id: "dj-stay", dj_name: "Stay", active: true },
+        { id: "dj-left", dj_name: "Left", active: false },
+        { id: "dj-legacy", dj_name: "Legacy" },
+      ],
+    });
+    expect(show.djIds).toEqual(["dj-stay", "dj-left", "dj-legacy"]);
+    expect(show.activeDjIds).toEqual(["dj-stay", "dj-legacy"]);
   });
 });
 

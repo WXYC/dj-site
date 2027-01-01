@@ -596,10 +596,12 @@ export const useFlowsheet = () => {
  * today's and wrongly block it. Within a single show a station hour's
  * `radio_hour` — or, absent that, its label — is unique.
  */
-export const useCurrentBreakpointHours = (): StationHourBreakpoint[] => {
+export const useCurrentBreakpointHours = (
+  options?: { skip?: boolean }
+): StationHourBreakpoint[] => {
   const { loading: userloading, info: userData } = useRegistry();
   return useGetInfiniteEntriesInfiniteQuery(undefined, {
-    skip: !userData || userloading,
+    skip: options?.skip || !userData || userloading,
     selectFromResult: ({ data }) => {
       const showId = data ? currentShowId(data) : -1;
       return {

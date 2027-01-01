@@ -1,6 +1,7 @@
 "use client";
 
 import { FormEvent, useState } from "react";
+import "@/src/styles/classic/flowsheet.css";
 import { useAppDispatch } from "@/lib/hooks";
 import { flowsheetSlice } from "@/lib/features/flowsheet/frontend";
 import { useAddToFlowsheetMutation } from "@/lib/features/flowsheet/api";
@@ -95,7 +96,7 @@ export default function EntryForm({
     entryType === "breakpoint" ? lastBreakpointRejection : null;
 
   const { data: rotationData } = useGetRotationQuery();
-  const breakpointHours = useCurrentBreakpointHours();
+  const breakpointHours = useCurrentBreakpointHours({ skip: finishing });
 
   // Sorted A→Z by artist (ties broken by album title) so the native <select>
   // type-ahead lands the DJ in the right neighborhood. WXYC/dj-site#745.
