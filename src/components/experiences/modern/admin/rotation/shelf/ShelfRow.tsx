@@ -4,11 +4,8 @@ import type { JSX } from "react";
 import { useState } from "react";
 import { Box, Chip, IconButton, Stack, Tooltip, Typography } from "@mui/joy";
 import {
-  InfoOutlined,
   Link as LinkIcon,
-  RemoveCircleOutline,
-  RestoreOutlined,
-  SwapHoriz,
+  MoreHoriz,
 } from "@mui/icons-material";
 import type { RotationCard } from "@wxyc/shared";
 import { daysInBin, daysPastWindow, isPastWindow } from "@/lib/features/rotation/age";
@@ -24,7 +21,7 @@ import {
 import { STATUS_CHIP_SX } from "@/lib/features/experiences/modern/tokens/roles";
 import { RecordArtwork } from "@/src/components/experiences/modern/catalog/AlbumArtwork";
 import { RotationLocationPill } from "@/src/components/experiences/modern/catalog/Results/RotationLocationPill";
-import { lineClampSx, rowActionsClusterSx, tabularNumsSx } from "@/src/utilities/modern/recordTableSx";
+import { lineClampSx, tabularNumsSx } from "@/src/utilities/modern/recordTableSx";
 import ShelfRowMenu, { type ShelfMenuAnchor } from "./ShelfRowMenu";
 import { shelfRowName } from "./shelfText";
 
@@ -51,8 +48,8 @@ export type ShelfRowProps = {
  * One record on the rotation shelf, in the catalog's media-object row
  * anatomy: artwork, title over artist, the record's physical location in
  * place of its call number (a rotating release is not on the stacks), and its
- * age in the bin. Actions are quiet until the row is hovered or focused, and
- * the same actions open from a right-click or the keyboard's menu key.
+ * age in the bin. Every row action lives in one labeled menu, opened from the
+ * row's menu button, a right-click, or the keyboard's menu key.
  *
  * Unlinked rows (`id: null`, a release never catalogued) carry only their
  * snapshot fields: no album to open, and every action names the row by
@@ -72,7 +69,7 @@ export default function ShelfRow({
   onSelectCard,
   onMoveBin,
 }: ShelfRowProps): JSX.Element {
-  const [menu, setMenu] = useState<{ anchor: ShelfMenuAnchor; scope: "all" | "move" } | null>(null);
+  const [menuAnchor, setMenuAnchor] = useState<ShelfMenuAnchor | null>(null);
   const killed = rotationRowPresentation(row) === "killed";
   // A killed row left its bin on its kill date, so an age counted to today
   // would be false: age applies to the active presentation only.
@@ -86,8 +83,6 @@ export default function ShelfRow({
   const canOpen = row.id != null;
   const canMoveBin = canMoveRotationRow(row);
 
-  const openMenuAt = (anchor: ShelfMenuAnchor, scope: "all" | "move") => setMenu({ anchor, scope });
-
   return (
     <tr
       className="record-row"
@@ -96,13 +91,13 @@ export default function ShelfRow({
       data-testid={`rotation-admin-row-${row.rotation_id}`}
       onContextMenu={(event) => {
         event.preventDefault();
-        openMenuAt({ kind: "point", top: event.clientY, left: event.clientX }, "all");
+        setMenuAnchor({ kind: "point", top: event.clientY, left: event.clientX });
       }}
       onKeyDown={(event) => {
         if (event.target !== event.currentTarget) return;
         if (event.key === "ContextMenu" || (event.shiftKey && event.key === "F10")) {
           event.preventDefault();
-          openMenuAt({ kind: "element", el: event.currentTarget }, "all");
+          setMenuAnchor({ kind: "element", el: event.currentTarget });
         } else if (event.key === "Enter" && canOpen) {
           onOpen(row.id!);
         }
@@ -183,77 +178,32 @@ export default function ShelfRow({
           </Tooltip>
         )}
       </td>
-      <td className="actions-cell">
-        <Stack direction="row" gap={0.25} className="row-actions" sx={rowActionsClusterSx}>
-          {canOpen && (
-            <Tooltip variant="outlined" size="sm" title="Open album">
-              <IconButton
-                size="sm"
-                variant="plain"
-                color="neutral"
-                aria-label={`Open: ${name}`}
-                onClick={() => onOpen(row.id!)}
-              >
-                <InfoOutlined />
-              </IconButton>
-            </Tooltip>
-          )}
-          {!killed && (
-            <Tooltip variant="outlined" size="sm" title="Move to another bin or card">
-              <IconButton
-                size="sm"
-                variant="plain"
-                color="neutral"
-                disabled={pending}
-                aria-label={`Move: ${name}`}
-                aria-haspopup="menu"
-                onClick={(event) => openMenuAt({ kind: "element", el: event.currentTarget }, "move")}
-              >
-                <SwapHoriz />
-              </IconButton>
-            </Tooltip>
-          )}
-          {killed ? (
-            <Tooltip variant="outlined" size="sm" title="Restore to rotation">
-              <IconButton
-                size="sm"
-                variant="plain"
-                color="success"
-                disabled={pending}
-                aria-label={`Restore: ${name}`}
-                onClick={onUnkill}
-              >
-                <RestoreOutlined />
-              </IconButton>
-            </Tooltip>
-          ) : (
-            <Tooltip variant="outlined" size="sm" title="Retire from rotation">
-              <IconButton
-                size="sm"
-                variant="plain"
-                color="warning"
-                disabled={pending}
-                aria-label={`Retire: ${name}`}
-                onClick={onKill}
-              >
-                <RemoveCircleOutline />
-              </IconButton>
-            </Tooltip>
-          )}
-        </Stack>
-        {menu && (
+      <td style={{ width: 48, textAlign: "right" }}>
+        <Tooltip variant="outlined" size="sm" title="Actions">
+          <IconButton
+            size="sm"
+            variant="plain"
+            color="neutral"
+            aria-label={`Actions: ${name}`}
+            aria-haspopup="menu"
+            aria-expanded={menuAnchor != null}
+            onClick={(event) => setMenuAnchor({ kind: "element", el: event.currentTarget })}
+          >
+            <MoreHoriz fontSize="small" />
+          </IconButton>
+        </Tooltip>
+        {menuAnchor && (
           <ShelfRowMenu
             row={row}
             name={name}
-            anchor={menu.anchor}
-            scope={menu.scope}
+            anchor={menuAnchor}
             killed={killed}
             canOpen={canOpen}
             canMoveBin={canMoveBin}
             binCards={binCards}
             disabled={pending}
             moveLocked={moveLocked}
-            onClose={() => setMenu(null)}
+            onClose={() => setMenuAnchor(null)}
             onOpen={() => canOpen && onOpen(row.id!)}
             onMoveBin={onMoveBin}
             onSelectCard={onSelectCard}

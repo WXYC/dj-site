@@ -5,7 +5,16 @@ import { createPortal } from "react-dom";
 import { ClickAwayListener } from "@mui/material";
 import Popper from "@mui/material/Popper";
 import type { VirtualElement } from "@popperjs/core";
-import { Box, ListDivider, ListItemDecorator, ListSubheader, MenuItem, MenuList } from "@mui/joy";
+import {
+  Box,
+  ListDivider,
+  ListItemContent,
+  ListItemDecorator,
+  ListSubheader,
+  MenuItem,
+  MenuList,
+  Typography,
+} from "@mui/joy";
 import {
   Check,
   InfoOutlined,
@@ -41,8 +50,6 @@ export type ShelfRowMenuProps = {
   row: RotationListRow;
   name: string;
   anchor: ShelfMenuAnchor;
-  /** `move` scopes the menu to the move sections (the row's Move button); `all` is the context menu. */
-  scope: "all" | "move";
   killed: boolean;
   canOpen: boolean;
   canMoveBin: boolean;
@@ -58,15 +65,14 @@ export type ShelfRowMenuProps = {
 };
 
 /**
- * One row's actions as a menu. The context menu and the row's Move button
- * open the same component, so the hover buttons, the menu, and the keyboard
- * reach one action list. Destructive items sit last, behind a divider.
+ * One row's actions as a menu. The row's menu button, context menu, and
+ * keyboard menu key open the same component, so every path reaches one
+ * labeled action list. Destructive items sit last, behind a divider.
  */
 export default function ShelfRowMenu({
   row,
   name,
   anchor,
-  scope,
   killed,
   canOpen,
   canMoveBin,
@@ -90,7 +96,7 @@ export default function ShelfRowMenu({
   // Joy's MenuList stamps first/last-child props onto its direct children, so
   // every item is built into one flat array: a Fragment cannot take them.
   const items: JSX.Element[] = [];
-  if (scope === "all" && canOpen) {
+  if (canOpen) {
     items.push(
       <MenuItem key="open" onClick={run(onOpen)}>
         <ListItemDecorator>
@@ -150,33 +156,36 @@ export default function ShelfRowMenu({
       }
     }
   }
-  if (scope === "all") {
-    items.push(
-      <ListDivider key="d-retire" />,
-      killed ? (
-        <MenuItem key="restore" color="success" disabled={disabled} onClick={run(onUnkill)}>
-          <ListItemDecorator>
-            <RestoreOutlined />
-          </ListItemDecorator>
-          Restore to rotation
-        </MenuItem>
-      ) : (
-        <MenuItem key="retire" color="warning" disabled={disabled} onClick={run(onKill)}>
-          <ListItemDecorator>
-            <RemoveCircleOutline />
-          </ListItemDecorator>
+  if (items.length > 0) items.push(<ListDivider key="d-retire" />);
+  items.push(
+    killed ? (
+      <MenuItem key="restore" color="success" disabled={disabled} onClick={run(onUnkill)}>
+        <ListItemDecorator>
+          <RestoreOutlined />
+        </ListItemDecorator>
+        Restore to rotation
+      </MenuItem>
+    ) : (
+      <MenuItem key="retire" color="warning" disabled={disabled} onClick={run(onKill)}>
+        <ListItemDecorator>
+          <RemoveCircleOutline />
+        </ListItemDecorator>
+        <ListItemContent>
           Retire from rotation
-        </MenuItem>
-      ),
-    );
-  }
+          <Typography level="body-xs" textColor="text.tertiary">
+            Can be undone
+          </Typography>
+        </ListItemContent>
+      </MenuItem>
+    ),
+  );
 
   const content = (
     <ClickAwayListener onClickAway={onClose}>
       <Popper
         open
         anchorEl={toAnchor(anchor)}
-        placement="bottom-start"
+        placement={anchor.kind === "element" ? "bottom-end" : "bottom-start"}
         sx={{ zIndex: 10000 }}
         modifiers={[{ name: "offset", options: { offset: [0, MENU_GAP_PX] } }, fitMenuToViewport(MENU_GAP_PX)]}
       >

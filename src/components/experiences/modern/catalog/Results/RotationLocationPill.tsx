@@ -1,5 +1,6 @@
 "use client";
 
+import Box from "@mui/joy/Box";
 import Chip from "@mui/joy/Chip";
 import Tooltip from "@mui/joy/Tooltip";
 import { rotationBinSx } from "@/lib/features/experiences/modern/tokens/roles";
@@ -52,14 +53,20 @@ export function RotationLocationPill({
         }}
       >
         {location.cardNumber != null ? (
-          <>
-            {location.bin}
-            <RotationCardBadge
-              number={location.cardNumber}
-              bin={location.bin}
-              sx={{ ml: "0.45em" }}
-            />
-          </>
+          <Box
+            component="span"
+            sx={{
+              display: "flex",
+              alignItems: "center",
+              gap: "0.45em",
+              lineHeight: 1,
+            }}
+          >
+            <Box component="span" sx={{ lineHeight: 1 }}>
+              {location.bin}
+            </Box>
+            <RotationCardBadge number={location.cardNumber} bin={location.bin} />
+          </Box>
         ) : (
           location.bin
         )}

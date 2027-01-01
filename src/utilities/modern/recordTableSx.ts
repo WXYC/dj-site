@@ -75,16 +75,5 @@ export function recordTableSx(rowHeight: number): SxProps {
   };
 }
 
-/** The cluster's own placement inside the zero-width actions cell. */
-export const rowActionsClusterSx = {
-  position: "absolute",
-  right: 8,
-  top: "50%",
-  transform: "translateY(-50%)",
-  borderRadius: "sm",
-  pl: 3,
-  pr: 0.5,
-} as const;
-
 /** Times, counts, and ages align in columns. */
 export const tabularNumsSx = { fontVariantNumeric: "tabular-nums" } as const;
