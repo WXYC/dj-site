@@ -129,14 +129,14 @@ const IHOMF_TITLE = "Instant Holograms on Metal Film";
 // case starts rendering an overdue row by accident.
 const DEFAULT_NOW = new Date("2026-09-13T12:00:00Z");
 
-const shelfTable = () => screen.getByRole("table", { name: "Rotation shelf" });
+const shelfRegion = () => screen.getByRole("region", { name: "Rotation shelf" });
 const shownOrder = () =>
-  Array.from(shelfTable().querySelectorAll('[data-testid^="rotation-admin-row-"]')).map((node) =>
+  Array.from(shelfRegion().querySelectorAll('[data-testid^="rotation-admin-row-"]')).map((node) =>
     node.getAttribute("data-testid"),
   );
 const rowFor = (rotationId: number) => within(screen.getByTestId(`rotation-admin-row-${rotationId}`));
 const binStrip = (label: string) => {
-  const strip = Array.from(shelfTable().querySelectorAll("tr.bin-strip")).find((node) =>
+  const strip = Array.from(shelfRegion().querySelectorAll(".bin-strip")).find((node) =>
     within(node as HTMLElement).queryByText(label),
   );
   if (!strip) throw new Error(`no bin strip for ${label}`);
@@ -152,7 +152,7 @@ const binChip = (label: string) => screen.getByLabelText(label, { selector: "but
 // pending would race the second one.
 async function renderShelfFor(fake: ReturnType<typeof fakeRotationAdminEndpoints>, now?: Date) {
   const rendered = renderWithProviders(<RotationShelf now={now} />);
-  await waitFor(() => expect(shelfTable()).toHaveAttribute("aria-busy", "false"));
+  await waitFor(() => expect(shelfRegion()).toHaveAttribute("aria-busy", "false"));
   await waitFor(() => {
     const { status } = rotationApi.endpoints.getRotationThresholds.select()(rendered.store.getState());
     expect(["fulfilled", "rejected"]).toContain(status);
@@ -220,8 +220,8 @@ describe("RotationShelf (list view)", () => {
     expect(fake.listStatuses()).toEqual(["all"]);
     expect(screen.getByRole("button", { name: "Active 4" })).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByRole("button", { name: "Retired 1" })).toHaveAttribute("aria-pressed", "false");
-    expect(within(shelfTable()).getByText(IHOMF_TITLE)).toBeInTheDocument();
-    expect(within(shelfTable()).queryByText("Dots and Loops")).not.toBeInTheDocument();
+    expect(within(shelfRegion()).getByText(IHOMF_TITLE)).toBeInTheDocument();
+    expect(within(shelfRegion()).queryByText("Dots and Loops")).not.toBeInTheDocument();
     expect(statusRegion()).toHaveTextContent("4 active records");
     // Replacement windows is a page-level header action, not a list filter control.
     expect(screen.queryByRole("button", { name: "Windows" })).not.toBeInTheDocument();
@@ -237,7 +237,7 @@ describe("RotationShelf (list view)", () => {
     expect(retired.getByText("Dots and Loops")).toBeInTheDocument();
     expect(retired.getByText("retired 09/01/26")).toBeInTheDocument();
     expect(retired.getByLabelText("Medium rotation, card 1")).toBeInTheDocument();
-    expect(within(shelfTable()).queryByText(IHOMF_TITLE)).not.toBeInTheDocument();
+    expect(within(shelfRegion()).queryByText(IHOMF_TITLE)).not.toBeInTheDocument();
     // Switching presentations is client-side over the one status=all read.
     expect(fake.listStatuses()).toEqual(["all"]);
   });
@@ -248,7 +248,7 @@ describe("RotationShelf (list view)", () => {
     expect(binStrip("Heavy").getByText("2")).toBeInTheDocument();
     expect(binStrip("Medium").getByText("2")).toBeInTheDocument();
     // A bin with no shown rows gets no strip at all.
-    expect(within(shelfTable()).queryByText("Light")).not.toBeInTheDocument();
+    expect(within(shelfRegion()).queryByText("Light")).not.toBeInTheDocument();
     expect(shownOrder()).toEqual([
       "rotation-admin-row-5002",
       "rotation-admin-row-5001",
@@ -328,12 +328,12 @@ describe("RotationShelf (list view)", () => {
     const { user } = await renderShelf([IHOMF, ...killedRows]);
 
     await showRetired(user);
-    await within(shelfTable()).findByText("Buried Treasure 154");
+    await within(shelfRegion()).findByText("Buried Treasure 154");
 
     // The toggle counts the whole set; only the first batch is mounted.
     expect(screen.getByRole("button", { name: "Retired 55" })).toBeInTheDocument();
     expect(shownOrder()).toHaveLength(50);
-    expect(within(shelfTable()).queryByText("Buried Treasure 100")).not.toBeInTheDocument();
+    expect(within(shelfRegion()).queryByText("Buried Treasure 100")).not.toBeInTheDocument();
 
     // Search runs over the full set, not the mounted slice: the one match is
     // the oldest row, which was beyond the cap.
@@ -694,7 +694,7 @@ describe("RotationShelf (list view)", () => {
 
       // The move lock releases once the post-move refetch lands: the new
       // row's own bin items are live again.
-      await waitFor(() => expect(shelfTable()).toHaveAttribute("aria-busy", "false"));
+      await waitFor(() => expect(shelfRegion()).toHaveAttribute("aria-busy", "false"));
       const menu = await openRowMenu(user, IHOMF_TITLE);
       expect(menu.getByRole("menuitem", { name: `Move to Heavy: ${IHOMF_TITLE}` })).not.toHaveAttribute(
         "aria-disabled",
@@ -779,7 +779,7 @@ describe("RotationShelf (list view)", () => {
       await act(async () => {
         hold.release();
       });
-      await waitFor(() => expect(shelfTable()).toHaveAttribute("aria-busy", "false"));
+      await waitFor(() => expect(shelfRegion()).toHaveAttribute("aria-busy", "false"));
 
       const released = await openRowMenu(user, "Painless");
       expect(released.getByRole("menuitem", { name: "Move to Light: Painless" })).not.toHaveAttribute(
@@ -825,7 +825,7 @@ describe("RotationShelf (list view)", () => {
       await moveToBin(user, IHOMF_TITLE, "Medium");
 
       await waitFor(() => expect(toastSuccessMock).toHaveBeenCalledWith("Moved to Medium rotation."));
-      await waitFor(() => expect(shelfTable()).toHaveAttribute("aria-busy", "false"));
+      await waitFor(() => expect(shelfRegion()).toHaveAttribute("aria-busy", "false"));
       // The failed refetch never renders as an outage over last-good rows.
       expect(screen.queryByText("Could not load the rotation list.")).not.toBeInTheDocument();
       const menu = await openRowMenu(user, "Painless");
@@ -1432,7 +1432,7 @@ describe("RotationShelf (list view)", () => {
 
     await waitFor(() => expect(hold.held()).toBe(1));
     expect(statusRegion()).toHaveTextContent("Loading rotation");
-    expect(shelfTable()).toHaveAttribute("aria-busy", "true");
+    expect(shelfRegion()).toHaveAttribute("aria-busy", "true");
     expect(shownOrder()).toEqual([]);
     expect(screen.queryByText("The rotation shelf is empty.")).not.toBeInTheDocument();
 
@@ -1464,8 +1464,46 @@ describe("RotationShelf (list view)", () => {
 
     expect(await screen.findByText("Could not load the rotation list.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
-    expect(screen.queryByRole("table", { name: "Rotation shelf" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Rotation shelf" })).not.toBeInTheDocument();
     expect(screen.queryByText("The rotation shelf is empty.")).not.toBeInTheDocument();
+  });
+
+  it("renders responsive list rows inside a region instead of a fixed-column table", async () => {
+    await renderShelf();
+
+    expect(screen.queryByRole("table")).not.toBeInTheDocument();
+    const region = shelfRegion();
+    const lists = within(region).getAllByRole("list");
+    expect(lists).toHaveLength(2);
+    const items = within(region).getAllByRole("listitem");
+    expect(items).toHaveLength(4);
+    expect(screen.getByRole("heading", { level: 3, name: /Heavy/ })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 3, name: /Medium/ })).toBeInTheDocument();
+  });
+
+  it("keeps the browser context menu when right-clicking a row's interactive button", async () => {
+    await renderShelf();
+
+    const actionsBtn = screen.getByRole("button", { name: `Actions: ${IHOMF_TITLE}` });
+    fireEvent.contextMenu(actionsBtn);
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+  });
+
+  it("renders NotOnDiscogsBadge instead of artwork when discogsUnavailable is true", async () => {
+    const flagged = listRow({
+      rotation_id: 5099,
+      id: 9099,
+      album_title: "Promo Tape",
+      artist_name: "Juana Molina",
+      artwork_url: "https://i.discogs.com/should-not-render.jpg",
+      discogsUnavailable: true,
+      discogsUnavailableNote: "Promo CDr",
+    });
+    await renderShelf([flagged]);
+
+    const row = rowFor(5099);
+    expect(row.getByLabelText("Not on Discogs")).toBeInTheDocument();
+    expect(row.queryByRole("img")).not.toBeInTheDocument();
   });
 
   it("still opens the Replacement windows dialog when ?windows=1 is set during a list outage", async () => {

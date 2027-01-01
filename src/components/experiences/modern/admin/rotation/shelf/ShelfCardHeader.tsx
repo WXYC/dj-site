@@ -6,6 +6,7 @@ import { createPortal } from "react-dom";
 import { ClickAwayListener } from "@mui/material";
 import Popper from "@mui/material/Popper";
 import {
+  Box,
   Button,
   IconButton,
   Input,
@@ -33,7 +34,6 @@ import { useMenuFocus } from "@/src/hooks/useMenuFocus";
 export type ShelfCardHeaderProps = {
   card: RotationCardWithCount;
   bin: RotationBin;
-  colSpan: number;
   /** Days since the newest add or kill on this card; `null` when nothing has ever touched it. */
   lastActivityDays: number | null;
   /** Past the station's card staleness threshold. */
@@ -57,7 +57,6 @@ const DELETE_RULE = "Only a bin's last card can be deleted, when it holds no act
 export default function ShelfCardHeader({
   card,
   bin,
-  colSpan,
   lastActivityDays,
   stale,
   deletable,
@@ -77,18 +76,31 @@ export default function ShelfCardHeader({
   };
 
   return (
-    <tr className="card-header" data-testid={`rotation-card-${card.id}`}>
-      <th colSpan={colSpan} scope="colgroup">
-        <Stack
-          direction="row"
-          spacing={1.25}
-          alignItems="center"
-          sx={{
-            "& .card-header-edit": { opacity: 0, transition: "opacity 120ms" },
-            "&:hover .card-header-edit, &:focus-within .card-header-edit": { opacity: 1 },
-            "@media (hover: none)": { "& .card-header-edit": { opacity: 1 } },
-          }}
-        >
+    <Box
+      className="card-header"
+      data-testid={`rotation-card-${card.id}`}
+      sx={{
+        px: 1.5,
+        py: 1,
+        bgcolor: "background.level1",
+        borderBottom: "1px solid",
+        borderColor: "divider",
+      }}
+    >
+      <Stack
+        direction="row"
+        useFlexGap
+        sx={{
+          flexWrap: "wrap",
+          alignItems: "center",
+          columnGap: 1.25,
+          rowGap: 0.75,
+          "& .card-header-edit": { opacity: 0, transition: "opacity 120ms" },
+          "&:hover .card-header-edit, &:focus-within .card-header-edit": { opacity: 1 },
+          "@media (hover: none)": { "& .card-header-edit": { opacity: 1 } },
+        }}
+      >
+        <Stack direction="row" spacing={1} alignItems="center" sx={{ minWidth: 0 }}>
           <RotationCardBadge number={card.number} bin={bin} />
           {editing ? (
             <Input
@@ -138,6 +150,8 @@ export default function ShelfCardHeader({
               <EditOutlined sx={{ fontSize: 15 }} />
             </IconButton>
           )}
+        </Stack>
+        <Stack direction="row" spacing={1.25} alignItems="center" sx={{ flexWrap: "wrap" }}>
           <Typography level="body-xs" textColor="text.tertiary" sx={tabularNumsSx}>
             {card.active_count} active
           </Typography>
@@ -156,43 +170,43 @@ export default function ShelfCardHeader({
               {lastActivityDays == null ? "never touched" : `touched ${lastActivityDays} d ago`}
             </Typography>
           </Tooltip>
-          <Stack direction="row" spacing={0.5} sx={{ ml: "auto" }}>
-            <Button
-              size="sm"
-              variant="plain"
-              color="neutral"
-              startDecorator={<AssignmentTurnedInOutlined fontSize="small" />}
-              disabled={pending}
-              aria-label={`Assign records: ${cardName}`}
-              onClick={onAssign}
-            >
-              Assign records
-            </Button>
-            <IconButton
-              size="sm"
-              variant="plain"
-              color="neutral"
-              aria-label={`More for ${cardName}`}
-              aria-haspopup="menu"
-              onClick={(event) => setMenuAnchor(event.currentTarget)}
-            >
-              <MoreHoriz />
-            </IconButton>
-          </Stack>
         </Stack>
-        {menuAnchor && (
-          <CardMenu
-            anchor={menuAnchor}
-            cardName={cardName}
-            deletable={deletable}
-            pending={pending}
-            onClose={() => setMenuAnchor(null)}
-            onRename={() => setEditing(true)}
-            onDelete={onDelete}
-          />
-        )}
-      </th>
-    </tr>
+        <Stack direction="row" spacing={0.5} sx={{ ml: "auto" }}>
+          <Button
+            size="sm"
+            variant="plain"
+            color="neutral"
+            startDecorator={<AssignmentTurnedInOutlined fontSize="small" />}
+            disabled={pending}
+            aria-label={`Assign records: ${cardName}`}
+            onClick={onAssign}
+          >
+            Assign records
+          </Button>
+          <IconButton
+            size="sm"
+            variant="plain"
+            color="neutral"
+            aria-label={`More for ${cardName}`}
+            aria-haspopup="menu"
+            onClick={(event) => setMenuAnchor(event.currentTarget)}
+          >
+            <MoreHoriz />
+          </IconButton>
+        </Stack>
+      </Stack>
+      {menuAnchor && (
+        <CardMenu
+          anchor={menuAnchor}
+          cardName={cardName}
+          deletable={deletable}
+          pending={pending}
+          onClose={() => setMenuAnchor(null)}
+          onRename={() => setEditing(true)}
+          onDelete={onDelete}
+        />
+      )}
+    </Box>
   );
 }
 
