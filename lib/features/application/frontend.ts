@@ -36,6 +36,7 @@ export const applicationSlice = createAppSlice({
   },
   selectors: {
     getRightbarPanel: (state) => state.rightbar.panel,
+    getSidebarOpen: (state) => state.rightbar.sidebarOpen,
     getAuthStage: (state) => state.authFlow.stage,
   },
 });

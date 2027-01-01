@@ -9,12 +9,6 @@ vi.mock("@/src/components/shared/Branding/Logo", () => ({
   default: () => <div data-testid="logo">Logo</div>,
 }));
 
-// Mock toggleSidebarCSS utility
-const mockToggleSidebarCSS = vi.fn();
-vi.mock("@/src/utilities/modern/catalog/utilities", () => ({
-  toggleSidebarCSS: () => mockToggleSidebarCSS(),
-}));
-
 // Mock MUI icons
 vi.mock("@mui/icons-material/DragHandle", () => ({
   default: () => <span data-testid="drag-handle-icon" />,
@@ -107,29 +101,16 @@ describe("MobileHeader", () => {
       );
     });
 
-    it("should call toggleSidebarCSS when button is clicked", () => {
-      const store = createTestStore();
-
-      renderWithProviders(<MobileHeader />, { store });
-
-      const button = screen.getByRole("button");
-      fireEvent.click(button);
-
-      expect(mockToggleSidebarCSS).toHaveBeenCalled();
-    });
-
     it("should toggle sidebar state in store when clicked", () => {
       const store = createStoreWithSidebar(false);
 
       renderWithProviders(<MobileHeader />, { store });
 
-      // Initial state
       expect(store.getState().application.rightbar.sidebarOpen).toBe(false);
 
       const button = screen.getByRole("button");
       fireEvent.click(button);
 
-      // After click
       expect(store.getState().application.rightbar.sidebarOpen).toBe(true);
     });
 
@@ -138,13 +119,11 @@ describe("MobileHeader", () => {
 
       renderWithProviders(<MobileHeader />, { store });
 
-      // Initial state
       expect(store.getState().application.rightbar.sidebarOpen).toBe(true);
 
       const button = screen.getByRole("button");
       fireEvent.click(button);
 
-      // After click
       expect(store.getState().application.rightbar.sidebarOpen).toBe(false);
     });
   });
@@ -206,43 +185,31 @@ describe("MobileHeader", () => {
 
       const button = screen.getByRole("button");
 
-      // Click 1: false -> true
       fireEvent.click(button);
       expect(store.getState().application.rightbar.sidebarOpen).toBe(true);
 
-      // Click 2: true -> false
       fireEvent.click(button);
       expect(store.getState().application.rightbar.sidebarOpen).toBe(false);
 
-      // Click 3: false -> true
       fireEvent.click(button);
       expect(store.getState().application.rightbar.sidebarOpen).toBe(true);
-    });
-
-    it("should call toggleSidebarCSS on each click", () => {
-      const store = createTestStore();
-
-      renderWithProviders(<MobileHeader />, { store });
-
-      const button = screen.getByRole("button");
-
-      fireEvent.click(button);
-      fireEvent.click(button);
-      fireEvent.click(button);
-
-      expect(mockToggleSidebarCSS).toHaveBeenCalledTimes(3);
     });
   });
 
   describe("Accessibility", () => {
-    it("should have accessible button element", () => {
-      const store = createTestStore();
+    it("should announce open/close label and aria-expanded state", () => {
+      const store = createStoreWithSidebar(false);
 
       renderWithProviders(<MobileHeader />, { store });
 
-      const button = screen.getByRole("button");
-      expect(button).toBeInTheDocument();
-      expect(button.tagName.toLowerCase()).toBe("button");
+      const button = screen.getByRole("button", { name: "Open navigation" });
+      expect(button).toHaveAttribute("aria-expanded", "false");
+
+      fireEvent.click(button);
+
+      expect(
+        screen.getByRole("button", { name: "Close navigation" })
+      ).toHaveAttribute("aria-expanded", "true");
     });
 
     it("should be keyboard accessible", () => {
@@ -263,7 +230,6 @@ describe("MobileHeader", () => {
       renderWithProviders(<MobileHeader />, { store });
 
       const sheet = document.querySelector(".MuiSheet-root");
-      // Button, Logo Box, Empty Box
       expect(sheet?.children.length).toBe(3);
     });
 
