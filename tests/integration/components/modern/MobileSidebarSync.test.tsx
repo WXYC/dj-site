@@ -5,6 +5,10 @@ import Select from "@mui/joy/Select";
 import { renderWithProviders, createTestStore } from "@/tests/helpers";
 import { applicationSlice } from "@/lib/features/application/frontend";
 import MobileSidebarSync from "@/src/components/experiences/modern/MobileSidebarSync";
+import {
+  closeSidebarCSS,
+  openSidebarCSS,
+} from "@/src/utilities/modern/catalog/utilities";
 
 let currentPathname = "/dashboard/flowsheet";
 vi.mock("next/navigation", () => ({
@@ -16,27 +20,19 @@ type MediaListener = (event: MediaQueryListEvent) => void;
 function installControllableMatchMedia(initialDesktop: boolean) {
   let isDesktop = initialDesktop;
   const listeners = new Set<MediaListener>();
-  const originalMatchMedia = window.matchMedia;
-
-  Object.defineProperty(window, "matchMedia", {
-    writable: true,
-    value: (query: string) => ({
-      get matches() {
-        return query.includes("min-width") ? isDesktop : false;
-      },
-      media: query,
-      onchange: null,
-      addListener: () => {},
-      removeListener: () => {},
-      addEventListener: (_type: string, cb: MediaListener) => {
-        listeners.add(cb);
-      },
-      removeEventListener: (_type: string, cb: MediaListener) => {
-        listeners.delete(cb);
-      },
-      dispatchEvent: () => false,
-    }),
-  });
+  const original = window.matchMedia;
+  const spy = vi.spyOn(window, "matchMedia").mockImplementation((query: string) => ({
+    ...original(query),
+    get matches() {
+      return query.includes("min-width") ? isDesktop : false;
+    },
+    addEventListener: (_type: string, cb: EventListenerOrEventListenerObject) => {
+      if (typeof cb === "function") listeners.add(cb as MediaListener);
+    },
+    removeEventListener: (_type: string, cb: EventListenerOrEventListenerObject) => {
+      if (typeof cb === "function") listeners.delete(cb as MediaListener);
+    },
+  }));
 
   return {
     setDesktop(nextDesktop: boolean) {
@@ -46,12 +42,7 @@ function installControllableMatchMedia(initialDesktop: boolean) {
         listener(event);
       }
     },
-    restore() {
-      Object.defineProperty(window, "matchMedia", {
-        writable: true,
-        value: originalMatchMedia,
-      });
-    },
+    restore: () => spy.mockRestore(),
   };
 }
 
@@ -67,14 +58,10 @@ function readDomDrawerState() {
 describe("MobileSidebarSync", () => {
   beforeEach(() => {
     currentPathname = "/dashboard/flowsheet";
-    document.body.style.overflow = "";
-    document.documentElement.style.removeProperty("--SideNavigation-slideIn");
+    closeSidebarCSS();
   });
 
-  afterEach(() => {
-    document.body.style.overflow = "";
-    document.documentElement.style.removeProperty("--SideNavigation-slideIn");
-  });
+  afterEach(closeSidebarCSS);
 
   it("drives --SideNavigation-slideIn and body scroll lock from Redux sidebarOpen", () => {
     const store = createTestStore();
@@ -106,8 +93,7 @@ describe("MobileSidebarSync", () => {
   });
 
   it("reconciles any stale --SideNavigation-slideIn value against Redux state on mount", () => {
-    document.documentElement.style.setProperty("--SideNavigation-slideIn", "1");
-    document.body.style.overflow = "hidden";
+    openSidebarCSS();
 
     const store = createTestStore();
     renderWithProviders(<MobileSidebarSync />, { store });
