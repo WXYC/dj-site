@@ -13,6 +13,7 @@ vi.mock("next/font/local", () => ({
 
 import LeftbarContainer from "@/src/components/experiences/modern/Leftbar/LeftbarContainer";
 import modernTheme from "@/lib/features/experiences/modern/theme";
+import { rulesOf } from "@/tests/helpers/emotion-rules";
 
 // Mock next/navigation
 vi.mock("next/navigation", () => ({
@@ -222,6 +223,20 @@ describe("LeftbarContainer", () => {
 
       const container = document.querySelector(".MuiSheet-root");
       expect(container).toBeInTheDocument();
+    });
+
+    it("anchors to left: 0 below md and resets to auto at md+", () => {
+      renderInTheme(
+        <LeftbarContainer>
+          <div>Content</div>
+        </LeftbarContainer>
+      );
+
+      const { media } = rulesOf(document.querySelector(".FirstSidebar")!);
+      expect(media["(min-width:0px)"]).toMatch(/position:\s*fixed/);
+      expect(media["(min-width:0px)"]).toMatch(/left:\s*0(?:px)?;/);
+      expect(media["(min-width:900px)"]).toMatch(/position:\s*sticky/);
+      expect(media["(min-width:900px)"]).toMatch(/left:\s*auto/);
     });
   });
 });

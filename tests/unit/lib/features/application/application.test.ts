@@ -136,19 +136,37 @@ describeSlice(applicationSlice, defaultApplicationFrontendState, ({ harness, act
     });
   });
 
-  // Note: Selector tests are skipped because adminSlice and applicationSlice
-  // both use name: "application" which causes a conflict in combineSlices.
-  // The selectors are tested indirectly through the actions.
   describe("selectors", () => {
     describe("getRightbarPanel", () => {
-      it("should be defined", () => {
-        expect(applicationSlice.selectors.getRightbarPanel).toBeDefined();
+      it("should return the current rightbar panel", () => {
+        const state = harness().reduce(actions.openPanel({ type: "settings" }));
+        expect(
+          applicationSlice.selectors.getRightbarPanel({ application: state })
+        ).toEqual({ type: "settings" });
+      });
+    });
+
+    describe("getSidebarOpen", () => {
+      it("should return whether the mobile sidebar is open", () => {
+        expect(
+          applicationSlice.selectors.getSidebarOpen({
+            application: harness().initialState,
+          })
+        ).toBe(false);
+
+        const opened = harness().reduce(actions.toggleSidebar());
+        expect(
+          applicationSlice.selectors.getSidebarOpen({ application: opened })
+        ).toBe(true);
       });
     });
 
     describe("getAuthStage", () => {
-      it("should be defined", () => {
-        expect(applicationSlice.selectors.getAuthStage).toBeDefined();
+      it("should return the current auth stage", () => {
+        const state = harness().reduce(actions.setAuthStage("forgot"));
+        expect(
+          applicationSlice.selectors.getAuthStage({ application: state })
+        ).toBe("forgot");
       });
     });
   });

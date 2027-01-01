@@ -25,11 +25,18 @@ export default function LeftbarContainer({
           xs: "fixed",
           md: "sticky",
         },
+        left: {
+          xs: 0,
+          md: "auto",
+        },
         transform: {
           xs: "translateX(calc(100% * (var(--SideNavigation-slideIn, 0) - 1)))",
           md: "none",
         },
         transition: "transform 0.4s",
+        "@media (prefers-reduced-motion: reduce)": {
+          transition: "none",
+        },
         zIndex: 10000,
         height: "100dvh",
         width: "var(--FirstSidebar-width)",

@@ -6,16 +6,14 @@ import DragHandleIcon from "@mui/icons-material/DragHandle";
 import Box from "@mui/joy/Box";
 import IconButton from "@mui/joy/IconButton";
 import Sheet from "@mui/joy/Sheet";
-import { useAppDispatch } from "@/lib/hooks";
+import { useAppDispatch, useAppSelector } from "@/lib/hooks";
 import { applicationSlice } from "@/lib/features/application/frontend";
-import { toggleSidebarCSS } from "@/src/utilities/modern/catalog/utilities";
 
 export default function MobileHeader(): JSX.Element {
-
   const dispatch = useAppDispatch();
+  const sidebarOpen = useAppSelector(applicationSlice.selectors.getSidebarOpen);
   const toggleSidebar = () => {
     dispatch(applicationSlice.actions.toggleSidebar());
-    toggleSidebarCSS();
   };
 
   return (
@@ -40,17 +38,15 @@ export default function MobileHeader(): JSX.Element {
         variant="outlined"
         color="neutral"
         size="sm"
+        aria-label={sidebarOpen ? "Close navigation" : "Open navigation"}
+        aria-expanded={sidebarOpen}
       >
         <DragHandleIcon />
       </IconButton>
-      <Box
-        sx={(theme) => ({
-          height: "100%",
-        })}
-      >
+      <Box sx={{ height: "100%" }}>
         <Logo />
       </Box>
-      <Box></Box>
+      <Box />
     </Sheet>
   );
 }

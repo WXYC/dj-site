@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { render, screen } from "@testing-library/react";
 import RightbarContainer from "@/src/components/experiences/modern/Rightbar/RightbarContainer";
+import { renderWithProviders, rulesOf } from "@/tests/helpers";
 
 describe("RightbarContainer", () => {
   it("should render children", () => {
@@ -132,6 +133,28 @@ describe("RightbarContainer", () => {
       const container = document.querySelector(".SecondSidebar");
       expect(container).toBeInTheDocument();
       expect(container).toHaveClass("MuiSheet-root");
+    });
+
+    it("anchors to left: 0 below md and subtracts FirstSidebar width on xs so the drawer never overflows the viewport", () => {
+      renderWithProviders(
+        <RightbarContainer>
+          <div>Content</div>
+        </RightbarContainer>
+      );
+
+      const { media } = rulesOf(document.querySelector(".SecondSidebar")!);
+      expect(media["(min-width:0px)"]).toMatch(/position:\s*fixed/);
+      expect(media["(min-width:0px)"]).toMatch(/left:\s*0(?:px)?;/);
+      expect(media["(min-width:0px)"]).toContain(
+        "width: calc(100% - var(--FirstSidebar-width, 0px));"
+      );
+      expect(media["(min-width:0px)"]).toContain(
+        "max-width: calc(100% - var(--FirstSidebar-width, 0px));"
+      );
+
+      expect(media["(min-width:900px)"]).toMatch(/position:\s*sticky/);
+      expect(media["(min-width:900px)"]).toMatch(/left:\s*auto/);
+      expect(media["(min-width:900px)"]).toMatch(/transform:\s*none/);
     });
   });
 });
