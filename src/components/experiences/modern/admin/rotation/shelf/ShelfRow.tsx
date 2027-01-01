@@ -266,7 +266,12 @@ export default function ShelfRow({
       </Box>
 
       <Box className="shelf-row-actions">
-        <Tooltip variant="outlined" size="sm" title="Actions">
+        <Tooltip
+          variant="outlined"
+          size="sm"
+          title="Actions"
+          open={menu != null ? false : undefined}
+        >
           <IconButton
             size="sm"
             variant="plain"

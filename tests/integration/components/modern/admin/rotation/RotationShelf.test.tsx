@@ -1502,6 +1502,24 @@ describe("RotationShelf (list view)", () => {
     expect(row).toHaveFocus();
   });
 
+  it("navigates enabled menu items with arrow keys and skips disabled current bin/card", async () => {
+    const { user } = await renderShelf();
+
+    const menu = await openRowMenu(user, IHOMF_TITLE);
+    const openItem = menu.getByRole("menuitem", { name: /Open album/ });
+    await waitFor(() => expect(openItem).toHaveFocus());
+
+    // Heavy is the current bin (disabled), so ArrowDown lands on Medium next.
+    await user.keyboard("{ArrowDown}");
+    expect(menu.getByRole("menuitem", { name: `Move to Medium: ${IHOMF_TITLE}` })).toHaveFocus();
+
+    await user.keyboard("{End}");
+    expect(menu.getByRole("menuitem", { name: /Retire from rotation/ })).toHaveFocus();
+
+    await user.keyboard("{Home}");
+    expect(openItem).toHaveFocus();
+  });
+
   it("renders NotOnDiscogsBadge instead of artwork when discogsUnavailable is true", async () => {
     const flagged = listRow({
       rotation_id: 5099,
